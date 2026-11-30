@@ -4,7 +4,7 @@ Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js
 (dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
-## 0.1 (in Arbeit) – Patch 0.1
+## 0.1 (30.11.2026) – Patch 0.1
 
 ### Neu
 - Patchnotes im Spiel: Neuerungen siehst du jetzt über den Button 📰 (Taste N). Nach einem Update öffnen sie sich einmal automatisch.

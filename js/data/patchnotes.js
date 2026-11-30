@@ -8,7 +8,7 @@
   const versions = [
     {
       version: '0.1',
-      date: null,
+      date: '30.11.2026',
       title: 'Patch 0.1',
       sections: {
         Neu: [
