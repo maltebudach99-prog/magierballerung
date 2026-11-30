@@ -47,6 +47,8 @@
     shieldWall: 'arcane', berserk: 'fire', earthquake: 'physical', execute: 'shadow',
     multiShot: 'physical', explosiveArrow: 'fire', poisonArrow: 'poison', arrowRain: 'physical',
     piercingArrow: 'arcane', shadowRoll: 'shadow', preciseShot: 'crystal', frostArrow: 'ice',
+    shadowCall: 'shadow', shadowStep: 'shadow', shadowScythe: 'shadow', rulersHand: 'arcane',
+    soulSpear: 'shadow', shadowLegion: 'shadow', curseField: 'shadow', shadowMonarch: 'shadow',
   };
 
   // Aussehen der Ausrüstung je Welt (Herkunft des Items) – Farben und Element

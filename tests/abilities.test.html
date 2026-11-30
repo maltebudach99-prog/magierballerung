@@ -121,7 +121,7 @@
     });
 
     test('Fähigkeitsdaten vollständig, schrittweise freigeschaltet', () => {
-      const types = ['projectile', 'chain', 'nova', 'zone', 'beam', 'melee', 'leap', 'dash', 'buff'];
+      const types = ['projectile', 'chain', 'nova', 'zone', 'beam', 'melee', 'leap', 'dash', 'buff', 'summon', 'command'];
       for (const c of Object.keys(AD.byClass)) {
         let prev = 0;
         for (const a of AD.byClass[c]) {
@@ -241,7 +241,10 @@
     for (const classId of Object.keys(AD.byClass)) {
       test(`Alle Fähigkeiten (${G.classes[classId].name}) wirken auf Rang 5`, () => {
         const done = [];
+        let skipped = 0;
         for (const def of AD.byClass[classId]) {
+          // Beschwören/Befehle brauchen das Bestien-/Diener-System → geprüft in tests/classes.test.html
+          if (def.type === 'summon' || def.type === 'command') { skipped++; continue; }
           const env = makeEnv(classId, 60);
           env.player.maxMana = env.player.mana = 9999;
           const slot = learnMax(env, def.id);
@@ -268,7 +271,7 @@
           }
           done.push(def.name);
         }
-        return done.length + ' Fähigkeiten geprüft';
+        return done.length + ' Fähigkeiten geprüft' + (skipped ? `, ${skipped} Beschwörungen in classes.test` : '');
       });
     }
 

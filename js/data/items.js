@@ -18,14 +18,14 @@
   // classes: nur für diese Klassen auswürfeln.
   const stats = {
     damage: { name: 'Schaden', percent: true, base: 4, max: 60, weight: 3 },
-    magicDamage: { name: 'Magieschaden', percent: true, base: 5, max: 75, weight: 3, classes: ['mage'] },
+    magicDamage: { name: 'Magieschaden', percent: true, base: 5, max: 75, weight: 3, classes: ['mage', 'necromancer'] },
     attackSpeed: { name: 'Angriffsgeschwindigkeit', percent: true, base: 3, max: 35, weight: 3.5 },
     moveSpeed: { name: 'Bewegungsgeschwindigkeit', percent: true, base: 3, max: 25, weight: 2 },
     hp: { name: 'Lebenspunkte', percent: false, base: 12, max: 600, weight: 0.5 },
     armor: { name: 'Rüstung', percent: false, base: 2, max: 60, weight: 2 },
     critChance: { name: 'Krit-Chance', percent: true, base: 2, max: 20, weight: 4 },
     critDamage: { name: 'Krit-Schaden', percent: true, base: 8, max: 120, weight: 1 },
-    mana: { name: 'Mana', percent: false, base: 10, max: 300, weight: 0.4, classes: ['mage'] },
+    mana: { name: 'Mana', percent: false, base: 10, max: 300, weight: 0.4, classes: ['mage', 'necromancer'] },
   };
   const statOrder = ['damage', 'magicDamage', 'attackSpeed', 'moveSpeed', 'hp', 'armor', 'critChance', 'critDamage', 'mana'];
 
@@ -58,6 +58,9 @@
     wand: { type: 'weapon', name: 'Zauberstab', gender: 'm', icon: '🪄', main: 'magicDamage', classId: 'mage' },
     orb: { type: 'weapon', name: 'Kristallkugel', gender: 'f', icon: '🔮', main: 'mana', classId: 'mage' },
     tome: { type: 'weapon', name: 'Zauberbuch', gender: 'n', icon: '📖', main: 'magicDamage', classId: 'mage' },
+    shadowBlade: { type: 'weapon', name: 'Schattenklinge', gender: 'f', icon: '🔪', main: 'magicDamage', classId: 'necromancer' },
+    boneStaff: { type: 'weapon', name: 'Knochenstab', gender: 'm', icon: '🦴', main: 'magicDamage', classId: 'necromancer' },
+    skull: { type: 'weapon', name: 'Schädel', gender: 'm', icon: '💀', main: 'mana', classId: 'necromancer' },
     // Helme
     helm: { type: 'helmet', name: 'Helm', gender: 'm', icon: '🪖', main: 'hp' },
     hood: { type: 'helmet', name: 'Kapuze', gender: 'f', icon: '🧢', main: 'critChance' },
@@ -113,6 +116,7 @@
     eternalPrism: { base: 'amulet', name: 'Prisma des Ewigen', stats: { critDamage: 1.3, damage: 1, hp: 1, attackSpeed: 1 }, passive: 'prism', flavor: 'Bricht das Licht in alle Farben des Lebens.' },
     heartOfBigBang: { base: 'talisman', name: 'Herz des Urknalls', stats: { damage: 1.3, critChance: 1, critDamage: 1, moveSpeed: 1 }, passive: 'bigBang', flavor: 'Es schlägt im Takt des ersten Augenblicks.' },
     cosmicBand: { base: 'ring', name: 'Kosmischer Reif', stats: { critChance: 1.2, armor: 1, hp: 1, damage: 1 }, passive: 'cosmicShield', flavor: 'Ein Ring aus gefrorenem Sternenlicht.' },
+    silentLegion: { base: 'skull', name: 'Schädel der stillen Legion', stats: { magicDamage: 1.4, mana: 1, critChance: 1, hp: 1 }, passive: 'infinity', flavor: 'Tausend Stimmen flüstern darin – und keine verrät dich.' },
     infinityRing: { base: 'signet', name: 'Ring der Unendlichkeit', stats: { attackSpeed: 1.2, critDamage: 1, damage: 1, hp: 1 }, passive: 'infinity', flavor: 'Er hat weder Anfang noch Ende.' },
   };
 

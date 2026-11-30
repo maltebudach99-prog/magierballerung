@@ -83,8 +83,36 @@
       }),
       colors: Object.freeze({ body: '#3c8a47', trim: '#a7d98c', accent: '#8b5a2b', outline: '#173a1d' }),
     }),
+
+    necromancer: Object.freeze({
+      id: 'necromancer',
+      name: 'Nekromant',
+      description: 'Ein düsterer Schattenbeschwörer. Besiegte Gegner hinterlassen Seelen, die er als Schattendiener für sich kämpfen lässt.',
+      traits: Object.freeze(['Erweckt Seelen als Schattendiener', 'Magieschaden, schnelle Schattenklingen', 'Wenig Rüstung, nutzt Mana']),
+      stats: Object.freeze({
+        maxHp: 100,
+        armor: 4,
+        speed: 230,
+        maxMana: 110,
+        manaRegen: 12,
+        critChance: 0.08,
+        critMultiplier: 1.6,
+      }),
+      attack: Object.freeze({
+        type: 'projectile',
+        damageType: 'magic',
+        damage: 18,
+        cooldown: 0.4,
+        manaCost: 6,
+        animTime: 0.2,
+        projectile: Object.freeze({ kind: 'shadowBlade', speed: 700, radius: 6, range: 450, splashRadius: 0 }),
+      }),
+      // Schattenernte: besiegte Gegner hinterlassen Seelen (js/systems/summons.js)
+      summons: Object.freeze({ souls: true }),
+      colors: Object.freeze({ body: '#14101f', trim: '#5b2a9e', accent: '#8f6bff', outline: '#05030a', glow: '#6fd3ff' }),
+    }),
   });
 
   // Reihenfolge in der Klassenauswahl
-  G.classOrder = Object.freeze(['mage', 'warrior', 'ranger']);
+  G.classOrder = Object.freeze(['mage', 'warrior', 'ranger', 'necromancer']);
 })();

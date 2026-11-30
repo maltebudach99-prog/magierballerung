@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Klassen (Nekromant, Bestienzähmer)</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 1280px; height: 800px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Klassen</h1>
+  <p class="note">Lädt das echte Spiel. Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const KEYS = ['magierballerung.save', 'magierballerung.save.backup'];
+    const backup = {};
+    for (const k of KEYS) backup[k] = localStorage.getItem(k);
+    const frame = document.createElement('iframe');
+    frame.src = '../index.html';
+    document.body.appendChild(frame);
+    let W = null;
+    for (let i = 0; i < 100 && !(W && W.G && W.G.game); i++) { await wait(100); W = frame.contentWindow; }
+    const G = W && W.G;
+    const g = G && G.game;
+    const errors = [];
+    if (W) {
+      W.addEventListener('error', (e) => errors.push(e.message));
+      const origErr = W.console.error;
+      W.console.error = (...a) => { errors.push(a.join(' ')); origErr.apply(W.console, a); };
+    }
+    const doc = W && W.document;
+    if (g) {
+      g.settings.set('masterVolume', 0);
+      // Klassentests ohne echte Wellen (eigene Tests in game/enemies) und ohne Schaden am Spieler
+      g.waves.update = () => {};
+      g.player.takeDamage = () => 0;
+    }
+
+    // Spielzeit simulieren (echter Loop: update + render), ohne zusätzliche Animation-Frames
+    // Zufällige Pausen (Stufenaufstieg durch Questbelohnungen → Verbesserungswahl) sofort auflösen
+    function unpause() {
+      for (let i = 0; i < 10 && g.upgradeChoice.isOpen; i++) W.dispatchEvent(new W.KeyboardEvent('keydown', { code: 'Digit1' }));
+      if (g.patchNotesMenu.isOpen) g.patchNotesMenu.close();
+    }
+    function sim(sec) {
+      const l = g.loop;
+      const raf = W.requestAnimationFrame;
+      W.requestAnimationFrame = () => 0;
+      try {
+        for (let i = 0; i < Math.round(sec * 60); i++) {
+          if (l.paused) unpause();
+          assert(!l.paused, 'Spiel pausiert: ' + [...l.pauseReasons].join(', '));
+          l._frame(l.lastTime + 1000 / 60);
+        }
+      } finally { W.requestAnimationFrame = raf; }
+      unpause();
+    }
+    function choose(classId) {
+      g.saveManager.resetAll();
+      const btn = [...doc.querySelectorAll('#class-cards button')].find((b) => b.textContent === `${G.classes[classId].name} wählen`);
+      assert(btn, 'Klassenkarte fehlt: ' + classId);
+      btn.click();
+      for (let i = 0; i < 10 && g.upgradeChoice.isOpen; i++) W.dispatchEvent(new W.KeyboardEvent('keydown', { code: 'Digit1' }));
+      if (g.patchNotesMenu.isOpen) g.patchNotesMenu.close();
+      g.enemySystem.clear();
+      g.waves.state = 'idle';
+      g.player.setPosition(2048, 2048);
+      g.camera.snapToTarget();
+    }
+    const tough = { hpMult: 500, damageMult: 0, rewardMult: 1, itemLevel: 10 };
+    const weak = { hpMult: 1, damageMult: 0, rewardMult: 1, itemLevel: 10 };
+    function spawn(id, dx, dy, sc) { return g.enemySystem.spawnEnemy(id, 2048 + dx, 2048 + dy, sc || tough); }
+    function learnAll(classId) {
+      g.progression.level = 60;
+      for (const def of G.abilityData.byClass[classId]) while (g.skillTree.rank(def.id) < def.maxRank && g.skillTree.learn(def.id));
+    }
+    function cast(id) {
+      g.skillTree.slots.fill(null);
+      g.skillTree.equip(id, 0);
+      g.player.mana = g.player.maxMana;
+      g.abilities.cooldowns[id] = 0;
+      return g.abilities.tryCast(0, { x: g.player.x + 80, y: g.player.y });
+    }
+    const firstId = (cat) => Object.keys(G.enemies).find((k) => G.enemies[k].category === cat);
+
+    await test('Alle Klassen stehen in der Klassenauswahl', () => {
+      assert(g, 'Spiel nicht geladen');
+      const cards = doc.querySelectorAll('#class-cards .class-card').length;
+      assert(cards === G.classOrder.length && G.classOrder.includes('necromancer'), `Karten: ${cards}`);
+      return G.classOrder.map((id) => G.classes[id].name).join(', ');
+    });
+
+    // ================= Nekromant =================
+    await test('Nekromant: wählbar, Mana, Schattenklinge trifft', () => {
+      choose('necromancer');
+      assert(g.player.classId === 'necromancer' && g.player.maxMana === 110, 'Klasse/Mana');
+      const e = spawn('zombie', 70, 0);
+      g.input.mouse.hasPosition = true;
+      g.input.mouse.x = 2048 + 70 - g.camera.renderX;
+      g.input.mouse.y = 2048 - g.camera.renderY;
+      const hp0 = e.hp;
+      const mana0 = g.player.mana;
+      g.input.mouse.leftDown = true;
+      sim(1);
+      g.input.mouse.leftDown = false;
+      assert(e.hp < hp0, 'kein Schaden');
+      assert(g.player.mana < mana0 + 12, 'kein Manaverbrauch');
+      return `${hp0 - e.hp} Schaden in 1 s`;
+    });
+
+    await test('Schattenernte: besiegte Gegner hinterlassen Seelen, Bosse nicht', () => {
+      g.enemySystem.clear();
+      g.summons.clear();
+      const a = spawn('goblin', 100, 0, weak);
+      const b = spawn(firstId('boss'), -200, 0, weak);
+      a.takeDamage(1e9);
+      b.takeDamage(1e9);
+      sim(0.1);
+      assert(g.summons.souls.active.length === 1, 'Seelen: ' + g.summons.souls.active.length);
+      assert(g.summons.souls.active[0].enemyId === 'goblin', 'falsche Seele');
+      sim(G.summonData.souls.life + 0.5);
+      assert(g.summons.souls.active.length === 0, 'Seele verschwindet nicht');
+    });
+
+    await test('Schattenruf: erweckt Seelen als Diener (Höchstzahl, Dauer, Angriff mit noProc)', () => {
+      learnAll('necromancer');
+      g.enemySystem.clear();
+      g.summons.clear();
+      // ohne Seelen: Hinweis, keine Kosten
+      g.player.mana = g.player.maxMana;
+      const r0 = cast('shadowCall');
+      assert(r0 === 'notarget' && g.player.mana === g.player.maxMana, 'ohne Seelen gewirkt');
+      for (let k = 0; k < 10; k++) spawn('goblin', 40 + k * 8, 30, weak).takeDamage(1e9);
+      sim(0.1);
+      const stats = g.skillTree.getAbilityStats('shadowCall');
+      assert(cast('shadowCall') === 'ok', 'nicht gewirkt');
+      const n = g.summons.count('servant');
+      assert(n === Math.min(stats.maxMinions, 10), `Diener: ${n} (max ${stats.maxMinions})`);
+      assert(g.summons._opts.noProc === true, 'Diener-Angriffe ohne noProc');
+      const target = spawn('zombie', 120, 0);
+      const hp0 = target.hp;
+      sim(3);
+      assert(target.hp < hp0, 'Diener greifen nicht an');
+      sim(stats.duration + 1);
+      assert(g.summons.count('servant') === 0, 'Diener verschwinden nicht');
+      return `${n} Diener, Rang 5`;
+    });
+
+    await test('Diener-Obergrenze (Leistung) wird nie überschritten', () => {
+      g.enemySystem.clear();
+      g.summons.clear();
+      for (let k = 0; k < 20; k++) spawn('goblin', (k % 5) * 20, Math.floor(k / 5) * 20, weak).takeDamage(1e9);
+      sim(0.1);
+      g.summons.raiseSouls(g.player.x, g.player.y, 500, 99, 20, 1);
+      g.summons.conjure('shadowKnight', 10, g.player.x, g.player.y, 20, 1);
+      assert(g.summons.count() <= G.summonData.servants.maxHard, 'Anzahl: ' + g.summons.count());
+      return `max ${G.summonData.servants.maxHard}`;
+    });
+
+    await test('Nekromant: alle 8 Fähigkeiten wirken', () => {
+      const fails = [];
+      for (const def of G.abilityData.byClass.necromancer) {
+        g.enemySystem.clear();
+        g.summons.clear();
+        g.abilities.clear();
+        g.player.revive();
+        g.player.setPosition(2048, 2048);
+        if (def.id === 'shadowCall') { spawn('goblin', 60, 0, weak).takeDamage(1e9); sim(0.1); }
+        const t = spawn('zombie', 80, 0);
+        const hp0 = t.hp;
+        const res = cast(def.id);
+        sim(def.type === 'buff' || def.type === 'dash' ? 0.5 : 3);
+        const effect = t.hp < hp0 || def.type === 'buff' || def.type === 'dash';
+        if (res !== 'ok' || !effect) fails.push(`${def.name} (${res}${effect ? '' : ', keine Wirkung'})`);
+      }
+      assert(fails.length === 0, fails.join(', '));
+    });
+
+    await test('Herrscherhand schleudert Gegner weg', () => {
+      g.enemySystem.clear();
+      g.abilities.clear();
+      const e = spawn('zombie', 60, 0);
+      const x0 = e.x;
+      cast('rulersHand');
+      sim(0.4);
+      assert(e.x - x0 > 25, `nur ${Math.round(e.x - x0)} px`);
+      return `${Math.round(e.x - x0)} px`;
+    });
+
+    await test('Schattenmonarch: Aura, stärkere Diener, Rang 5 – Bosse hinterlassen Seelen', () => {
+      g.enemySystem.clear();
+      g.summons.clear();
+      g.abilities.clear();
+      cast('shadowMonarch');
+      sim(0.1);
+      const b = g.player.buffs;
+      assert(b.aura && b.minionDamageMult > 1 && b.minionSpeedMult > 1, 'Aura/Diener-Bonus fehlt');
+      const boss = spawn(firstId('boss'), 150, 0, weak);
+      boss.takeDamage(1e9);
+      sim(0.1);
+      assert(g.summons.souls.active.some((s) => s.category === 'boss'), 'keine Boss-Seele');
+      g.summons.raiseSouls(g.player.x, g.player.y, 400, 5, 20, 1);
+      const servant = g.summons.active.find((s) => s.kind === 'servant');
+      assert(servant && servant.life <= 8, 'Boss-Diener nicht zeitlich begrenzt');
+      g.abilities.clear();
+      sim(9);
+      return `Diener-Schaden ×${b.minionDamageMult.toFixed(2)}`;
+    });
+
+    await test('Nekromant: Fähigkeitenbaum in drei Richtungen', () => {
+      unpause();
+      g.skillMenu.open();
+      const heads = [...doc.querySelectorAll('#skill-content .skill-branch h2')].map((h) => h.textContent);
+      g.skillMenu.close();
+      assert(heads.length === 3 && heads.some((h) => h.includes('Armee')) && heads.some((h) => h.includes('Schattenkrieger')) && heads.some((h) => h.includes('Herrscher')), heads.join(' | '));
+    });
+
+    await test('Nekromant: eigene Waffen, sichtbar am Charakter, MIMO-Unikat', () => {
+      const bases = new Set();
+      for (let k = 0; k < 60; k++) bases.add(g.itemGen.generate({ rarity: 'epic', ilvl: 10, classId: 'necromancer', type: 'weapon' }).baseId);
+      assert([...bases].every((b) => G.itemData.bases[b].classId === 'necromancer'), 'fremde Waffen: ' + [...bases].join(','));
+      assert(bases.has('shadowBlade') && bases.has('boneStaff') && bases.has('skull'), 'nicht alle Waffen');
+      const uniq = g.itemGen.generate({ rarity: 'mimo', ilvl: 10, classId: 'necromancer', uniqueId: 'silentLegion' });
+      assert(uniq.name === 'Schädel der stillen Legion' && uniq.passive, 'MIMO-Unikat');
+      const keys = new Set();
+      for (const b of ['shadowBlade', 'boneStaff', 'skull']) {
+        g.inventory.reset();
+        const it = g.itemGen.generate({ rarity: 'legendary', ilvl: 10, classId: 'necromancer', type: 'weapon' });
+        it.baseId = b;
+        g.inventory.add(it, true);
+        g.inventory.equip(it.id);
+        g.player.refreshLook();
+        keys.add(g.player.look.key);
+      }
+      assert(keys.size === 3, 'Waffen sehen gleich aus');
+      assert(G.itemData.stats.magicDamage.classes.includes('necromancer'), 'Magieschaden wirkt nicht');
+      sim(0.2); // zeichnen (Ausrüstung im Cache)
+    });
+
+    await test('Nekromant: Speichern und Laden (Diener werden nicht gespeichert)', () => {
+      g.summons.conjure('shadowKnight', 2, g.player.x, g.player.y, 20, 1);
+      g.saveManager.save('test');
+      g.saveManager.load();
+      assert(g.player.classId === 'necromancer' && g.skillTree.rank('shadowCall') === 5, 'Klasse/Ränge verloren');
+      assert(g.summons.count() === 0, 'Diener nach dem Laden noch da');
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
+    });
+
+    // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern
+    if (g) { g.saveManager.stopAutosave(); g.saveManager.save = () => true; }
+    for (const k of KEYS) { if (backup[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, backup[k]); }
+    await test('Eigener Spielstand wiederhergestellt', () => {
+      for (const k of KEYS) assert(localStorage.getItem(k) === backup[k], k);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>

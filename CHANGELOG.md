@@ -9,6 +9,9 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 ### Neu
 - Patchnotes im Spiel: Neuerungen siehst du jetzt über den Button 📰 (Taste N). Nach einem Update öffnen sie sich einmal automatisch.
 - Die Versionsnummer wird im Pausenmenü und in den Patchnotes angezeigt.
+- Neue Klasse: Nekromant – ein düsterer Schattenbeschwörer. Besiegte Gegner hinterlassen kurz eine Seele, die er mit „Schattenruf“ als Schattendiener für sich kämpfen lässt.
+- Der Nekromant hat 8 Fähigkeiten in drei Richtungen (Armee, Schattenkrieger, Herrscher) – bis hin zur ultimativen Fähigkeit „Schattenmonarch“ – sowie eigene Waffen: Schattenklinge, Knochenstab und Schädel.
+- Neues MIMO-Unikat für den Nekromanten: „Schädel der stillen Legion“.
 
 ## 0.0 (30.11.2026) – Erste Veröffentlichung
 

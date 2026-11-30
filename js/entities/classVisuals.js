@@ -210,7 +210,57 @@
     }
   }
 
-  const DRAWERS = { mage: drawMage, warrior: drawWarrior, ranger: drawRanger };
+  // ---------- Nekromant: dunkle Kapuzenrobe, leuchtende Augen, Schattenklinge ----------
+  function necroBlade(ctx, def, r, progress) {
+    const c = def.colors;
+    const casting = progress >= 0;
+    const thrust = casting ? 9 * (1 - easeOut(progress)) : 0;
+    const hx = r * 0.55 + thrust;
+    const hy = r * 0.78;
+    // gebogene Klinge aus Schatten
+    ctx.beginPath();
+    ctx.moveTo(hx, hy - 2.5);
+    ctx.quadraticCurveTo(hx + 16, hy - 9, hx + 26, hy - 2);
+    ctx.quadraticCurveTo(hx + 14, hy + 1, hx, hy + 2.5);
+    ctx.closePath();
+    ctx.fillStyle = '#2a1450';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = c.accent;
+    ctx.stroke();
+    ctx.fillStyle = c.trim;
+    ctx.fillRect(hx - 3, hy - 4, 3, 8);
+    if (casting && progress < 0.6) {
+      circle(ctx, hx + 22, hy - 3, 5 + 14 * progress, `rgba(143, 107, 255, ${0.6 * (1 - progress / 0.6)})`, null);
+    }
+  }
+
+  function necroHood(ctx, def, r) {
+    const c = def.colors;
+    circle(ctx, -r * 0.1, 0, r * 0.66, '#0b0814', c.trim, 1.5);
+    circle(ctx, r * 0.08, 0, r * 0.36, '#05030a', null); // dunkles Gesicht
+    const glow = c.glow || c.accent;
+    for (const side of [-1, 1]) {
+      circle(ctx, r * 0.26, side * r * 0.14, 3.2, 'rgba(111, 211, 255, 0.35)', null);
+      circle(ctx, r * 0.26, side * r * 0.14, 1.5, glow, null);
+    }
+  }
+
+  function drawNecromancer(ctx, def, r, progress) {
+    const c = def.colors;
+    // Schattenschleier hinter der Robe
+    for (let k = 0; k < 3; k++) circle(ctx, -r * (0.9 + k * 0.18), (k - 1) * r * 0.45, r * (0.32 - k * 0.05), 'rgba(40, 20, 70, 0.55)', null);
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, -1.1, 1.1);
+    ctx.stroke();
+    necroHood(ctx, def, r);
+    necroBlade(ctx, def, r, progress);
+  }
+
+  const DRAWERS = { mage: drawMage, warrior: drawWarrior, ranger: drawRanger, necromancer: drawNecromancer };
 
   // Zeichnet eine Klasse an (x, y). attackAngle wird für Animationen gebraucht, die in
   // Angriffsrichtung bleiben sollen, auch wenn der Spieler die Maus weiterbewegt.
@@ -229,5 +279,5 @@
     return a;
   }
 
-  G.classVisuals = Object.freeze({ draw, normalizeAngle });
+  G.classVisuals = Object.freeze({ draw, normalizeAngle, parts: Object.freeze({ necroHood, necroBlade }) });
 })();

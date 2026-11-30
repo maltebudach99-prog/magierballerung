@@ -511,6 +511,7 @@
       out.beastDamageMult = 1;  // Klassenbestie
       out.beastSpeedMult = 1;
       out.beastScale = 1;
+      out.aura = null;          // Leuchtfarbe um den Spieler (z. B. Schattenmonarch)
       let bossSouls = 0;
       for (let i = 0; i < this.buffs.length; i++) {
         const s = this.buffs[i].stats;
@@ -519,6 +520,7 @@
         if (s.beastDamageMult) out.beastDamageMult *= s.beastDamageMult;
         if (s.beastSpeedMult) out.beastSpeedMult *= s.beastSpeedMult;
         if (s.beastScale) out.beastScale = Math.max(out.beastScale, s.beastScale);
+        if (s.aura) out.aura = s.aura;
         if (s.bossSouls) bossSouls = Math.max(bossSouls, this.buffs[i].remaining);
         if (s.damageMult) out.damageMult *= s.damageMult;
         if (s.attackSpeedMult) out.attackSpeedMult *= s.attackSpeedMult;
@@ -626,6 +628,51 @@
               ctx.stroke();
             }
             break;
+          case 'curse': {
+            // Fluchfeld: dunkler Kreis mit kreisenden Runen
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.fillStyle = `rgba(20, 10, 40, ${0.35 + 0.08 * Math.sin(t * 5)})`;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = ha(z.color, 0.8);
+            ctx.stroke();
+            ctx.fillStyle = ha('#8f6bff', 0.85);
+            for (let k = 0; k < 6; k++) {
+              const a = t * 0.8 + (TAU * k) / 6;
+              const rx = z.x + Math.cos(a) * r * 0.75;
+              const ry = z.y + Math.sin(a) * r * 0.75;
+              ctx.fillRect(rx - 2, ry - 5, 4, 10);
+              ctx.fillRect(rx - 5, ry - 1, 10, 2);
+            }
+            break;
+          }
+          case 'net': {
+            // Fangnetz: Netzmaschen über dem Gebiet
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.fillStyle = ha(z.color, 0.12);
+            ctx.fill();
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = ha(z.color, 0.7);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (let k = -r; k <= r; k += 18) {
+              ctx.moveTo(z.x + k - r, z.y - r);
+              ctx.lineTo(z.x + k + r, z.y + r);
+              ctx.moveTo(z.x + k + r, z.y - r);
+              ctx.lineTo(z.x + k - r, z.y + r);
+            }
+            ctx.stroke();
+            ctx.restore();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = ha(z.color, 0.9);
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.stroke();
+            break;
+          }
           default:
             ctx.beginPath();
             ctx.arc(z.x, z.y, r, 0, TAU);

@@ -293,6 +293,98 @@
     },
   ];
 
+  // Nekromant: drei Richtungen – Armee (Diener), Schattenkrieger (eigener Kampf), Herrscher (Auren, Flüche)
+  const necromancer = [
+    {
+      id: 'shadowCall', name: 'Schattenruf', icon: '💀', color: '#8f6bff', unlockLevel: 2, branch: 'army',
+      description: 'Erweckt Schattenseelen in deiner Nähe als Schattendiener, die eine Weile für dich kämpfen.',
+      type: 'summon', cooldown: 10, manaCost: 30,
+      params: { mode: 'raise', radius: 260, maxMinions: 3, duration: 20, power: 1 },
+      perRank: { maxMinions: 1, duration: 2 },
+      milestones: {
+        3: { text: 'Diener +25 % Stärke', changes: { power: 0.25 } },
+        5: { text: 'Größerer Ruf (+120 Reichweite)', changes: { radius: 120 } },
+      },
+    },
+    {
+      id: 'shadowStep', name: 'Schattenschritt', icon: '🌫️', color: '#5b2a9e', unlockLevel: 3, branch: 'warrior',
+      description: 'Ein kurzer Sprung durch die Schatten, unverwundbar. Hinterlässt eine Spur aus Schattenrauch.',
+      type: 'dash', cooldown: 6, manaCost: 15,
+      params: { distance: 210, duration: 0.2, invulnerable: true },
+      perRank: { cooldown: -0.05, distance: 12 },
+      milestones: {
+        3: { text: 'Nächster Angriff kritisch', changes: { nextAttackCrit: true } },
+        5: { text: 'Abklingzeit −1,5 s', changes: { cooldown: -1.5 } },
+      },
+    },
+    {
+      id: 'shadowScythe', name: 'Schattensense', icon: '🌙', color: '#8f6bff', unlockLevel: 5, branch: 'warrior',
+      description: 'Ein weiter Schwung mit einer Sense aus Schatten, der alle Gegner vor dir trifft.',
+      type: 'melee', cooldown: 5, manaCost: 20,
+      params: { damage: 60, range: 120, arc: 160, hits: 1, strikeInterval: 0.15 },
+      perRank: { damage: 0.15, range: 6 },
+      milestones: {
+        3: { text: 'Blutung (10/s)', changes: { effects: { bleed: { dps: 10, duration: 3 } } } },
+        5: { text: 'Zweiter Schwung', changes: { hits: 1 } },
+      },
+    },
+    {
+      id: 'rulersHand', name: 'Herrscherhand', icon: '✋', color: '#b98bff', unlockLevel: 7, branch: 'ruler',
+      description: 'Ein unsichtbarer Kraftstoß, der alle Gegner um dich herum wegschleudert.',
+      type: 'nova', cooldown: 9, manaCost: 30,
+      params: { damage: 40, radius: 170, knockback: 650 },
+      perRank: { damage: 0.12, radius: 8 },
+      milestones: {
+        3: { text: 'Betäubt 0,6 s', changes: { effects: { stun: { duration: 0.6 } } } },
+        5: { text: 'Stärkerer Stoß', changes: { knockback: 300 } },
+      },
+    },
+    {
+      id: 'soulSpear', name: 'Seelenspeer', icon: '💠', color: '#6fd3ff', unlockLevel: 9, branch: 'warrior',
+      description: 'Ein Speer aus gebündelten Seelen, der durch alle Gegner fliegt.',
+      type: 'projectile', cooldown: 6, manaCost: 25,
+      params: { damage: 65, speed: 900, range: 800, radius: 7, kind: 'soulSpear', pierce: -1 },
+      perRank: { damage: 0.15 },
+      milestones: {
+        3: { text: 'Verlangsamt Getroffene', changes: { effects: { slow: { factor: 0.6, duration: 1.5 } } } },
+        5: { text: 'Zwei Speere', changes: { count: 1, spread: 14 } },
+      },
+    },
+    {
+      id: 'shadowLegion', name: 'Schattenlegion', icon: '♞', color: '#8f6bff', unlockLevel: 12, branch: 'army',
+      description: 'Ruft Schattenritter am Zielpunkt herbei – auch ohne Seelen.',
+      type: 'summon', cooldown: 18, manaCost: 45,
+      params: { mode: 'conjure', conjure: 'shadowKnight', count: 2, range: 500, duration: 15, power: 1 },
+      perRank: { power: 0.1, duration: 1 },
+      milestones: {
+        3: { text: '+1 Schattenritter', changes: { count: 1 } },
+        5: { text: 'Ritter +30 % Stärke', changes: { power: 0.3 } },
+      },
+    },
+    {
+      id: 'curseField', name: 'Fluchfeld', icon: '🕸️', color: '#6a3fc4', unlockLevel: 15, branch: 'ruler',
+      description: 'Ein Fluch am Zielpunkt: Gegner darin werden langsamer und erleiden laufend Schaden.',
+      type: 'zone', cooldown: 14, manaCost: 40,
+      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 8, interval: 0.5, damage: 14, radius: 140, visual: 'curse', effects: { slow: { factor: 0.6, duration: 1.5 } } },
+      perRank: { damage: 0.12, radius: 6 },
+      milestones: {
+        3: { text: 'Stärkerer Fluch (−55 % Tempo)', changes: { effects: { slow: { factor: 0.45, duration: 1.5 } } } },
+        5: { text: 'Hält länger (+4 Treffer)', changes: { ticks: 4 } },
+      },
+    },
+    {
+      id: 'shadowMonarch', name: 'Schattenmonarch', icon: '👑', color: '#8f6bff', unlockLevel: 18, branch: 'ruler',
+      description: 'Ultimative Fähigkeit: Eine dunkle Aura umgibt dich, deine Diener werden stärker und schneller.',
+      type: 'buff', cooldown: 30, manaCost: 60,
+      params: { duration: 8, minionDamageMult: 1.5, minionSpeedMult: 1.3, damageMult: 1.1, aura: '#8f6bff' },
+      perRank: { duration: 0.5, minionDamageMult: 0.05 },
+      milestones: {
+        3: { text: '5 % Lebensraub', changes: { lifesteal: 0.05 } },
+        5: { text: 'Bosse und Mini-Bosse hinterlassen Seelen (Diener für 8 s)', changes: { bossSouls: true } },
+      },
+    },
+  ];
+
   // Normalangriff: verändert die Werte aus js/data/classes.js (attack)
   const basicUpgrades = {
     mage: {
@@ -322,6 +414,15 @@
         5: { text: 'Pfeile durchbohren 1 Gegner', changes: { projectile: { pierce: 1 } } },
       },
     },
+    necromancer: {
+      name: 'Schattenklinge', icon: '🔪', color: '#8f6bff',
+      perRank: { damage: 0.1, cooldown: -0.03 },
+      milestones: {
+        2: { text: 'Mehr Reichweite (+120)', changes: { projectile: { range: 120 } } },
+        3: { text: 'Durchbohrt 1 Gegner', changes: { projectile: { pierce: 1 } } },
+        5: { text: 'Zwei Klingen', changes: { count: 1, spread: 10 } },
+      },
+    },
   };
 
   function deepFreeze(obj) {
@@ -334,9 +435,15 @@
   }
 
   // Richtungen im Fähigkeitenbaum (optional je Klasse; ohne Eintrag: eine gemeinsame Liste)
-  const branches = {};
+  const branches = {
+    necromancer: [
+      { id: 'army', name: 'Armee', icon: '💀', description: 'Mehr und stärkere Schattendiener.' },
+      { id: 'warrior', name: 'Schattenkrieger', icon: '🗡️', description: 'Eigener Kampf mit Schattenklingen und schnellen Schritten.' },
+      { id: 'ruler', name: 'Herrscher', icon: '👑', description: 'Auren, Flüche und Kontrolle über das Schlachtfeld.' },
+    ],
+  };
 
-  const byClass = { mage, warrior, ranger };
+  const byClass = { mage, warrior, ranger, necromancer };
   const byId = {};
   for (const classId of Object.keys(byClass)) {
     for (const a of byClass[classId]) {
