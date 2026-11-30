@@ -2,9 +2,14 @@
 // Logik: js/systems/skillTree.js (Ränge/Werte), js/systems/abilities.js (Ausführung)
 //
 // Jede Fähigkeit:
-//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff
+//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff | summon | command
+//                 summon:  mode 'raise' (Seelen erwecken: radius, maxMinions, duration, power) oder
+//                          'conjure' (feste Gestalt aus js/data/summons.js: conjure, count, range, duration, power)
+//                 command: Klassenbestie springt aufs Ziel (damage, radius, range)
+//   knockback     (nova/zone/…) Stärke des Rückstoßes, sonst Standard
+//   branch        Richtung im Fähigkeitenbaum (nur Klassen mit branches, siehe unten)
 //   unlockLevel   ab dieser Stufe lernbar
-//   cooldown, manaCost (nur Magier)
+//   cooldown, manaCost (nur Klassen mit Mana)
 //   params        Werte auf Rang 1 (Felder je nach type, s. js/systems/abilities.js)
 //   perRank       pro weiterem Rang: damage/cooldown relativ (0.15 = +15 %), alles andere additiv
 //   milestones    zusätzliche Verbesserungen ab Rang 3 und 5 (Zahlen additiv, Objekte ersetzen)
@@ -328,6 +333,9 @@
     return obj;
   }
 
+  // Richtungen im Fähigkeitenbaum (optional je Klasse; ohne Eintrag: eine gemeinsame Liste)
+  const branches = {};
+
   const byClass = { mage, warrior, ranger };
   const byId = {};
   for (const classId of Object.keys(byClass)) {
@@ -345,5 +353,6 @@
     byClass,
     byId,
     basicUpgrades,
+    branches,
   });
 })();

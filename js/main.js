@@ -138,6 +138,7 @@
       onKilled(e) {
         // Selbst gesprengte Gegner und mit dem Boss verschwundene Diener zählen nicht
         if (!e.noReward) events.emit('enemyKilled', { id: e.def.id, category: e.def.category, summoned: e.summoned });
+        summons.onEnemyKilled(e); // Schattenseele (nur Nekromant)
       },
       onBossEnrage(e) {
         waveHud.showBanner(`${e.def.name} ist wütend!`, 'Neue Angriffe – pass auf!', '#ff5a3a');
@@ -185,6 +186,10 @@
     waveHud.showBanner('Neuer Begleiter!', `${def.icon} ${def.name} – ansehen mit [C]`, def.visual.glow);
     saveManager.save('companion');
   };
+  // Beschworene Verbündete: Klassenbestie, Schattendiener, gerufene Wesen (js/systems/summons.js)
+  const summons = new G.SummonSystem({ data: G.summonData, player, combat, enemySystem });
+  summons.particles = particles;
+
   const companionUnlockContext = () => ({
     bossKills: progression.bossKills,
     challengesDone: quests.challengesDone,
@@ -197,6 +202,7 @@
   abilities.particles = particles;
   abilities.audio = audio;
   abilities.camera = camera;
+  abilities.summons = summons;
 
   // Einstellungen anwenden (beim Start, nach dem Laden und bei jeder Änderung)
   function applySettings() {
@@ -280,6 +286,7 @@
     }
     player.update(dt, input, aim, combat);
     companions.update(dt);
+    summons.update(dt);
     abilities.update(dt, aim);
     enemySystem.update(dt);
     combat.update(dt);
@@ -308,6 +315,7 @@
     abilities.renderGround(ctx);
     combat.renderTargets(ctx);
     enemySystem.render(ctx, alpha, camera.renderX, camera.renderY, viewWidth, viewHeight);
+    summons.render(ctx, alpha);
     companions.render(ctx, alpha);
     player.render(ctx, alpha);
     if (player.classDef) {
@@ -390,6 +398,7 @@
         pickups.clear();
         combat.clearTransient();
         abilities.clear();
+        summons.clear();
         levelUpFx.clear();
         waveHud.clearBanners();
         document.getElementById('defeat-wave').textContent =
@@ -533,6 +542,7 @@
     pickups.clear(); // Legendär/MIMO vom Boden ins Inventar
     combat.clearTransient();
     abilities.clear();
+    summons.clear();
     waveHud.clearBanners();
     applyWorldTheme();
     player.setPosition(world.width / 2, world.height / 2);
@@ -577,6 +587,7 @@
     pickups.clear();
     combat.clearTransient();
     abilities.clear();
+    summons.clear();
     levelUpFx.clear();
     waveHud.clearBanners();
     // Zurücksetzen
@@ -698,6 +709,7 @@
     particles.clear();
     applySettings();
     abilities.clear();
+    summons.clear();
     levelUpFx.clear();
     waveHud.clearBanners();
     upgradeChoice.close();
@@ -801,5 +813,5 @@
   loop.start();
 
   // Für Tests in der Browser-Konsole
-  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu };
+  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons };
 })();

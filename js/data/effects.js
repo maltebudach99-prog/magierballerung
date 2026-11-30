@@ -21,6 +21,7 @@
     leaf: { shape: 'square', life: [0.5, 0.9], speed: [20, 60], size: [2, 3.5], gravity: 40, drag: 1.5, colors: ['#7bd36a', '#a6f36b'], glow: false },
     aura: { shape: 'circle', life: [0.6, 1], speed: [6, 16], size: [1.5, 3], gravity: -40, drag: 1, colors: null, glow: true },
     spawn: { shape: 'circle', life: [0.3, 0.6], speed: [40, 110], size: [2, 3.5], gravity: 0, drag: 3, colors: ['#9b59ff', '#c58bff', '#3a1f60'], glow: true },
+    soul: { shape: 'circle', life: [0.5, 1.0], speed: [10, 40], size: [1.5, 3], gravity: -50, drag: 1.5, colors: ['#8f6bff', '#6fd3ff', '#5b2a9e'], glow: true },
     confetti: { shape: 'square', life: [0.8, 1.4], speed: [80, 200], size: [2.5, 4], gravity: 220, drag: 1.5, colors: ['#ffd23f', '#5ee08a', '#ff7ad9', '#7fe3ff', '#ff7a1a'] },
   };
 

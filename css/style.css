@@ -795,3 +795,8 @@ body:has(#class-select:not(.hidden)) .hud-button:not(#menu-button) { display: no
 .pn-section { margin: 12px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #8b949e; }
 .pn-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
 .pn-older summary { cursor: pointer; color: #8b949e; margin: 6px 0 12px; }
+
+/* Fähigkeitenbaum: Richtungen (nur Klassen mit branches, z. B. Nekromant) */
+.skill-branch { margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #232a37; }
+.skill-branch h2 { margin: 0; font-size: 17px; }
+.skill-branch p { margin: 2px 0 0; font-size: 13px; }
