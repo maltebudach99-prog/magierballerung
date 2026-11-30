@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Release (Spielstand aus Version 0.0)</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 1280px; height: 800px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Release-Prüfung</h1>
+  <p class="note">Lädt das echte Spiel, importiert einen Spielstand aus der Live-Version 0.0 und prüft, ob alles erhalten bleibt.
+    Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script src="fixtures/save-v0.0.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // Eigenen Spielstand sichern (gleicher localStorage wie das Spiel bei file://)
+    const KEYS = ['magierballerung.save', 'magierballerung.save.backup'];
+    const backup = {};
+    for (const k of KEYS) backup[k] = localStorage.getItem(k);
+
+    const frame = document.createElement('iframe');
+    frame.src = '../index.html';
+    document.body.appendChild(frame);
+    let W = null;
+    for (let i = 0; i < 100 && !(W && W.G && W.G.game); i++) { await wait(100); W = frame.contentWindow; }
+    const errors = [];
+    if (W) {
+      W.addEventListener('error', (e) => errors.push(e.message));
+      const origErr = W.console.error;
+      W.console.error = (...a) => { errors.push(a.join(' ')); origErr.apply(W.console, a); };
+    }
+    const G = W && W.G;
+    const g = G && G.game;
+
+    await test('Spiel startet und hat eine Versionsnummer', () => {
+      assert(g, 'Spiel nicht geladen');
+      assert(typeof G.VERSION === 'string' && /^\d+\.\d+(\.\d+)?$/.test(G.VERSION), 'G.VERSION fehlt oder ist ungültig');
+      return `Version ${G.VERSION}, Speicherformat ${G.saveMigrations.CURRENT_VERSION}`;
+    });
+
+    await test('Spielstand aus Version 0.0 lässt sich importieren', () => {
+      assert(typeof window.SAVE_V0_0 === 'string' && window.SAVE_V0_0.length > 100, 'Prüfdatei fehlt');
+      g.saveManager.importString(window.SAVE_V0_0);
+      assert(g.player.classId === 'mage', 'Klasse verloren');
+    });
+
+    await test('Fortschritt bleibt erhalten (Stufe, Glüglü, Name, Welle, Fähigkeiten)', () => {
+      assert(g.progression.level === 12, 'Stufe ' + g.progression.level);
+      assert(g.progression.glueglue === 3456, 'Glüglü ' + g.progression.glueglue);
+      assert(g.stats.playerName === 'Testheld', 'Name ' + g.stats.playerName);
+      assert(g.waves.wave === 7, 'Welle ' + g.waves.wave);
+      assert(g.skillTree.rank('fireball') === 2 && g.skillTree.rank('iceNova') === 1, 'Fähigkeiten');
+    });
+
+    await test('Items bleiben erhalten (Legendär, MIMO, Verbesserung, Sperre, Welt, Transmog)', () => {
+      const inv = g.inventory;
+      assert(inv.count === 6, 'Anzahl ' + inv.count);
+      const weapon = inv.equippedItem('weapon');
+      assert(weapon && weapon.rarity === 'legendary' && weapon.upgrade === 4 && weapon.world === 'volcano', 'Waffe');
+      const amulet = inv.equippedItem('amulet');
+      assert(amulet && amulet.rarity === 'mimo' && amulet.passive, 'MIMO-Amulett mit Passiv');
+      assert(inv.equippedItem('armor') && inv.equippedItem('ring1'), 'Rüstung/Ring angelegt');
+      assert(inv.equippedItem('ring1').locked, 'Sperre verloren');
+      assert(inv.transmog.weapon && inv.get(inv.transmog.weapon), 'Transmog verloren');
+      assert(g.player.getWeaponElement() !== undefined && g.player.look, 'Aussehen nicht aufgebaut');
+    });
+
+    await test('Materialien und Einstellungen bleiben erhalten', () => {
+      assert(g.crafting.count('iron') === 25 && g.crafting.count('arcane') === 3, 'Materialien');
+      assert(g.settings.get('quality') === 'medium' && g.settings.get('screenShake') === false, 'Einstellungen');
+    });
+
+    await test('Spiel läuft mit dem geladenen Stand weiter (5 s simuliert)', () => {
+      const l = g.loop;
+      const raf = W.requestAnimationFrame;
+      W.requestAnimationFrame = () => 0;
+      try {
+        g.upgradeChoice.close && g.upgradeChoice.close();
+        l.setPaused(false, 'upgrade');
+        g.waves.startWave();
+        for (let i = 0; i < 300; i++) l._frame(l.lastTime + 1000 / 60);
+      } finally { W.requestAnimationFrame = raf; }
+      assert(!g.player.dead || g.player.hp >= 0, 'Zustand ungültig');
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
+    });
+
+    await test('Erneut exportieren und importieren ergibt denselben Stand', () => {
+      const text = g.saveManager.exportString();
+      g.progression.glueglue = 1;
+      g.saveManager.importString(text);
+      assert(g.progression.glueglue === 3456 && g.inventory.count === 6, 'Rundreise fehlgeschlagen');
+    });
+
+    // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern
+    if (g) {
+      g.saveManager.stopAutosave();
+      g.saveManager.save = () => true;
+    }
+    for (const k of KEYS) {
+      if (backup[k] === null) localStorage.removeItem(k);
+      else localStorage.setItem(k, backup[k]);
+    }
+    await test('Eigener Spielstand wiederhergestellt', () => {
+      for (const k of KEYS) assert(localStorage.getItem(k) === backup[k], k);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>
