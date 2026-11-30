@@ -99,6 +99,7 @@
       }
       if (this.companion) m *= this.companion.damageMult();
       if (this.prestige) m *= this.prestige.damageMult();
+      if (G.balance) m *= G.balance.playerDamage; // globaler Balance-Faktor (js/data/balance.js)
       return m * this.buffs.damageMult;
     }
 
@@ -213,7 +214,7 @@
     }
 
     _computeMaxHp() {
-      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1);
+      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
       return Math.round(this.classDef.stats.maxHp * mult) + (this.upgrades ? this.upgrades.hpFlat() : 0) + (g ? Math.round(g.hp) : 0);
     }

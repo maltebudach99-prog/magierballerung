@@ -481,7 +481,7 @@
   const basicUpgrades = {
     mage: {
       name: 'Zaubergeschoss', icon: '🔹', color: '#7fe3ff',
-      perRank: { damage: 0.1, cooldown: -0.03 },
+      perRank: { damage: 0.07, cooldown: -0.02 },
       milestones: {
         2: { text: 'Größere Explosion', changes: { projectile: { splashRadius: 15 } } },
         3: { text: 'Setzt in Brand (6/s)', changes: { effects: { burn: { dps: 6, duration: 2 } } } },
@@ -490,7 +490,7 @@
     },
     warrior: {
       name: 'Schwertschlag', icon: '🔸', color: '#dfe5ea',
-      perRank: { damage: 0.1, cooldown: -0.03 },
+      perRank: { damage: 0.07, cooldown: -0.02 },
       milestones: {
         2: { text: 'Mehr Reichweite', changes: { range: 15 } },
         3: { text: 'Breiterer Bogen (+30°)', changes: { arcDegrees: 30 } },
@@ -499,7 +499,7 @@
     },
     ranger: {
       name: 'Pfeilschuss', icon: '🔺', color: '#a7d98c',
-      perRank: { damage: 0.1, cooldown: -0.03 },
+      perRank: { damage: 0.07, cooldown: -0.02 },
       milestones: {
         2: { text: '+5 % Krit-Chance', changes: { critBonus: 0.05 } },
         3: { text: 'Zwei Pfeile', changes: { count: 1, spread: 8 } },
@@ -508,7 +508,7 @@
     },
     necromancer: {
       name: 'Schattenklinge', icon: '🔪', color: '#8f6bff',
-      perRank: { damage: 0.1, cooldown: -0.03 },
+      perRank: { damage: 0.07, cooldown: -0.02 },
       milestones: {
         2: { text: 'Mehr Reichweite (+120)', changes: { projectile: { range: 120 } } },
         3: { text: 'Durchbohrt 1 Gegner', changes: { projectile: { pierce: 1 } } },
@@ -517,7 +517,7 @@
     },
     beastmaster: {
       name: 'Peitschenhieb', icon: '〰️', color: '#d9b38c',
-      perRank: { damage: 0.1, cooldown: -0.03 },
+      perRank: { damage: 0.07, cooldown: -0.02 },
       milestones: {
         2: { text: 'Mehr Reichweite (+20)', changes: { range: 20 } },
         3: { text: 'Breiterer Hieb (+25°)', changes: { arcDegrees: 25 } },

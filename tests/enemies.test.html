@@ -447,13 +447,14 @@
       const p = new G.Progression(G.progressionData);
       let ups = [];
       p.onLevelUp = (l) => ups.push(l);
-      p.addXp(30);
+      p.addXp(p.xpToNext());
       assert(p.level === 2 && p.xp === 0 && ups[0] === 2);
       p.addXp(10000);
       assert(p.level > 5);
       p.addTrophy('boneKing');
       p.addGlueglue(123.9);
-      const expectedDmg = 1 + 0.04 * (p.level - 1) + 0.05;
+      const d = G.progressionData; // Werte aus den Daten (Balance kann sich ändern)
+      const expectedDmg = 1 + d.perLevel.damageBonus * (p.level - 1) + d.bossTrophy.damageBonus;
       assert(Math.abs(p.damageMultiplier() - expectedDmg) < 1e-9);
       const q = new G.Progression(G.progressionData);
       q.deserialize(JSON.parse(JSON.stringify(p.serialize())));

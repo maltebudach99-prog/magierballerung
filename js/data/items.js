@@ -7,9 +7,9 @@
   // Seltenheiten (Reihenfolge = Rang). MIMO ist die stärkste Stufe.
   const rarities = {
     normal: { id: 'normal', name: 'Normal', rank: 0, color: '#c9d1d9', statMult: 1.0, extraStats: [0, 1], sellBase: 4 },
-    epic: { id: 'epic', name: 'Episch', rank: 1, color: '#b072ff', statMult: 1.5, extraStats: [2, 2], sellBase: 15 },
-    legendary: { id: 'legendary', name: 'Legendär', rank: 2, color: '#ffb020', statMult: 2.2, extraStats: [3, 3], sellBase: 60, protected: true },
-    mimo: { id: 'mimo', name: 'MIMO', rank: 3, color: '#ff7ad9', statMult: 3.2, extraStats: [0, 0], sellBase: 300, protected: true },
+    epic: { id: 'epic', name: 'Episch', rank: 1, color: '#b072ff', statMult: 1.4, extraStats: [2, 2], sellBase: 15 },
+    legendary: { id: 'legendary', name: 'Legendär', rank: 2, color: '#ffb020', statMult: 1.9, extraStats: [3, 3], sellBase: 60, protected: true },
+    mimo: { id: 'mimo', name: 'MIMO', rank: 3, color: '#ff7ad9', statMult: 2.8, extraStats: [0, 0], sellBase: 300, protected: true },
   };
   const rarityOrder = ['normal', 'epic', 'legendary', 'mimo'];
 
@@ -128,12 +128,12 @@
   // rarityWeights: relative Gewichte. MIMO ist extrem selten.
   const drops = {
     byCategory: {
-      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 295, mimo: 5 } },
-      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 295, mimo: 5 } },
-      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2050, legendary: 340, mimo: 10 } },
-      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 485, mimo: 15 } },
-      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 485, mimo: 15 } },
-      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 4500, legendary: 1470, mimo: 30 } },
+      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
+      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
+      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2050, legendary: 240, mimo: 10 } },
+      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
+      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
+      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 4500, legendary: 1100, mimo: 30 } },
       miniboss: { chance: 1, count: 2, rarityWeights: { normal: 1500, epic: 5500, legendary: 2900, mimo: 100 } },
       boss: { chance: 1, count: 3, rarityWeights: { normal: 0, epic: 4800, legendary: 5000, mimo: 200 } },
     },
@@ -156,7 +156,7 @@
     rarities, rarityOrder, stats, statOrder, slots, slotOrder, typeNames, typeOrder,
     bases, nameParts, passives, uniques, drops,
     capacity: 300,
-    levelScaling: 0.06, // +6 % Werte pro Gegenstandsstufe
+    levelScaling: 0.045, // +4,5 % Werte pro Gegenstandsstufe (Patch 0.1: vorher 6 %)
     sellLevelScaling: 0.1,
   });
 })();

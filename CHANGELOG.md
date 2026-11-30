@@ -17,6 +17,15 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 - Neues MIMO-Unikat für den Bestienzähmer: „Horn der Urwildnis“.
 - Die Klassenauswahl zeigt jetzt alle fünf Klassen.
 
+### Balance
+- Gegner werden mit jeder Welle stärker (+13 % statt +10 % Leben, +5,5 % statt +4,5 % Schaden, Bosse +8 % statt +6 % Leben). Die ersten Wellen bleiben gleich.
+- Stufenaufstiege geben etwas weniger Bonus (+3 % Schaden und +5 % Leben pro Stufe statt +4 % und +6 %), und für höhere Stufen brauchst du mehr Erfahrung.
+- Boss-Trophäen geben +3 % Schaden und +4 % Leben (vorher je +5 %).
+- Verbesserungen beim Stufenaufstieg: Kraft +8 % (vorher +10 %), Schnelligkeit +10 % (vorher +15 %), Wucht +20 % (vorher +25 %), Blutdurst +1,5 % (vorher +2 %).
+- Normalangriff-Ränge geben pro Rang +7 % Schaden und −2 % Abklingzeit (vorher +10 % und −3 %).
+- Neu gefundene Items sind etwas schwächer und legendäre Funde bei normalen und Elite-Gegnern etwas seltener. Deine vorhandenen Items bleiben unverändert.
+- Item-Verbesserungen auf hohe Stufen kosten mehr Glüglü.
+
 ## 0.0 (30.11.2026) – Erste Veröffentlichung
 
 ### Neu

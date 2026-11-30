@@ -153,7 +153,7 @@
       const cat = this.data.drops.byCategory[enemyDef.category];
       if (!cat) return [];
       const base = enemyDef.rewards && enemyDef.rewards.itemChance !== undefined ? enemyDef.rewards.itemChance : cat.chance;
-      const chance = Math.min(1, base * (bonus && bonus.chanceMult ? bonus.chanceMult : 1));
+      const chance = Math.min(1, base * (bonus && bonus.chanceMult ? bonus.chanceMult : 1) * (G.balance ? G.balance.dropChance : 1));
       const weights = this.boostedWeights(cat.rarityWeights, bonus ? bonus.rarityBoost : 0);
       const items = [];
       for (let i = 0; i < cat.count; i++) {

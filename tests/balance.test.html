@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Balance</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 1280px; height: 800px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Balance</h1>
+  <p class="note">Lädt das echte Spiel. Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const KEYS = ['magierballerung.save', 'magierballerung.save.backup'];
+    const backup = {};
+    for (const k of KEYS) backup[k] = localStorage.getItem(k);
+    const frame = document.createElement('iframe');
+    frame.src = '../index.html';
+    document.body.appendChild(frame);
+    let W = null;
+    for (let i = 0; i < 100 && !(W && W.G && W.G.game); i++) { await wait(100); W = frame.contentWindow; }
+    const G = W && W.G;
+    const g = G && G.game;
+    const original = G && G.balance;
+    function withBalance(changes, fn) {
+      G.balance = Object.freeze(Object.assign({}, original, changes));
+      try { return fn(); } finally { G.balance = original; }
+    }
+
+    await test('balance.js vorhanden, alle Faktoren stehen auf 1', () => {
+      assert(original, 'G.balance fehlt');
+      for (const k of ['playerDamage', 'playerHp', 'enemyHp', 'enemyDamage', 'xpRate', 'dropChance', 'glueglue']) assert(original[k] === 1, k + ' = ' + original[k]);
+    });
+
+    await test('Spielerfaktoren wirken über die Getter (Schaden, Leben)', () => {
+      g.saveManager.resetAll();
+      g.skillTree.setClass('warrior');
+      g.player.setClass('warrior');
+      g.player.refreshBonuses(true);
+      const dmg = g.player.getDamageMultiplier();
+      const hp = g.player.maxHp;
+      withBalance({ playerDamage: 2, playerHp: 1.5 }, () => {
+        g.player.refreshBonuses(true);
+        assert(near(g.player.getDamageMultiplier(), dmg * 2), 'Schaden');
+        assert(Math.abs(g.player.maxHp - Math.round(hp * 1.5)) <= 1, `Leben ${g.player.maxHp} statt ${hp * 1.5}`);
+      });
+      g.player.refreshBonuses(true);
+      assert(g.player.maxHp === hp, 'Leben nicht zurück');
+    });
+
+    await test('Gegnerfaktoren wirken auf die Wellen-Skalierung (inkl. Bosse)', () => {
+      const s = g.waves.scalingFor(20);
+      withBalance({ enemyHp: 1.1, enemyDamage: 1.2 }, () => {
+        const t = g.waves.scalingFor(20);
+        assert(near(t.hpMult, s.hpMult * 1.1) && near(t.bossHpMult, s.bossHpMult * 1.1) && near(t.damageMult, s.damageMult * 1.2), 'Skalierung');
+      });
+    });
+
+    await test('XP-, Drop- und Glüglü-Faktor wirken', () => {
+      g.progression.level = 1;
+      g.progression.xp = 0;
+      g.progression.xpMultProvider = null;
+      withBalance({ xpRate: 2 }, () => g.progression.addXp(10));
+      assert(g.progression.xp === 20 || g.progression.level > 1, 'XP: ' + g.progression.xp);
+      const def = { category: 'normal', rewards: { itemChance: 0.5 } };
+      const realRandom = Math.random;
+      let n0 = 0, n1 = 0;
+      for (let i = 0; i < 400; i++) { if (g.itemGen.rollDrops(def, 5, 'warrior').length) n0++; }
+      withBalance({ dropChance: 2 }, () => { for (let i = 0; i < 400; i++) { if (g.itemGen.rollDrops(def, 5, 'warrior').length) n1++; } });
+      Math.random = realRandom;
+      assert(n1 > n0 * 1.5, `Drops ${n0} → ${n1}`);
+      const gold0 = g.progression.glueglue;
+      withBalance({ glueglue: 3 }, () => g.pickups._collect({ type: 'coin', value: 10 }));
+      assert(g.progression.glueglue - gold0 === 30, 'Glüglü ' + (g.progression.glueglue - gold0));
+    });
+
+    await test('Patch-0.1-Werte: Welle 1 unverändert, danach stärkere Gegner', () => {
+      const w1 = g.waves.scalingFor(1);
+      assert(w1.hpMult === 1 && w1.damageMult === 1, 'Welle 1 verändert');
+      const c = G.waveConfig.scaling;
+      assert(c.hpPerWave === 0.13 && c.damagePerWave === 0.055 && c.bossHpPerWave === 0.08, 'Wellenwerte');
+      const p = G.progressionData;
+      assert(p.xpGrowth === 1.5 && p.perLevel.damageBonus === 0.03 && p.perLevel.hpBonus === 0.05, 'Stufenwerte');
+      for (const id of G.classOrder) assert(G.abilityData.basicUpgrades[id].perRank.damage === 0.07, 'Normalangriff ' + id);
+      return `Welle 50: Gegnerleben ×${g.waves.scalingFor(50).hpMult.toFixed(2)}`;
+    });
+
+    await test('Vorhandene Items behalten ihre Werte (alter 0.0-Spielstand)', async () => {
+      await new Promise((resolve) => { const s = document.createElement('script'); s.src = 'fixtures/save-v0.0.js'; s.onload = resolve; document.body.appendChild(s); });
+      const raw = G.SaveFormat.parseSaveText(window.SAVE_V0_0); // Original-Werte aus dem 0.0-Spielstand
+      g.saveManager.importString(window.SAVE_V0_0);
+      for (const it of raw.data.inventory.items) {
+        const now = g.inventory.get(it.id);
+        if (!now) continue; // Belohnungs-Items aus Erfolgen
+        for (const k of Object.keys(it.stats)) assert(now.baseStats[k] === it.stats[k], `${it.name}: ${k} ${now.baseStats[k]} ≠ ${it.stats[k]}`);
+      }
+      return `${raw.data.inventory.items.length} Items geprüft`;
+    });
+
+    if (g) { g.saveManager.stopAutosave(); g.saveManager.save = () => true; }
+    for (const k of KEYS) { if (backup[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, backup[k]); }
+    await test('Eigener Spielstand wiederhergestellt', () => {
+      for (const k of KEYS) assert(localStorage.getItem(k) === backup[k], k);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>

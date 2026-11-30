@@ -159,7 +159,7 @@
       assert(base.damage === 10 && base.count === 1);
       for (let i = 0; i < 5; i++) assert(env.skillTree.upgradeBasic());
       const a = env.player.getBasicAttack();
-      near(a.damage, 15, 1e-9, 'Schaden');
+      near(a.damage, 10 * (1 + 5 * AD.basicUpgrades.ranger.perRank.damage), 1e-9, 'Schaden'); // Wert aus den Daten (Balance kann sich ändern)
       assert(a.count === 2 && a.projectile.pierce === 1 && Math.abs(a.critBonus - 0.05) < 1e-9, JSON.stringify(a));
       assert(!env.skillTree.upgradeBasic(), 'über Maximum');
       assert(G.classes.ranger.attack.count === undefined, 'Klassendaten verändert!');
@@ -419,7 +419,7 @@
       const s0 = { dmg: p.getDamageMultiplier(), spd: p.getMoveSpeed(), crit: p.getCritChance(), hp: p.maxHp };
       env.upgrades.stacks = { damage: 1, moveSpeed: 1, crit: 1, maxHp: 1, attackSpeed: 1 };
       p.refreshBonuses(false);
-      near(p.getDamageMultiplier(), s0.dmg * 1.1, 1e-9, 'Schaden');
+      near(p.getDamageMultiplier(), s0.dmg * (1 + G.upgradeData.list.find((x) => x.id === 'damage').value), 1e-9, 'Schaden');
       near(p.getMoveSpeed(), s0.spd * 1.1, 1e-9, 'Tempo');
       near(p.getCritChance(), s0.crit + 0.05, 1e-9, 'Krit');
       assert(p.maxHp === s0.hp + 20, 'Leben');
@@ -428,7 +428,7 @@
       env.combat.performAttack = (pl) => { shots++; orig(pl); };
       const input = { mouse: { leftDown: true }, readMoveAxis: () => ({ x: 0, y: 0 }) };
       for (let i = 0; i < 60; i++) p.update(DT, input, { x: p.x + 300, y: p.y }, env.combat);
-      assert(shots === 6, `${shots} Schüsse statt 6 (+15 % Tempo)`);
+      assert(shots === 6, `${shots} Schüsse statt 6 (mit Schnelligkeit)`);
     });
 
     test('Speichern/Laden: Stufe, Verbesserungen, Fähigkeiten, max. Leben', () => {
