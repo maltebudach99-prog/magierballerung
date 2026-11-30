@@ -13,7 +13,7 @@ Stand: 30.11.2026 · Live-Version: 0.1 · in Arbeit: 0.2 (Branch `patch/0.2`, Et
 1. **Browserversion bleibt kostenlos online** – sie ist Dauer-Demo und Werbung. Adresse nie ändern (Spielstände im localStorage).
 2. **Jeder Patch ist spielbar und stabil.** Release-Regeln aus `CLAUDE.md` gelten (Entwicklungs-Branch, Veröffentlichung nur auf „Patch hochladen“).
 3. **Alte Spielstände funktionieren immer** – jede Formatänderung mit Migration.
-4. **Insgesamt 8 Klassen** bis 1.0 (Beschluss 30.11.2026, `docs/beschluss-8-klassen.md`) – jede richtig gut, alle mit gleichem Aufbau (Fähigkeiten, 3 Talentbäume, Klassen-Meisterschaft) und hochwertigen Visuals.
+4. **Insgesamt 8 Klassen** bis 1.0 (Beschluss vom 30.11.2026, statt bisher 10) – jede richtig gut, alle mit gleichem Aufbau (Fähigkeiten, 3 Talentbäume, Klassen-Meisterschaft) und hochwertigen Visuals.
 5. **Eigene Namen, eigene Optik.** Inspiration von anderen Spielen/Animes ja, übernommene Namen/Figuren nein – wichtig für den kommerziellen Verkauf.
 6. **Ab der Art-Direction (0.5)** werden neue Inhalte direkt im neuen Stil gebaut, damit nichts doppelt gezeichnet werden muss.
 
@@ -29,8 +29,8 @@ Stand: 30.11.2026 · Live-Version: 0.1 · in Arbeit: 0.2 (Branch `patch/0.2`, Et
 | 4 | Nekromant | Zauber/Beschwörer | 0.1 | fertig |
 | 5 | Bestienzähmer | Nahkampf + Bestie | 0.1 | fertig |
 | 6 | **Neunschweif** | Zauber/Täuscherin | 0.5 | Entwurf (`docs/klassen/neunschweif.md`), Stilprobe der Art-Direction |
-| 7 | **Paladin** | heiliger Nahkampf, Ressource „Glaube“ (Heilung, Schild, Lichthammer) | 0.7 | Idee |
-| 8 | **Klingentänzer/in** | schneller Nahkampf, Kombopunkte + Finisher, Klingen-Effekte im Pinselstrich-Stil | 0.8 | Idee |
+| 7 | **Paladin „Sonnenwächter“** | heiliger Nahkampf/Beschützer, Ressource „Glaube“ | 0.7 | Entwurf (`docs/klassen/paladin.md`) |
+| 8 | **Klingentänzerin „Wellenklinge“** | schneller Nahkampf, Kombopunkte + Finisher, Holzschnitt-Wasserwellen | 0.8 | Entwurf (`docs/klassen/klingentaenzerin.md`) |
 
 Verteilung: 4 Fernkampf/Zauber, 4 Nahkampf. Gestrichen: Blutmagier, Alchemist, Chronomant (zu viele Zauberer). Alle 3 neuen Klassen entstehen **nach bzw. mit der Art-Direction** – direkt im neuen Stil, nie doppelt zeichnen.
 
@@ -68,7 +68,7 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 
 ### 0.5 – Neunschweif (Stilprobe) & Desktop-Version
 - **Neunschweif** (Klasse 6) als Stilprobe der Art-Direction – erste Klasse im neuen Stil
-- **Desktop-Version** (Electron oder Tauri) intern testen: Vollbild, Speichern als Datei, Leistung
+- **Desktop-Version** (Electron oder Tauri, intern) testen: Vollbild, Speichern als Datei, Leistung
 - **Art-Direction festlegen:** Stil, Farbpalette, Figuren-Proportionen, UI-Stil – als Vorlage für alles Weitere (Grundlage steht bereits: `docs/art-direction.md` – Draufsicht, Anime-Proportionen, bedrohliche Monster, Stimmungskurve der Welten)
 
 ### 0.6 – Visual-Overhaul Teil 1 & Steam-Shopseite
@@ -77,12 +77,12 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - Internationalen Titel/Untertitel festlegen
 
 ### 0.7 – Paladin & Steam-Integration
-- **Paladin** (Klasse 7, neuer Stil)
+- **Paladin „Sonnenwächter“** (Klasse 7, neuer Stil, `docs/klassen/paladin.md`)
 - Visual-Overhaul Teil 2: Menüs, HUD, Welten
 - Steam-Erfolge (an das bestehende Erfolgssystem angebunden), Steam Cloud für Speicherstände
 
-### 0.8 – Klingentänzer/in & Demo
-- **Klingentänzer/in** (Klasse 8, neuer Stil) – damit alle 8 Klassen spielbar
+### 0.8 – Klingentänzerin & Demo
+- **Klingentänzerin „Wellenklinge“** (Klasse 8, neuer Stil, `docs/klassen/klingentaenzerin.md`) – damit alle 8 Klassen spielbar
 - Demo-Version für das **Steam Next Fest**
 
 ### 0.9 – Feinschliff & Beta
