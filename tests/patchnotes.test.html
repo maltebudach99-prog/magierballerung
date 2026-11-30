@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Patchnotes</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 1280px; height: 800px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Patchnotes</h1>
+  <p class="note">Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/patchnotes.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/systems/patchNotes.js"></script>
+  <script src="fixtures/save-v0.0.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const P = G.patchNotes;
+
+    // ---------- Daten & Logik ----------
+    await test('Versionsvergleich (0.0 < 0.0.1 < 0.1 < 0.1.2 < 1.0)', () => {
+      const c = G.compareVersions;
+      assert(c('0.0', '0.0.1') < 0 && c('0.0.1', '0.1') < 0 && c('0.1', '0.1.2') < 0 && c('0.1.2', '1.0') < 0);
+      assert(c('0.1', '0.1.0') === 0 && c('1.0', '0.9') > 0);
+    });
+
+    await test('Patchnotes-Daten: gültig, neueste oben, 0.0 = „Erste Veröffentlichung“', () => {
+      const v = P.versions;
+      assert(v.length >= 2, 'zu wenige Versionen');
+      for (let i = 1; i < v.length; i++) assert(G.compareVersions(v[i - 1].version, v[i].version) > 0, 'Reihenfolge bei ' + v[i].version);
+      const first = v[v.length - 1];
+      assert(first.version === '0.0' && first.title === 'Erste Veröffentlichung' && first.date, '0.0-Eintrag');
+      for (const e of v) {
+        for (const k of Object.keys(e.sections)) assert(P.sectionOrder.includes(k), `Unbekannte Kategorie „${k}“ in ${e.version}`);
+        assert(Object.values(e.sections).some((l) => l.length > 0), `Version ${e.version} ohne Einträge`);
+      }
+      const current = v.find((e) => e.version === G.VERSION);
+      assert(current && current.date, `Aktuelle Version ${G.VERSION} fehlt oder hat kein Datum`);
+      return `${v.length} Versionen, Spielversion ${G.VERSION}`;
+    });
+
+    await test('Popup-Logik: neuer Spieler nie, alter Stand einmal, danach nicht mehr', () => {
+      const s = new G.PatchNotesSystem({ data: P, currentVersion: '0.1' });
+      s.markNewPlayer();
+      assert(!s.shouldShow() && s.lastSeen === '0.1', 'neuer Spieler bekommt Popup');
+      const old = new G.PatchNotesSystem({ data: P, currentVersion: '0.1' });
+      old.deserialize({ lastSeen: '0.0' });
+      old.markNewPlayer(); // darf einen vorhandenen Wert nicht überschreiben
+      assert(old.shouldShow(), 'alter Spielstand bekommt kein Popup');
+      assert(old.unseenVersions().map((v) => v.version).join() === '0.1', 'falsche „neue“ Versionen');
+      old.markSeen();
+      assert(!old.shouldShow() && old.serialize().lastSeen === '0.1', 'nach dem Lesen weiter Popup');
+      old.reset();
+      assert(old.lastSeen === '0.1', 'Zurücksetzen löscht die gesehene Version');
+      const bad = new G.PatchNotesSystem({ data: P, currentVersion: '0.1' });
+      bad.deserialize({ lastSeen: '<script>' });
+      assert(bad.lastSeen === null, 'ungültiger Wert übernommen');
+    });
+
+    await test('Migration 10 → 11: bestehende Spielstände kennen Version 0.0', () => {
+      assert(G.saveMigrations.CURRENT_VERSION >= 11);
+      const out = G.saveMigrations.steps[10]({ version: 10, data: { player: {} } });
+      assert(out.data.patchnotes && out.data.patchnotes.lastSeen === '0.0');
+      const kept = G.saveMigrations.steps[10]({ version: 10, data: { patchnotes: { lastSeen: '0.1' } } });
+      assert(kept.data.patchnotes.lastSeen === '0.1', 'vorhandener Wert überschrieben');
+    });
+
+    await test('CHANGELOG.md stimmt mit patchnotes.js überein', async () => {
+      let text;
+      try {
+        const r = await fetch('../CHANGELOG.md');
+        text = await r.text();
+      } catch (e) {
+        return 'übersprungen – der Browser erlaubt per Doppelklick keinen Dateizugriff (headless mit --allow-file-access-from-files testen)';
+      }
+      const parsed = [];
+      let cur = null;
+      let sec = null;
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        let m;
+        if ((m = /^## (\d+(?:\.\d+)*) \(([^)]*)\) – (.+)$/.exec(line))) {
+          cur = { version: m[1], date: m[2] === 'in Arbeit' ? null : m[2], title: m[3], sections: {} };
+          parsed.push(cur);
+          sec = null;
+        } else if ((m = /^### (.+)$/.exec(line)) && cur) {
+          sec = m[1];
+          cur.sections[sec] = [];
+        } else if ((m = /^- (.+)$/.exec(line)) && cur && sec) {
+          cur.sections[sec].push(m[1]);
+        }
+      }
+      assert(parsed.length === P.versions.length, `Anzahl Versionen: CHANGELOG ${parsed.length}, patchnotes.js ${P.versions.length}`);
+      P.versions.forEach((v, i) => {
+        const c = parsed[i];
+        assert(c.version === v.version && c.date === v.date && c.title === v.title, `Kopfzeile von ${v.version} weicht ab`);
+        const ka = Object.keys(v.sections).filter((k) => v.sections[k].length).join('|');
+        const kb = Object.keys(c.sections).filter((k) => c.sections[k].length).join('|');
+        assert(ka === kb, `Kategorien von ${v.version}: ${ka} ≠ ${kb}`);
+        for (const k of Object.keys(v.sections)) {
+          assert(JSON.stringify(v.sections[k]) === JSON.stringify(c.sections[k] || []), `${v.version} / ${k} weicht ab`);
+        }
+      });
+      return `${parsed.length} Versionen identisch`;
+    });
+
+    // ---------- Im echten Spiel ----------
+    const KEYS = ['magierballerung.save', 'magierballerung.save.backup'];
+    const backup = {};
+    for (const k of KEYS) backup[k] = localStorage.getItem(k);
+    const frame = document.createElement('iframe');
+    frame.src = '../index.html';
+    document.body.appendChild(frame);
+    let W = null;
+    for (let i = 0; i < 100 && !(W && W.G && W.G.game); i++) { await wait(100); W = frame.contentWindow; }
+    const g = W && W.G && W.G.game;
+    const errors = [];
+    if (W) W.addEventListener('error', (e) => errors.push(e.message));
+    const key = (code) => {
+      W.dispatchEvent(new W.KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+      W.dispatchEvent(new W.KeyboardEvent('keyup', { code, bubbles: true }));
+    };
+    const doc = W ? W.document : null;
+    const shown = (id) => !doc.getElementById(id).classList.contains('hidden');
+
+    await test('Spiel: HUD-Button 📰 mit Taste N vorhanden', () => {
+      assert(g, 'Spiel nicht geladen');
+      const b = doc.getElementById('patchnotes-button');
+      assert(b && b.textContent.includes('📰') && b.textContent.includes('N'), 'Button fehlt');
+      assert(g.patchNotesMenu && g.patchNotes, 'Menü nicht verdrahtet');
+    });
+
+    await test('Spiel: alter 0.0-Spielstand öffnet die Patchnotes nach einem Update einmal', async () => {
+      g.patchNotes.currentVersion = '0.1'; // Update auf 0.1 simulieren
+      g.saveManager.importString(window.SAVE_V0_0);
+      await wait(30);
+      assert(g.patchNotesMenu.isOpen && shown('patchnotes'), 'nicht automatisch geöffnet');
+      assert(doc.getElementById('patchnotes-subtitle').textContent === 'Neu in Version 0.1', 'Überschrift: ' + doc.getElementById('patchnotes-subtitle').textContent);
+      assert(doc.querySelector('#patchnotes-content .pn-new'), 'neue Version nicht hervorgehoben');
+      key('Escape');
+      await wait(20);
+      assert(!g.patchNotesMenu.isOpen && !g.loop.pauseReasons.has('patchnotes'), 'schließt nicht');
+      const saved = JSON.parse(localStorage.getItem(KEYS[0]));
+      assert(saved.data.patchnotes.lastSeen === '0.1', 'gesehene Version nicht gespeichert');
+      g.saveManager.load();
+      await wait(30);
+      assert(!g.patchNotesMenu.isOpen, 'öffnet sich nach dem Lesen erneut');
+    });
+
+    await test('Spiel: neuer Spielstand bekommt kein Popup, „Zurücksetzen“ auch nicht', async () => {
+      g.saveManager.resetAll();
+      await wait(30);
+      assert(!g.patchNotesMenu.isOpen, 'Popup nach Zurücksetzen');
+      localStorage.removeItem(KEYS[0]);
+      g.patchNotes.lastSeen = null;
+      g.saveManager.load(); // Status "new"
+      await wait(30);
+      assert(!g.patchNotesMenu.isOpen && g.patchNotes.lastSeen === '0.1', 'neuer Spieler bekommt Popup');
+    });
+
+    await test('Spiel: Taste N öffnet/schließt, immer nur ein Menü gleichzeitig', async () => {
+      g.skillTree.setClass('mage'); g.player.setClass('mage'); g.loop.setPaused(false, 'classSelect');
+      doc.getElementById('class-select').classList.add('hidden');
+      key('KeyN');
+      await wait(20);
+      assert(g.patchNotesMenu.isOpen, 'N öffnet nicht');
+      key('KeyI');
+      await wait(20);
+      assert(!g.inventoryMenu.isOpen, 'Inventar öffnet sich zusätzlich');
+      key('KeyN');
+      await wait(20);
+      assert(!g.patchNotesMenu.isOpen, 'N schließt nicht');
+      key('KeyI');
+      await wait(20);
+      assert(g.inventoryMenu.isOpen, 'Inventar öffnet nicht');
+      key('KeyN');
+      await wait(20);
+      assert(!g.patchNotesMenu.isOpen, 'Patchnotes öffnen sich über dem Inventar');
+      key('Escape');
+      doc.getElementById('patchnotes-button').click();
+      await wait(20);
+      assert(g.patchNotesMenu.isOpen, 'Button öffnet nicht');
+      const cards = doc.querySelectorAll('#patchnotes-content .pn-card').length;
+      key('Escape');
+      assert(cards === G.patchNotes.versions.length, `Karten: ${cards}`);
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
+    });
+
+    // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern
+    if (g) { g.saveManager.stopAutosave(); g.saveManager.save = () => true; }
+    for (const k of KEYS) { if (backup[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, backup[k]); }
+    await test('Eigener Spielstand wiederhergestellt', () => {
+      for (const k of KEYS) assert(localStorage.getItem(k) === backup[k], k);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>

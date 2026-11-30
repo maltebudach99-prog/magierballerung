@@ -1,19 +1,18 @@
 # Patchnotes – Magierballerung
 
-Alle veröffentlichten Versionen mit Datum und Änderungen. Neueste Version oben.
+Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js/data/patchnotes.js`
+(dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
-## 0.1 (in Arbeit) – Branch `patch/0.1`
+## 0.1 (in Arbeit) – Patch 0.1
 
 ### Neu
-- Versionsnummer wird im Pausenmenü angezeigt.
+- Patchnotes im Spiel: Neuerungen siehst du jetzt über den Button 📰 (Taste N). Nach einem Update öffnen sie sich einmal automatisch.
+- Die Versionsnummer wird im Pausenmenü und in den Patchnotes angezeigt.
 
-### Intern
-- Release-Prüfung: Jeder Patch wird mit einem echten Spielstand aus Version 0.0 getestet (`tests/release.test.html`).
-- `publish.ps1` lädt nur noch auf den Arbeitsbranch hoch; die Live-Version wird ausschließlich per Release verändert.
+## 0.0 (30.11.2026) – Erste Veröffentlichung
 
-## [0.0] – 30.11.2026 – Erste öffentliche Version
-
+### Neu
 - Drei Klassen (Magier, Krieger, Waldläufer) mit je 8 Fähigkeiten, Fähigkeitenbaum und Verbesserungen beim Stufenaufstieg
 - Über 30 Monster in 8 Kategorien, Wellen, Mini-Bosse und Endbosse alle 10 Wellen
 - 6 Welten mit eigenem Aussehen, eigenen Monstern und steigender Schwierigkeit

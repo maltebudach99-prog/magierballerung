@@ -622,7 +622,20 @@
       saveManager.save('prestige');
     },
   });
-  menus.push(skillMenu, inventoryMenu, shopMenu, journalMenu, worldMenu, companionMenu, craftingMenu, prestigeMenu);
+  // ----- Patchnotes -----
+  const patchNotes = new G.PatchNotesSystem({ data: G.patchNotes, currentVersion: G.VERSION });
+  const patchNotesMenu = new G.PatchNotesMenu({
+    patchNotes,
+    loop,
+    input,
+    canOpen: canOpenMenu,
+    onSeen: () => saveManager.save('patchnotes'),
+  });
+  // Nach einem Update einmal automatisch zeigen (erst wenn eine Klasse gewählt ist)
+  function showPatchNotesIfNew() {
+    if (player.classId && patchNotes.shouldShow() && !patchNotesMenu.isOpen) patchNotesMenu.open(true);
+  }
+  menus.push(skillMenu, inventoryMenu, shopMenu, journalMenu, worldMenu, companionMenu, craftingMenu, prestigeMenu, patchNotesMenu);
 
   progression.onLevelUp = (level, gained) => {
     events.emit('levelUp', { level, gained });
@@ -657,6 +670,7 @@
   saveManager.register('companions', companions);
   saveManager.register('crafting', crafting);
   saveManager.register('settings', settings); // übersteht "Zurücksetzen" (reset() behält die Werte)
+  saveManager.register('patchnotes', patchNotes); // zuletzt gesehene Version, übersteht "Zurücksetzen"
 
   // ----- Klassenauswahl -----
   const classSelect = new G.ClassSelect({
@@ -672,6 +686,7 @@
       loop.setPaused(false, 'classSelect');
       saveManager.save('class');
       G.toast(`Du spielst jetzt als ${player.classDef.name}.`, 'success');
+      showPatchNotesIfNew();
     },
   });
 
@@ -694,6 +709,8 @@
     companionMenu.close();
     craftingMenu.close();
     prestigeMenu.close();
+    patchNotesMenu.close(true); // ohne als gesehen zu markieren
+    patchNotes.markNewPlayer(); // ganz neuer Spielstand: kein Popup für die aktuelle Version
     inventory.refresh();
     stats.prestige = prestige.level; // Prestige-System ist maßgeblich
     for (const t of prestige.earnedTitles()) quests.titles[t] = true;
@@ -728,6 +745,7 @@
     companions.snapToPlayer();
     worlds.checkUnlocks();
     crafting.checkDiscoveries({ bossKills: progression.bossKills, worldId: worlds.currentId });
+    showPatchNotesIfNew();
   });
   saveManager.on('saved', ({ reason }) => {
     if (reason === 'autosave') G.toast('Automatisch gespeichert.', 'info', 1500);
@@ -783,5 +801,5 @@
   loop.start();
 
   // Für Tests in der Browser-Konsole
-  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud };
+  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu };
 })();
