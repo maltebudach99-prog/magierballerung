@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Glüglü-Shop</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    #test-ui { position: absolute; left: -10000px; top: 0; width: 1200px; height: 800px; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Glüglü-Shop</h1>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <div id="test-ui">
+    <div id="toast-container"></div>
+    <button id="shop-button"></button>
+    <div id="shop" class="overlay hidden"><div class="shop-panel"><header class="shop-head">
+      <span id="shop-gold"></span><strong id="shop-luck-value"></strong><div id="shop-luck-fill"></div><button id="shop-close"></button></header>
+      <div id="shop-chests" class="shop-chests"></div></div>
+      <div id="shop-stage" class="shop-stage hidden"><div class="stage-stars"></div><div class="stage-rays"></div><div class="stage-glow"></div>
+        <div id="stage-chest-wrap" class="stage-chest-wrap"></div><div id="stage-particles" class="stage-particles"></div><div id="stage-result" class="stage-result hidden"></div></div></div>
+    <div id="confirm" class="overlay hidden"><h2 id="confirm-title"></h2><p id="confirm-text"></p><button id="confirm-cancel"></button><button id="confirm-ok"></button></div>
+  </div>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/data/chests.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/shop.js"></script>
+  <script src="../js/ui/toast.js"></script>
+  <script src="../js/ui/confirmDialog.js"></script>
+  <script src="../js/ui/inventoryMenu.js"></script>
+  <script src="../js/ui/shopMenu.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const CD = G.chestData, ID = G.itemData;
+
+    function makeEnv(classId = 'warrior', gold = 100000, level = 5) {
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      progression.glueglue = gold;
+      const inventory = new G.Inventory({ data: ID });
+      const player = new G.Player(G.config.player, 4096, 4096);
+      player.bonusSource = progression;
+      player.equipment = inventory;
+      inventory.classIdProvider = () => player.classId;
+      player.setClass(classId);
+      const generator = new G.ItemGenerator(ID);
+      const shop = new G.ShopSystem({ data: CD, itemData: ID, generator, inventory, progression, player, levelSource: () => progression.level });
+      return { progression, inventory, player, generator, shop };
+    }
+
+    // =================== Daten ===================
+
+    await test('8 Kisten mit den gewünschten Namen und Preisen', () => {
+      const expected = [['Holztruhe', 100], ['Magiekiste', 500], ['Epische Truhe', 1000], ['Legendäre Truhe', 2000], ['Dämonentruhe', 3500], ['Kristalltruhe', 5000], ['Mystische Truhe', 7500], ['MIMO-Truhe', 10000]];
+      assert(JSON.stringify(CD.chests.map((c) => [c.name, c.price])) === JSON.stringify(expected), CD.chests.map((c) => c.name).join());
+    });
+
+    await test('Dropchancen ergeben je Kiste 100 %, jede Kiste hat ein eigenes Design', () => {
+      // Aussehen über die berechneten Stile vergleichen (CSS-Regeln sind auf file:// nicht lesbar)
+      const host = document.getElementById('test-ui');
+      const looks = new Set();
+      for (const c of CD.chests) {
+        const sum = ID.rarityOrder.reduce((s, r) => s + c.chances[r], 0);
+        near(sum, 100, 1e-9, `${c.name} Summe`);
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<div class="chest ${c.design}"><div class="chest-lid"></div><div class="chest-body"><div class="chest-lock"></div></div></div>`;
+        host.appendChild(wrap);
+        const lid = wrap.querySelector('.chest-lid');
+        const st = getComputedStyle(lid);
+        looks.add(st.backgroundImage + '|' + st.borderTopColor);
+        wrap.remove();
+      }
+      assert(looks.size === 8, `nur ${looks.size} verschiedene Designs`);
+    });
+
+    await test('Teurere Kisten sind besser (erwartete Seltenheit und MIMO-Chance steigen)', () => {
+      let prevValue = -1, prevMimo = -1;
+      for (const c of CD.chests) {
+        const value = c.chances.epic * 1 + c.chances.legendary * 4 + c.chances.mimo * 20;
+        assert(value > prevValue && c.chances.mimo >= prevMimo, `${c.name} nicht besser als Vorgänger`);
+        prevValue = value; prevMimo = c.chances.mimo;
+      }
+      assert(CD.byId.mimo.chances.mimo === 15 && CD.byId.mimo.chances.epic === 0 && CD.byId.epic.chances.normal === 0);
+    });
+
+    // =================== Chancen & Glück ===================
+
+    await test('Angezeigte Chancen = tatsächliche Chancen (100.000 Würfe)', () => {
+      const env = makeEnv();
+      for (const [chestId, luck] of [['wood', 0], ['magic', 0.4], ['mimo', 0], ['legendary', 1]]) {
+        env.shop.luck = luck;
+        const shown = env.shop.effectiveChances(chestId);
+        near(ID.rarityOrder.reduce((s, r) => s + shown[r], 0), 100, 1e-9, 'Summe');
+        const n = 100000;
+        const count = { normal: 0, epic: 0, legendary: 0, mimo: 0 };
+        for (let i = 0; i < n; i++) count[env.generator.rollRarity(shown)]++;
+        for (const r of ID.rarityOrder) near((count[r] / n) * 100, shown[r], 0.5, `${chestId} ${r}`);
+      }
+    });
+
+    await test('Glücksbonus erhöht bessere Seltenheiten und senkt Normal', () => {
+      const env = makeEnv();
+      const base = env.shop.effectiveChances('wood');
+      for (const r of ID.rarityOrder) near(base[r], CD.byId.wood.chances[r], 1e-9, 'ohne Bonus = Grundchance');
+      env.shop.luck = 0.5;
+      const boosted = env.shop.effectiveChances('wood');
+      assert(boosted.normal < base.normal && boosted.epic > base.epic && boosted.legendary > base.legendary && boosted.mimo > base.mimo);
+      const mimoBase = makeEnv().shop.effectiveChances('mimo');
+      const mimoLuck = env.shop.effectiveChances('mimo');
+      assert(mimoLuck.mimo > mimoBase.mimo, 'Bonus wirkt nicht auf teure Kisten');
+      return `Holztruhe mit +50 %: Episch ${boosted.epic.toFixed(1)} % (statt 18 %), MIMO ${boosted.mimo.toFixed(2)} %`;
+    });
+
+    await test('Glück steigt langsam ohne Episch+, wird nach gutem Drop zurückgesetzt, max. +100 %', () => {
+      const env = makeEnv();
+      // Math.random = 0 → erste Seltenheit (Normal) bei der Holztruhe
+      for (let i = 0; i < 3; i++) withRandom(0, () => env.shop.open('wood'));
+      near(env.shop.luck, 0.15, 1e-9, 'nach 3 Normalen');
+      const r = withRandom(0.999, () => env.shop.open('wood')); // → MIMO
+      assert(r.item.rarity !== 'normal' && env.shop.luck === 0 && r.luckBefore > 0, 'nicht zurückgesetzt');
+      for (let i = 0; i < 40; i++) withRandom(0, () => env.shop.open('wood'));
+      assert(env.shop.luck === CD.luck.max, `Obergrenze: ${env.shop.luck}`);
+    });
+
+    // =================== Kaufen ===================
+
+    await test('Öffnen: Glüglü abgezogen, Item im Inventar, Gegenstandsstufe, Klasse', () => {
+      const env = makeEnv('ranger', 5000, 7);
+      const r = env.shop.open('legendary');
+      assert(r && env.progression.glueglue === 3000, `Glüglü ${env.progression.glueglue}`);
+      assert(env.inventory.get(r.item.id) && r.item.ilvl === 7 + CD.byId.legendary.ilvlBonus);
+      assert(r.item.rarity !== 'normal', 'Normal aus Legendärer Truhe');
+      for (let i = 0; i < 30; i++) {
+        env.progression.glueglue += 100;
+        const it = env.shop.open('wood').item;
+        if (it.type === 'weapon') assert(it.classId === 'ranger', 'falsche Klasse');
+      }
+      assert(env.shop.opened.legendary === 1 && env.shop.totalOpened === 31);
+    });
+
+    await test('Nicht genug Glüglü / volles Inventar / keine Klasse → kein Kauf', () => {
+      const poor = makeEnv('mage', 99);
+      assert(poor.shop.open('wood') === null && poor.progression.glueglue === 99 && poor.shop.buyError('wood') === 'Nicht genug Glüglü.');
+      const full = makeEnv();
+      for (let i = 0; i < ID.capacity; i++) full.inventory.add(full.generator.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior' }));
+      const g = full.progression.glueglue;
+      assert(full.shop.open('wood') === null && full.progression.glueglue === g && full.shop.buyError('wood').includes('Inventar voll'));
+      const none = makeEnv();
+      none.player.clearClass();
+      assert(none.shop.open('wood') === null);
+    });
+
+    await test('MIMO-Truhe liefert nur Legendär oder MIMO', () => {
+      const env = makeEnv('mage', 10000 * 200);
+      const seen = new Set();
+      for (let i = 0; i < 200; i++) seen.add(env.shop.open('mimo').item.rarity);
+      assert(!seen.has('normal') && !seen.has('epic') && seen.has('legendary'));
+    });
+
+    // =================== Speichern ===================
+
+    await test('Glücksbonus und Statistik werden gespeichert und geprüft', () => {
+      const env = makeEnv();
+      env.shop.luck = 0.35; env.shop.opened = { wood: 7, mimo: 1 }; env.shop.totalOpened = 8;
+      const data = JSON.parse(JSON.stringify(env.shop.serialize()));
+      const s2 = makeEnv().shop;
+      s2.deserialize(data);
+      assert(s2.luck === 0.35 && s2.opened.wood === 7 && s2.totalOpened === 8);
+      s2.deserialize({ luck: 99, opened: { fake: 3, wood: -1 }, totalOpened: 'x' });
+      assert(s2.luck === CD.luck.max && Object.keys(s2.opened).length === 0 && s2.totalOpened === 0);
+    });
+
+    await test('Migration 5 → 6 legt den Shop an', () => {
+      const v5 = { game: 'magierballerung', version: 5, data: { player: { x: 1, y: 2, classId: null } } };
+      const r = G.SaveFormat.migrateSave(v5, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && r.save.data.shop.luck === 0);
+    });
+
+    // =================== Oberfläche ===================
+
+    function makeMenu(env) {
+      const loop = { paused: false, pauseReasons: new Set(), setPaused(p, r) { if (p) this.pauseReasons.add(r); else this.pauseReasons.delete(r); this.paused = this.pauseReasons.size > 0; } };
+      let saves = 0;
+      const menu = new G.ShopMenu({ shop: env.shop, inventory: env.inventory, player: env.player, progression: env.progression, loop, input: { clear() {} }, canOpen: () => true, onChanged: () => saves++ });
+      menu.speed = 0.02;
+      return { menu, loop, saves: () => saves };
+    }
+
+    await test('Shop-Anzeige: 8 Karten, Prozente wie berechnet, Glücksbonus sichtbar', () => {
+      const env = makeEnv('warrior', 600);
+      env.shop.luck = 0.2;
+      const { menu, loop } = makeMenu(env);
+      menu.open();
+      assert(loop.paused, 'Spiel nicht pausiert');
+      const cards = document.querySelectorAll('#shop-chests .shop-card');
+      assert(cards.length === 8);
+      const woodVals = [...cards[0].querySelectorAll('.chance-val')].map((e) => e.textContent.replace(' ▲', '').trim());
+      const expected = ID.rarityOrder.map((r) => G.shopText.pct(env.shop.effectiveChances('wood')[r]));
+      assert(JSON.stringify(woodVals) === JSON.stringify(expected), `${woodVals} vs ${expected}`);
+      assert(document.getElementById('shop-luck-value').textContent === '+20 %');
+      const buttons = document.querySelectorAll('#shop-chests [data-open]');
+      assert(!buttons[1].disabled && buttons[2].disabled, 'Kaufbarkeit nach Glüglü');
+      assert(document.getElementById('shop-gold').textContent.includes('600'));
+      menu.close();
+      return `Holztruhe mit +20 %: ${woodVals.join(' / ')}`;
+    });
+
+    await test('Öffnungsablauf: Wackeln → Leuchten → Öffnen → Ergebnis mit Optionen', async () => {
+      const env = makeEnv('warrior', 20000);
+      const { menu, saves } = makeMenu(env);
+      menu.open();
+      withRandom(0.999, () => menu.startOpening('mimo')); // → MIMO
+      const stage = document.getElementById('shop-stage');
+      assert(stage.classList.contains('phase-shake') && saves() === 1, 'keine Animation / nicht gespeichert');
+      assert(env.inventory.count === 1, 'Item nicht sofort im Inventar');
+      await wait(60);
+      assert(stage.classList.contains('glow-mimo') || stage.classList.contains('glow-legendary') || stage.classList.contains('glow-epic'), 'kein Leuchten');
+      await wait(120);
+      assert(stage.classList.contains('cosmic') && stage.classList.contains('is-open'), `Kosmos/Öffnen fehlt: ${stage.className}`);
+      assert(document.querySelectorAll('#stage-particles .p-mimo').length > 30, 'keine Sterne');
+      const actions = [...document.querySelectorAll('#stage-result [data-action]')].map((b) => b.dataset.action);
+      assert(actions.join() === 'equip,keep,sell,again', actions.join());
+      document.querySelector('#stage-result [data-action="equip"]').click();
+      await wait(10);
+      assert(env.inventory.isEquipped(env.inventory.items[0].id) && stage.classList.contains('hidden'), 'Ausrüsten');
+      menu.close();
+    });
+
+    await test('Überspringen per Klick; Verkaufen von MIMO fragt nach', async () => {
+      const env = makeEnv('mage', 20000);
+      const { menu } = makeMenu(env);
+      menu.speed = 1;
+      menu.open();
+      withRandom(0.999, () => menu.startOpening('mimo'));
+      document.getElementById('shop-stage').click(); // überspringen
+      assert(!document.getElementById('stage-result').classList.contains('hidden'), 'nicht übersprungen');
+      const gold = env.progression.glueglue;
+      document.querySelector('#stage-result [data-action="sell"]').click();
+      await wait(10);
+      assert(G.confirmDialog.isOpen(), 'keine Sicherheitsabfrage');
+      document.getElementById('confirm-cancel').click();
+      await wait(10);
+      assert(env.inventory.count === 1 && env.progression.glueglue === gold, 'trotz Abbruch verkauft');
+      document.querySelector('#stage-result [data-action="sell"]').click();
+      await wait(10);
+      document.getElementById('confirm-ok').click();
+      await wait(10);
+      assert(env.inventory.count === 0 && env.progression.glueglue > gold, 'nicht verkauft');
+      menu.close();
+    });
+
+    await test('"Behalten" und "Noch eine"', async () => {
+      const env = makeEnv('ranger', 1000);
+      const { menu } = makeMenu(env);
+      menu.open();
+      withRandom(0, () => menu.startOpening('wood'));
+      menu._finishNow();
+      document.querySelector('#stage-result [data-action="again"]').click();
+      await wait(5);
+      assert(env.inventory.count === 2 && env.progression.glueglue === 800 && menu.animating, 'Noch eine');
+      menu._finishNow();
+      document.querySelector('#stage-result [data-action="keep"]').click();
+      assert(document.getElementById('shop-stage').classList.contains('hidden') && env.inventory.count === 2, 'Behalten');
+      menu.close();
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

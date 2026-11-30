@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Items und Inventar</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    #test-ui { position: absolute; left: -10000px; top: 0; width: 1200px; height: 800px; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Items und Inventar</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <!-- Minimales Markup für die UI-Tests (wie in index.html) -->
+  <div id="test-ui">
+    <div id="toast-container"></div>
+    <button id="inventory-button"></button>
+    <div id="inventory" class="overlay hidden"><div class="inv-panel"><aside class="inv-left"><div id="inv-equip" class="inv-equip"></div><div id="inv-totals"></div></aside>
+      <section class="inv-right"><div class="inv-toolbar"><div id="inv-rarity-filter" class="chips">
+        <button class="chip active" data-rarity="all">Alle</button><button class="chip" data-rarity="normal">Normal</button><button class="chip" data-rarity="epic">Episch</button><button class="chip" data-rarity="legendary">Legendär</button><button class="chip" data-rarity="mimo">MIMO</button></div>
+        <select id="inv-type-filter"><option value="all">Alle</option><option value="ring">Ringe</option></select>
+        <select id="inv-sort"><option value="score">Stärke</option><option value="rarity">Seltenheit</option></select>
+        <input type="checkbox" id="inv-dup-only"><span id="inv-count"></span><button id="inv-cleanup"></button><button id="inv-close"></button></div>
+        <div id="inv-cleanup-bar" class="hidden"><span id="inv-cleanup-info"></span><button id="inv-cleanup-sell"></button><button id="inv-cleanup-cancel"></button></div>
+        <div id="inv-grid" class="inv-grid"></div><div id="inv-detail"></div></section></div>
+      <div id="inv-tooltip" class="inv-tooltip hidden"></div></div>
+    <div id="confirm" class="overlay hidden"><h2 id="confirm-title"></h2><p id="confirm-text"></p><button id="confirm-cancel"></button><button id="confirm-ok"></button></div>
+  </div>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/entities/itemVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/ui/toast.js"></script>
+  <script src="../js/ui/confirmDialog.js"></script>
+  <script src="../js/ui/inventoryMenu.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', () => {
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = typeof v === 'function' ? v : () => v; try { return fn(); } finally { Math.random = r; } }
+
+    const D = G.itemData;
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const gen = new G.ItemGenerator(D);
+
+    function makeEnv(classId = 'warrior') {
+      const progression = new G.Progression(G.progressionData);
+      const inventory = new G.Inventory({ data: D });
+      const player = new G.Player(cfg.player, W, H);
+      player.bonusSource = progression;
+      player.equipment = inventory;
+      inventory.classIdProvider = () => player.classId;
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const texts = [];
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText: (x, y, t) => texts.push(t), inventory, itemData: D });
+      const world = { width: W, height: H };
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const sys = new G.EnemySystem({ world, player, progression, pickups, itemDropper: gen });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      return { progression, inventory, player, pickups, combat, sys, texts };
+    }
+    function item(opts) { return gen.generate(Object.assign({ ilvl: 10, classId: 'warrior', rarity: 'normal' }, opts)); }
+
+    // =================== Daten ===================
+
+    test('Seltenheiten und Werte vollständig', () => {
+      assert(D.rarityOrder.map((r) => D.rarities[r].name).join() === 'Normal,Episch,Legendär,MIMO');
+      const names = D.statOrder.map((k) => D.stats[k].name);
+      assert(names.join() === 'Schaden,Magieschaden,Angriffsgeschwindigkeit,Bewegungsgeschwindigkeit,Lebenspunkte,Rüstung,Krit-Chance,Krit-Schaden,Mana', names.join());
+      assert(D.slotOrder.map((s) => D.slots[s].name).join() === 'Waffe,Helm,Rüstung,Schuhe,Amulett,Ring 1,Ring 2');
+      assert(D.rarities.legendary.protected && D.rarities.mimo.protected && !D.rarities.epic.protected);
+    });
+
+    test('MIMO-Unikate: eindeutige Namen, gültige passive Effekte', () => {
+      const us = Object.values(D.uniques);
+      assert(us.length >= 8 && new Set(us.map((u) => u.name)).size === us.length);
+      for (const u of us) assert(D.bases[u.base] && D.passives[u.passive] && u.flavor, u.id);
+      for (const cls of ['mage', 'warrior', 'ranger']) assert(us.some((u) => D.bases[u.base].classId === cls), `keine MIMO-Waffe für ${cls}`);
+      return `${us.length} Unikate, ${Object.keys(D.passives).length} Effekte`;
+    });
+
+    // =================== Generator ===================
+
+    test('Werteanzahl nach Seltenheit, Obergrenzen, korrekte deutsche Namen', () => {
+      for (let k = 0; k < 200; k++) {
+        const n = item({ rarity: 'normal' }), e = item({ rarity: 'epic' }), l = item({ rarity: 'legendary' });
+        assert(Object.keys(n.stats).length <= 2 && Object.keys(e.stats).length === 3 && Object.keys(l.stats).length === 4, 'Anzahl');
+        for (const it of [n, e, l]) for (const s of Object.keys(it.stats)) assert(it.stats[s] <= D.stats[s].max && it.stats[s] > 0, `${s} ${it.stats[s]}`);
+      }
+      const axe = withRandom(0, () => gen.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior', type: 'weapon' }));
+      assert(/^(Wuchtig|Präzis|Flink|Robust|Gehärtet|Wendig|Grausam)(er|e|es) /.test(axe.name), axe.name);
+      const names = [];
+      for (let k = 0; k < 300; k++) names.push(item({ rarity: 'epic' }).name);
+      for (const nm of names) assert(!/undefined|null/.test(nm), nm);
+      assert(names.some((n) => /^\S+es (Schwert|Amulett|Lederwams)/.test(n)) && names.some((n) => /^\S+e (Axt|Robe|Stiefel|Kapuze|Sandalen)/.test(n)) && names.some((n) => /^\S+er (Helm|Ring|Streitkolben|Talisman|Brustpanzer|Stirnreif|Siegelring)/.test(n)), 'Adjektivendungen');
+      return names.slice(0, 3).join(' | ');
+    });
+
+    test('Waffen passend zur Klasse; Magieschaden/Mana nur für Magier', () => {
+      for (let k = 0; k < 300; k++) {
+        const w = item({ rarity: 'legendary' });
+        assert(!('magicDamage' in w.stats) && !('mana' in w.stats), `Krieger-Item mit Magierwert: ${w.name}`);
+        if (w.type === 'weapon') assert(w.classId === 'warrior', w.name);
+        const m = item({ rarity: 'epic', classId: 'mage', type: 'weapon' });
+        assert(m.classId === 'mage');
+      }
+    });
+
+    test('MIMO deutlich stärker als Legendär; höhere Stufe = stärker', () => {
+      let l = 0, m = 0, low = 0, high = 0;
+      for (let k = 0; k < 300; k++) {
+        l += item({ rarity: 'legendary', ilvl: 20 }).score;
+        m += item({ rarity: 'mimo', ilvl: 20 }).score;
+        low += item({ rarity: 'epic', ilvl: 1 }).score;
+        high += item({ rarity: 'epic', ilvl: 30 }).score;
+      }
+      assert(m > l * 1.4, `MIMO ${m / 300} vs. Legendär ${l / 300}`);
+      assert(high > low * 1.8, 'Stufenskalierung');
+      const mi = item({ rarity: 'mimo', ilvl: 20 });
+      assert(mi.passive && mi.uniqueId && D.uniques[mi.uniqueId].name === mi.name);
+      return `Ø Stärke Stufe 20: Legendär ${Math.round(l / 300)}, MIMO ${Math.round(m / 300)}`;
+    });
+
+    test('MIMO extrem selten, Bosse garantieren Episch+', () => {
+      const n = 200000;
+      const count = { normal: 0, epic: 0, legendary: 0, mimo: 0 };
+      for (let k = 0; k < n; k++) count[gen.rollRarity(D.drops.byCategory.normal.rarityWeights)]++;
+      const mimoRate = count.mimo / n;
+      assert(mimoRate > 0 && mimoRate < 0.002, `MIMO-Rate ${mimoRate}`);
+      assert(count.normal > count.epic && count.epic > count.legendary && count.legendary > count.mimo);
+      for (let k = 0; k < 2000; k++) assert(gen.rollRarity(D.drops.byCategory.boss.rarityWeights) !== 'normal', 'Normal vom Boss');
+      return `Normale Gegner: ${(count.epic / n * 100).toFixed(1)} % Episch, ${(count.legendary / n * 100).toFixed(2)} % Legendär, ${(mimoRate * 100).toFixed(3)} % MIMO`;
+    });
+
+    test('Drops nach Dropchance: Boss 3 Items, Gegner-Überschreibung', () => {
+      assert(gen.rollDrops(G.enemies.boneKing, 10, 'mage').length === 3);
+      assert(withRandom(0.99, () => gen.rollDrops(G.enemies.goblin, 1, 'mage')).length === 0);
+      assert(withRandom(0.01, () => gen.rollDrops(G.enemies.goblin, 1, 'mage')).length === 1);
+      assert(gen.rollDrops({ category: 'normal', rewards: { itemChance: 0 } }, 1, 'mage').length === 0, 'Überschreibung');
+    });
+
+    // =================== Boden & Einsammeln ===================
+
+    test('Besiegte Gegner droppen sichtbare Items; Beschworene nie', () => {
+      const env = makeEnv();
+      const boss = env.sys.spawnEnemy('boneKing', env.player.x + 400, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1, itemLevel: 10 });
+      boss.takeDamage(1e9);
+      env.sys.update(DT);
+      const items = env.pickups.pool.active.filter((p) => p.type === 'item');
+      assert(items.length === 3 && items.every((p) => p.item.ilvl === 10 && p.item.rarity !== 'normal'), `${items.length} Items`);
+      const env2 = makeEnv();
+      const minion = env2.sys.spawnEnemy('deathKnight', env2.player.x + 400, env2.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1, itemLevel: 5 }, { summoned: true, ownerSerial: 1 });
+      withRandom(0, () => { minion.takeDamage(1e9); env2.sys.update(DT); });
+      assert(!env2.pickups.pool.active.some((p) => p.type === 'item'), 'Beschworener droppt Item');
+    });
+
+    test('Items einsammeln; volles Inventar lässt sie liegen', () => {
+      const env = makeEnv();
+      env.pickups.spawnItem(item({ rarity: 'epic' }), env.player.x + 5, env.player.y, 0);
+      for (let i = 0; i < 120; i++) env.pickups.update(DT);
+      assert(env.inventory.count === 1 && env.pickups.pool.active.length === 0, 'nicht eingesammelt');
+      for (let k = env.inventory.count; k < D.capacity; k++) env.inventory.add(item());
+      env.pickups.spawnItem(item(), env.player.x + 5, env.player.y, 0);
+      for (let i = 0; i < 120; i++) env.pickups.update(DT);
+      assert(env.inventory.count === D.capacity && env.pickups.pool.active.length === 1, 'trotz vollem Inventar eingesammelt');
+      assert(env.texts.includes('Inventar voll!'));
+    });
+
+    test('Legendär/MIMO verschwinden nie vom Boden, Normal nach Zeitlimit', () => {
+      const env = makeEnv();
+      env.player.setPosition(100, 100); // weit weg, nichts einsammeln
+      const far = { x: 3000, y: 3000 };
+      env.pickups.spawnItem(item({ rarity: 'normal' }), far.x, far.y, 0);
+      env.pickups.spawnItem(item({ rarity: 'legendary' }), far.x, far.y, 0);
+      env.pickups.spawnItem(item({ rarity: 'mimo' }), far.x, far.y, 0);
+      for (let i = 0; i < 60 * 300; i++) env.pickups.update(DT); // 5 Minuten
+      const left = env.pickups.pool.active.map((p) => p.item.rarity).sort();
+      assert(left.join() === 'legendary,mimo', left.join());
+    });
+
+    test('Aufräumen der Welt (Niederlage) rettet Legendär/MIMO ins Inventar – auch bei vollem Inventar', () => {
+      const env = makeEnv();
+      for (let k = 0; k < D.capacity; k++) env.inventory.add(item());
+      env.pickups.spawnItem(item({ rarity: 'normal' }), 3000, 3000, 0);
+      env.pickups.spawnItem(item({ rarity: 'mimo' }), 3000, 3000, 0);
+      env.pickups.clear();
+      assert(env.inventory.count === D.capacity + 1 && env.inventory.items.some((i) => i.rarity === 'mimo'));
+      const env2 = makeEnv();
+      env2.pickups.spawnItem(item({ rarity: 'legendary' }), 3000, 3000, 0);
+      env2.pickups.clear(false);
+      assert(env2.inventory.count === 0, 'beim Laden übernommen');
+    });
+
+    // =================== Inventar ===================
+
+    test('Ausrüsten, Ablegen, Ringe, Klassenbeschränkung', () => {
+      const env = makeEnv('warrior');
+      const inv = env.inventory;
+      const helm = item({ type: 'helmet' }); inv.add(helm);
+      assert(inv.equip(helm.id) && inv.equipped.helmet === helm.id && inv.isEquipped(helm.id));
+      const r1 = item({ type: 'ring', rarity: 'normal', ilvl: 1 }), r2 = item({ type: 'ring', rarity: 'epic', ilvl: 20 }), r3 = item({ type: 'ring', rarity: 'legendary', ilvl: 20 });
+      [r1, r2, r3].forEach((r) => inv.add(r));
+      inv.equip(r1.id); inv.equip(r2.id);
+      assert(inv.equipped.ring1 === r1.id && inv.equipped.ring2 === r2.id);
+      assert(inv.comparisonTarget(r3) === r1, 'Vergleich mit schwächerem Ring');
+      inv.equip(r3.id);
+      assert(inv.equipped.ring1 === r3.id && inv.equipped.ring2 === r2.id, 'schwächerer Ring ersetzt');
+      inv.equip(r2.id, 'ring1');
+      assert(inv.equipped.ring1 === r2.id && inv.equipped.ring2 === null, 'Ring verschoben');
+      const staff = item({ classId: 'mage', type: 'weapon' }); inv.add(staff);
+      assert(!inv.equip(staff.id) && inv.equipError(staff, 'weapon').includes('Magier'));
+      assert(inv.unequip('helmet') && !inv.isEquipped(helm.id) && inv.get(helm.id), 'Ablegen');
+    });
+
+    test('Ausrüstung verändert die Spielerwerte', () => {
+      const env = makeEnv('warrior');
+      const p = env.player;
+      const before = { dmg: p.getDamageMultiplier(), hp: p.maxHp, crit: p.getCritChance(), spd: p.getMoveSpeed(), armor: p.getArmor(), as: p.getAttackSpeedMultiplier(), cm: p.getCritMultiplier() };
+      const it = item({ type: 'amulet' });
+      it.stats = { damage: 10, hp: 50, critChance: 5, moveSpeed: 10, armor: 4, attackSpeed: 10, critDamage: 20, magicDamage: 30 };
+      env.inventory.add(it); env.inventory.equip(it.id); p.refreshBonuses(false);
+      near(p.getDamageMultiplier(), before.dmg * 1.1, 1e-9, 'Schaden (Magieschaden wirkt nicht für Krieger)');
+      assert(p.maxHp === before.hp + 50, 'Leben');
+      near(p.getCritChance(), before.crit + 0.05, 1e-9, 'Krit');
+      near(p.getMoveSpeed(), before.spd * 1.1, 1e-9, 'Tempo');
+      near(p.getArmor(), before.armor + 4, 1e-9, 'Rüstung');
+      near(p.getAttackSpeedMultiplier(), before.as * 1.1, 1e-9, 'Angriffstempo');
+      near(p.getCritMultiplier(), before.cm + 0.2, 1e-9, 'Krit-Schaden');
+      const mage = makeEnv('mage');
+      const ring = item({ type: 'ring', classId: 'mage' });
+      ring.stats = { magicDamage: 20, mana: 40 };
+      mage.inventory.add(ring); mage.inventory.equip(ring.id); mage.player.refreshBonuses(false);
+      near(mage.player.getDamageMultiplier(), 1.2, 1e-9, 'Magieschaden für Magier');
+      assert(mage.player.maxMana === 140, 'Mana');
+    });
+
+    test('Vergleich (besser/schlechter) und Doppelte', () => {
+      const env = makeEnv();
+      const inv = env.inventory;
+      const a = item({ type: 'boots', rarity: 'epic', ilvl: 10 }); const weak = item({ type: 'boots', rarity: 'normal', ilvl: 1 }); const strong = item({ type: 'boots', rarity: 'legendary', ilvl: 30 });
+      [a, weak, strong].forEach((i) => inv.add(i));
+      inv.equip(a.id);
+      assert(inv.compareToEquipped(weak) === -1 && inv.compareToEquipped(strong) === 1 && inv.compareToEquipped(a) === 0);
+      const d1 = item({ type: 'helmet' }); const d2 = Object.assign(item({ type: 'helmet' }), { baseId: d1.baseId });
+      d2.score = d1.score - 1;
+      inv.add(d1); inv.add(d2);
+      assert(inv.duplicateCount(d1.id) === 2 && inv.duplicateCount(d2.id) === 2);
+    });
+
+    test('Verkaufen: Glüglü, Legendär/MIMO nur mit Bestätigung, Ausgerüstetes/Gesperrtes nie', () => {
+      const env = makeEnv();
+      const inv = env.inventory;
+      const n = item({ rarity: 'normal', ilvl: 1 }), l = item({ rarity: 'legendary', ilvl: 1 }), e = item({ rarity: 'epic', type: 'helmet' }), lk = item({ rarity: 'epic' });
+      [n, l, e, lk].forEach((i) => inv.add(i));
+      inv.equip(e.id); inv.toggleLock(lk.id);
+      assert(inv.sellOne(n.id) === D.rarities.normal.sellBase && !inv.get(n.id));
+      assert(inv.sellOne(l.id) === 0 && inv.get(l.id), 'Legendär ohne Bestätigung verkauft');
+      assert(inv.sellOne(e.id, true) === 0 && inv.sellOne(lk.id, true) === 0, 'ausgerüstet/gesperrt verkauft');
+      assert(inv.sellOne(l.id, true) === D.rarities.legendary.sellBase && !inv.get(l.id));
+    });
+
+    test('Aufräumen: markiert Schwache und Doppelte – NIE Legendär/MIMO/Ausgerüstet/Gesperrt', () => {
+      const env = makeEnv();
+      const inv = env.inventory;
+      const eq = item({ type: 'boots', rarity: 'epic', ilvl: 20 }); inv.add(eq); inv.equip(eq.id);
+      const weak = item({ type: 'boots', rarity: 'normal', ilvl: 1 }); inv.add(weak);
+      const weakLeg = item({ type: 'boots', rarity: 'legendary', ilvl: 1 }); weakLeg.score = 1; inv.add(weakLeg);
+      const weakMimo = item({ type: 'boots', rarity: 'mimo', ilvl: 1 }); weakMimo.score = 1; inv.add(weakMimo);
+      const lockedWeak = item({ type: 'boots', rarity: 'normal', ilvl: 1 }); inv.add(lockedWeak); inv.toggleLock(lockedWeak.id);
+      const dupA = item({ type: 'helmet', rarity: 'epic', ilvl: 10 }); inv.add(dupA);
+      const dupB = item({ type: 'helmet', rarity: 'epic', ilvl: 10 }); dupB.baseId = dupA.baseId; dupB.score = dupA.score - 5; inv.add(dupB);
+      const c = inv.cleanupCandidates();
+      assert(c.includes(weak.id) && c.includes(dupB.id), 'Schwache/Doppelte fehlen');
+      assert(!c.includes(dupA.id) && !c.includes(eq.id) && !c.includes(weakLeg.id) && !c.includes(weakMimo.id) && !c.includes(lockedWeak.id), 'falsch markiert');
+      // Selbst wenn Legendär/MIMO übergeben werden: Mehrfachverkauf überspringt sie
+      const gold = inv.sellMany([weak.id, dupB.id, weakLeg.id, weakMimo.id, eq.id, lockedWeak.id]);
+      assert(gold > 0 && !inv.get(weak.id) && !inv.get(dupB.id) && inv.get(weakLeg.id) && inv.get(weakMimo.id) && inv.get(eq.id) && inv.get(lockedWeak.id));
+    });
+
+    test('Filter und Sortierung', () => {
+      const env = makeEnv();
+      const inv = env.inventory;
+      for (let k = 0; k < 60; k++) inv.add(item({ rarity: D.rarityOrder[k % 4] }));
+      const byScore = inv.view({ rarity: 'all', type: 'all' }, 'score');
+      for (let i = 1; i < byScore.length; i++) assert(byScore[i - 1].score >= byScore[i].score, 'Stärke');
+      const byRarity = inv.view({ rarity: 'all', type: 'all' }, 'rarity');
+      for (let i = 1; i < byRarity.length; i++) assert(D.rarities[byRarity[i - 1].rarity].rank >= D.rarities[byRarity[i].rarity].rank, 'Seltenheit');
+      const byType = inv.view({ rarity: 'all', type: 'all' }, 'type');
+      for (let i = 1; i < byType.length; i++) assert(D.typeOrder.indexOf(byType[i - 1].type) <= D.typeOrder.indexOf(byType[i].type), 'Typ');
+      assert(inv.view({ rarity: 'mimo', type: 'all' }, 'score').every((i) => i.rarity === 'mimo'));
+      assert(inv.view({ rarity: 'all', type: 'ring' }, 'score').every((i) => i.type === 'ring'));
+    });
+
+    // =================== Passive Effekte ===================
+
+    function withPassive(classId, uniqueId) {
+      const env = makeEnv(classId);
+      const u = gen.generate({ rarity: 'mimo', ilvl: 10, classId, uniqueId });
+      env.inventory.add(u); env.inventory.equip(u.id); env.player.refreshBonuses(true);
+      return env;
+    }
+
+    test('Sternenregen und Urknall treffen Gegner in der Nähe', () => {
+      const env = withPassive('warrior', 'bigBangHammer');
+      const a = env.sys.spawnEnemy('iceGolem', env.player.x + 300, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 });
+      const b = env.sys.spawnEnemy('iceGolem', env.player.x + 340, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 });
+      a.maxHp = a.hp = b.maxHp = b.hp = 1e6;
+      withRandom(0, () => env.combat.dealDamage(a, 100, { critChance: 1, critMultiplier: 2 }));
+      assert(b.hp < b.maxHp, 'Urknall hat Nachbarn nicht getroffen');
+      const env2 = withPassive('ranger', 'rainbowString');
+      const c = env2.sys.spawnEnemy('iceGolem', env2.player.x + 300, env2.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 });
+      const d = env2.sys.spawnEnemy('iceGolem', env2.player.x + 340, env2.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 });
+      c.maxHp = c.hp = d.maxHp = d.hp = 1e6;
+      withRandom(0.05, () => env2.combat.dealDamage(c, 100, { critChance: 0, critMultiplier: 2 }));
+      assert(d.hp < d.maxHp, 'Sternenregen hat Nachbarn nicht getroffen');
+    });
+
+    test('Prisma heilt bei Tötung, Kosmischer Schild wehrt ab, Letzter Widerstand rettet', () => {
+      const env = withPassive('warrior', 'eternalPrism');
+      env.player.hp = 10;
+      const g = env.sys.spawnEnemy('goblin', env.player.x + 300, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 });
+      env.combat.dealDamage(g, 1e6, { critChance: 0, critMultiplier: 1 });
+      assert(env.player.hp > 10, 'Prisma heilt nicht');
+      const s = withPassive('warrior', 'cosmicBand');
+      assert(s.player.takeDamage(50) === 0 && s.player.takeDamage(50) > 0, 'Schild');
+      const ls = withPassive('warrior', 'galaxyPlate');
+      ls.player.takeDamage(1e9);
+      assert(!ls.player.dead && ls.player.hp === 1 && ls.player.takeDamage(1e9) === 0, 'Letzter Widerstand');
+    });
+
+    test('Nebelgang, Sternenfokus, Unendlichkeit', () => {
+      const ph = withPassive('ranger', 'nebulaWalkers');
+      assert(withRandom(0, () => ph.player.takeDamage(50)) === 0, 'kein Ausweichen');
+      const plain = makeEnv('ranger');
+      const boots = ph.inventory.equippedItem('boots');
+      assert(ph.player.getMoveSpeed() > plain.player.getMoveSpeed() * (1 + boots.stats.moveSpeed / 100), 'Nebelgang-Tempo fehlt');
+      const cr = withPassive('mage', 'crownOfStars');
+      near(cr.player.getCooldownMultiplier(), 0.8, 1e-9, 'Sternenfokus');
+      const inf = withPassive('mage', 'infinityRing');
+      near(inf.player.getManaCostMultiplier(), 0.7, 1e-9, 'Manakosten');
+      inf.player.hp = 10;
+      const input = { mouse: { leftDown: false }, readMoveAxis: () => ({ x: 0, y: 0 }) };
+      for (let i = 0; i < 60; i++) inf.player.update(DT, input, { x: 0, y: 0 }, inf.combat);
+      assert(inf.player.hp > 10, 'Regeneration');
+    });
+
+    // =================== Speichern ===================
+
+    test('Speichern/Laden: Items, Ausrüstung, Sperre; MIMO-Effekt kommt aus den Daten', () => {
+      const env = makeEnv('warrior');
+      const inv = env.inventory;
+      const a = item({ type: 'helmet', rarity: 'legendary' }); inv.add(a); inv.equip(a.id); inv.toggleLock(a.id);
+      const m = gen.generate({ rarity: 'mimo', ilvl: 5, classId: 'warrior', uniqueId: 'cosmicBand' }); inv.add(m); inv.equip(m.id, 'ring2');
+      const data = JSON.parse(JSON.stringify(inv.serialize()));
+      data.items.find((i) => i.id === m.id).passive = 'hack';
+      data.items.push({ id: 'i999', baseId: 'gibtsnicht', rarity: 'epic', ilvl: 1, stats: {} });
+      const inv2 = new G.Inventory({ data: D });
+      inv2.classIdProvider = () => 'warrior';
+      inv2.deserialize(data);
+      assert(inv2.count === 2 && inv2.equipped.helmet === a.id && inv2.equipped.ring2 === m.id && inv2.get(a.id).locked);
+      assert(inv2.get(m.id).passive === 'cosmicShield' && inv2.get(m.id).name === 'Kosmischer Reif');
+      const fresh = inv2.add(item());
+      assert(fresh && !data.items.some((i) => i.id === inv2.items[inv2.items.length - 1].id), 'ID-Kollision');
+    });
+
+    test('Legendär/MIMO vom Boden werden mitgespeichert', () => {
+      const env = makeEnv();
+      env.inventory.extraItemsProvider = () => env.pickups.protectedGroundItems();
+      env.pickups.spawnItem(item({ rarity: 'mimo' }), 3000, 3000, 0);
+      env.pickups.spawnItem(item({ rarity: 'normal' }), 3000, 3000, 0);
+      const data = JSON.parse(JSON.stringify(env.inventory.serialize()));
+      assert(data.items.length === 1 && data.items[0].rarity === 'mimo');
+      assert(env.inventory.count === 0, 'Bodenitem wurde doppelt ins Inventar gelegt');
+    });
+
+    test('Migration 4 → 5 legt leeres Inventar an', () => {
+      const v4 = { game: 'magierballerung', version: 4, data: { player: { x: 1, y: 2, classId: 'mage' } } };
+      const r = G.SaveFormat.migrateSave(v4, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && Array.isArray(r.save.data.inventory.items) && 'ring2' in r.save.data.inventory.equipped);
+    });
+
+    // =================== Leistung & UI ===================
+
+    function fullInventory(env, n) {
+      for (let k = 0; k < n; k++) env.inventory.add(item({ rarity: D.rarityOrder[k % 17 === 0 ? 3 : k % 9 === 0 ? 2 : k % 3 === 0 ? 1 : 0], type: D.typeOrder[k % 6], ilvl: 1 + (k % 30) }));
+    }
+
+    test('Leistung: 300 Items sortieren, filtern, aufräumen', () => {
+      const env = makeEnv();
+      fullInventory(env, 300);
+      const t0 = performance.now();
+      for (let k = 0; k < 20; k++) {
+        env.inventory._dups = null;
+        env.inventory.view({ rarity: 'all', type: 'all', duplicatesOnly: false }, 'score');
+        env.inventory.view({ rarity: 'epic', type: 'all', duplicatesOnly: true }, 'type');
+        env.inventory.cleanupCandidates();
+      }
+      const ms = (performance.now() - t0) / 20;
+      assert(ms < 5, `${ms.toFixed(2)} ms`);
+      return `${ms.toFixed(2)} ms pro Durchlauf`;
+    });
+
+    test('Inventar-Menü mit 300 Items: schnell, Filter, Aufräumen ohne Legendär/MIMO', () => {
+      const env = makeEnv();
+      fullInventory(env, 300);
+      const loop = { paused: false, pauseReasons: new Set(), setPaused(p, r) { if (p) this.pauseReasons.add(r); else this.pauseReasons.delete(r); this.paused = this.pauseReasons.size > 0; } };
+      const menu = new G.InventoryMenu({ inventory: env.inventory, player: env.player, progression: env.progression, loop, input: { clear() {} }, canOpen: () => true, onChanged() {} });
+      const t0 = performance.now();
+      menu.open();
+      const ms = performance.now() - t0;
+      const cells = document.querySelectorAll('#inv-grid .inv-item');
+      assert(cells.length === 300 && loop.paused, `${cells.length} Zellen`);
+      assert(ms < 80, `Öffnen dauerte ${ms.toFixed(1)} ms`);
+      document.querySelector('#inv-rarity-filter [data-rarity="mimo"]').click();
+      const mimoCells = document.querySelectorAll('#inv-grid .inv-item').length;
+      assert(mimoCells === env.inventory.items.filter((i) => i.rarity === 'mimo').length, 'MIMO-Filter');
+      document.querySelector('#inv-rarity-filter [data-rarity="all"]').click();
+      const eq = env.inventory.items.find((i) => i.type === 'helmet' && !env.inventory.isProtected(i));
+      env.inventory.equip(eq.id); menu.render();
+      document.getElementById('inv-cleanup').click();
+      assert(menu.marked.size > 0, 'nichts markiert');
+      for (const id of menu.marked) {
+        const it = env.inventory.get(id);
+        assert(it.rarity === 'normal' || it.rarity === 'epic', `${it.rarity} markiert`);
+      }
+      const protectedCell = document.querySelector('#inv-grid .inv-item.r-mimo, #inv-grid .inv-item.r-legendary');
+      protectedCell.click();
+      assert(!menu.marked.has(protectedCell.dataset.id), 'Legendär/MIMO manuell markierbar');
+      assert(document.querySelectorAll('#inv-grid .marked').length === menu.marked.size);
+      menu.close();
+      assert(!loop.paused);
+      return `Öffnen mit 300 Items: ${ms.toFixed(1)} ms`;
+    });
+
+    test('Tooltip zeigt Vergleich grün/rot', () => {
+      const env = makeEnv();
+      const inv = env.inventory;
+      const a = item({ type: 'boots' }); a.stats = { moveSpeed: 5, hp: 20 }; a.score = 1;
+      const b = item({ type: 'boots' }); b.stats = { moveSpeed: 8, armor: 3 }; b.score = 2;
+      inv.add(a); inv.add(b); inv.equip(a.id);
+      const html = G.itemText.itemInfoHtml(b, inv, 'warrior');
+      assert(html.includes('class="up">(+3 %)') && html.includes('class="down">(−20)') && html.includes('Vergleich mit'), html);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

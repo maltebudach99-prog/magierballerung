@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Klassen, Zielen, Kampf</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Klassen, Zielen, Kampf</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/trainingGround.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/core/camera.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/trainingDummy.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+
+    const cfg = G.config;
+    const DT = 1 / cfg.loop.tickRate;
+    const W = cfg.world.width;
+    const H = cfg.world.height;
+
+    function fakeInput(moveX = 0, moveY = 0, leftDown = false) {
+      return { mouse: { leftDown }, readMoveAxis: () => ({ x: moveX, y: moveY }) };
+    }
+    function setup(classId, x, y) {
+      const world = { width: W, height: H };
+      const player = new G.Player(cfg.player, W, H);
+      player.setClass(classId);
+      player.setPosition(x, y);
+      const combat = new G.CombatSystem(cfg.combat, world);
+      return { player, combat, world };
+    }
+    function dummy(x, y) {
+      return new G.TrainingDummy(x, y, G.trainingGround.dummy);
+    }
+
+    test('Kamera: Bildschirm → Welt berücksichtigt Kameraposition', () => {
+      const cam = new G.Camera(cfg.camera);
+      cam.setViewport(800, 600);
+      cam.setBounds(W, H);
+      const target = { x: 2000, y: 1500 };
+      cam.follow(target);
+      cam.snapToTarget();
+      cam.computeRenderPosition(1);
+      const out = { x: 0, y: 0 };
+      cam.screenToWorld(400, 300, out);
+      near(out.x, 2000, 0.5, 'x Mitte'); near(out.y, 1500, 0.5, 'y Mitte');
+      cam.screenToWorld(700, 100, out);
+      near(out.x, 2300, 0.5, 'x'); near(out.y, 1300, 0.5, 'y');
+    });
+
+    test('Kamera am Weltrand: Spieler NICHT in Bildschirmmitte, Ziel stimmt trotzdem', () => {
+      const cam = new G.Camera(cfg.camera);
+      cam.setViewport(800, 600);
+      cam.setBounds(W, H);
+      cam.follow({ x: 100, y: 120 });
+      cam.snapToTarget();
+      cam.computeRenderPosition(1);
+      assert(cam.renderX === 0 && cam.renderY === 0, 'Kamera nicht am Rand begrenzt');
+      const out = { x: 0, y: 0 };
+      cam.screenToWorld(500, 400, out);
+      assert(out.x === 500 && out.y === 400);
+    });
+
+    test('Kamera: Zielpunkt stimmt sofort nach Sprung, auch vor dem ersten Zeichnen', () => {
+      const cam = new G.Camera(cfg.camera);
+      cam.setViewport(800, 600);
+      cam.setBounds(W, H);
+      cam.follow({ x: 2000, y: 1500 });
+      cam.snapToTarget(); // KEIN computeRenderPosition – wie direkt nach dem Laden
+      const out = { x: 0, y: 0 };
+      cam.screenToWorld(700, 300, out);
+      near(out.x, 2300, 0.5, 'x'); near(out.y, 1500, 0.5, 'y');
+      cam.setBounds(1800, 1600); // Welt schrumpft → Kamera wird begrenzt (springt)
+      cam.screenToWorld(0, 0, out);
+      near(out.x, cam.x, 0.5, 'x nach Begrenzung'); near(out.y, cam.y, 0.5, 'y nach Begrenzung');
+      assert(cam.x === 1000, `Kamera nicht begrenzt: ${cam.x}`);
+    });
+
+    test('Projektil fliegt exakt auf den Mauspunkt (Welt) zu', () => {
+      for (const classId of ['mage', 'ranger']) {
+        const { player, combat } = setup(classId, 1000, 1000);
+        const aim = { x: 1333, y: 777 }; // beliebiger Punkt schräg oben rechts
+        player.update(DT, fakeInput(0, 0, true), aim, combat);
+        assert(combat.projectiles.active.length === 1, `${classId}: kein Projektil`);
+        const p = combat.projectiles.active[0];
+        const dist = Math.hypot(aim.x - player.x, aim.y - player.y);
+        // Projektil bis kurz vor den Zielpunkt fliegen lassen
+        while (Math.hypot(p.x - player.x, p.y - player.y) < dist - 30) p.update(DT);
+        // Abstand des Projektils von der Linie Spieler → Maus
+        const lx = (aim.x - player.x) / dist;
+        const ly = (aim.y - player.y) / dist;
+        const cross = (p.x - player.x) * ly - (p.y - player.y) * lx;
+        near(cross, 0, 1e-6, `${classId}: seitliche Abweichung`);
+        assert((p.x - player.x) * lx + (p.y - player.y) * ly > 0, 'fliegt in falsche Richtung');
+      }
+    });
+
+    test('Bewegung während des Angriffs möglich', () => {
+      const { player, combat } = setup('warrior', 1000, 1000);
+      player.update(DT, fakeInput(1, 0, true), { x: 1200, y: 1000 }, combat);
+      near(player.x, 1000 + G.classes.warrior.stats.speed * DT, 1e-9, 'x');
+      assert(player.attackAnim > 0, 'kein Angriff ausgelöst');
+    });
+
+    test('Angriffstempo: Waldläufer schießt 5 Pfeile pro Sekunde, Magier 2', () => {
+      for (const [classId, expected] of [['ranger', 5], ['mage', 2]]) {
+        const { player, combat } = setup(classId, 1000, 1000);
+        let shots = 0;
+        const original = combat.performAttack.bind(combat);
+        combat.performAttack = (pl) => { shots++; original(pl); };
+        for (let i = 0; i < cfg.loop.tickRate; i++) player.update(DT, fakeInput(0, 0, true), { x: 1500, y: 1000 }, combat);
+        assert(shots === expected, `${classId}: ${shots} statt ${expected}`);
+      }
+    });
+
+    test('Magier: Mana wird verbraucht, ohne Mana kein Zauber + Hinweis', () => {
+      const { player, combat } = setup('mage', 1000, 1000);
+      player.mana = 20; // reicht für genau einen Zauber
+      let shots = 0;
+      const original = combat.performAttack.bind(combat);
+      combat.performAttack = (pl) => { shots++; original(pl); };
+      for (let i = 0; i < 40; i++) player.update(DT, fakeInput(0, 0, true), { x: 1500, y: 1000 }, combat);
+      assert(shots === 1, `${shots} Zauber statt 1`);
+      const texts = combat.damageNumbers.pool.active.map((n) => n.text);
+      assert(texts.includes('Kein Mana!'), 'Hinweis fehlt');
+    });
+
+    test('Krieger: Bogenschlag trifft mehrere Gegner vorne, keinen hinten', () => {
+      const { player, combat } = setup('warrior', 1000, 1000);
+      const front1 = dummy(1060, 980), front2 = dummy(1050, 1040), behind = dummy(930, 1000), far = dummy(1300, 1000);
+      [front1, front2, behind, far].forEach((d) => combat.addTarget(d));
+      player.update(DT, fakeInput(0, 0, true), { x: 1500, y: 1000 }, combat);
+      assert(front1.hp < front1.maxHp && front2.hp < front2.maxHp, 'vordere Gegner nicht getroffen');
+      assert(behind.hp === behind.maxHp, 'Gegner hinter dem Krieger getroffen');
+      assert(far.hp === far.maxHp, 'Gegner außer Reichweite getroffen');
+    });
+
+    test('Magier: Explosion trifft mehrere Gegner in der Gruppe', () => {
+      const { player, combat } = setup('mage', 1000, 1000);
+      const a = dummy(1200, 1000), b = dummy(1215, 1035), c = dummy(1600, 1000);
+      [a, b, c].forEach((d) => combat.addTarget(d));
+      player.update(DT, fakeInput(0, 0, true), { x: 1200, y: 1000 }, combat);
+      for (let i = 0; i < 60; i++) combat.update(DT);
+      assert(a.hp < a.maxHp && b.hp < b.maxHp, 'Flächenschaden fehlt');
+      assert(c.hp === c.maxHp, 'entfernter Gegner getroffen');
+      assert(combat.projectiles.active.length === 0, 'Projektil nicht entfernt');
+    });
+
+    test('Waldläufer: Pfeil trifft nur ein Ziel, Krit = ×2,2', () => {
+      const { player, combat } = setup('ranger', 1000, 1000);
+      const a = dummy(1200, 1000), b = dummy(1240, 1000);
+      [a, b].forEach((d) => combat.addTarget(d));
+      const realRandom = Math.random;
+      Math.random = () => 0; // erzwingt Krit
+      try {
+        player.update(DT, fakeInput(0, 0, true), { x: 1500, y: 1000 }, combat);
+        for (let i = 0; i < 30; i++) combat.update(DT);
+      } finally { Math.random = realRandom; }
+      assert(a.maxHp - a.hp === Math.round(10 * 2.2), `Schaden ${a.maxHp - a.hp}`);
+      assert(b.hp === b.maxHp, 'Pfeil hat zwei Ziele getroffen');
+    });
+
+    test('Schnelle Projektile tunneln nicht durch kleine Ziele', () => {
+      const { combat } = setup('ranger', 1000, 1000);
+      const tiny = { x: 1100, y: 1000, radius: 1, hp: 10, isAlive: () => true, takeDamage(n) { this.hp -= n; }, update() {}, render() {} };
+      combat.addTarget(tiny);
+      const p = combat.projectiles.acquire();
+      p.launch({ kind: 'arrow', speed: 5000, radius: 2, range: 2000, splashRadius: 0 }, 1000, 1000, 1, 0, 5, 'physical', { critChance: 0, critMultiplier: 1 });
+      for (let i = 0; i < 5; i++) combat.update(DT);
+      assert(tiny.hp === 5, 'Ziel übersprungen');
+    });
+
+    test('Object Pool verwendet Objekte wieder', () => {
+      let created = 0;
+      const pool = new G.Pool(() => ({ id: ++created }), 2, 3);
+      const a = pool.acquire(); pool.acquire();
+      pool.releaseAt(0);
+      const c = pool.acquire();
+      assert(c === a && created === 2, 'nicht wiederverwendet');
+      pool.acquire();
+      assert(pool.acquire() === null, 'Limit ignoriert');
+    });
+
+    test('Spieler: Klasse wird gespeichert und geladen', () => {
+      const a = new G.Player(cfg.player, W, H);
+      a.setClass('ranger'); a.setPosition(321, 654); a.hp = 50;
+      const data = JSON.parse(JSON.stringify(a.serialize()));
+      const b = new G.Player(cfg.player, W, H);
+      b.deserialize(data);
+      assert(b.classId === 'ranger' && b.classDef === G.classes.ranger);
+      assert(b.x === 321 && b.y === 654 && b.hp === 50 && b.maxHp === 110);
+    });
+
+    test('Spieler: ohne Klasse / unbekannte Klasse', () => {
+      const p = new G.Player(cfg.player, W, H);
+      p.deserialize({ x: 10, y: 20, classId: null });
+      assert(p.classId === null);
+      let threw = false;
+      try { p.deserialize({ x: 10, y: 20, classId: 'drache' }); } catch (e) { threw = true; }
+      assert(threw, 'unbekannte Klasse akzeptiert');
+    });
+
+    test('Klassen unterscheiden sich spürbar', () => {
+      const m = G.classes.mage, w = G.classes.warrior, r = G.classes.ranger;
+      assert(w.stats.maxHp > r.stats.maxHp && r.stats.maxHp > m.stats.maxHp, 'Leben');
+      assert(w.stats.armor > r.stats.armor && r.stats.armor > m.stats.armor, 'Rüstung');
+      assert(r.stats.speed > m.stats.speed && m.stats.speed > w.stats.speed, 'Tempo');
+      assert(m.attack.damage > w.attack.damage * 0.8 && m.attack.damage > r.attack.damage * 2, 'Magieschaden');
+      assert(r.attack.cooldown < m.attack.cooldown && r.attack.cooldown < w.attack.cooldown, 'Angriffstempo');
+      assert(r.stats.critChance > w.stats.critChance && r.stats.critChance > m.stats.critChance, 'Krit');
+      assert(m.stats.maxMana > 0 && w.stats.maxMana === 0 && r.stats.maxMana === 0, 'Mana');
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? '' : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

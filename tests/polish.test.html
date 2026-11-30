@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Politur (Ausrüstung, Effekte, Einstellungen, Touch)</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Politur</h1>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/data/worlds.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/crafting.js"></script>
+  <script src="../js/data/effects.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/camera.js"></script>
+  <script src="../js/core/input.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/entities/itemVisuals.js"></script>
+  <script src="../js/entities/equipmentLook.js"></script>
+  <script src="../js/systems/settings.js"></script>
+  <script src="../js/systems/audio.js"></script>
+  <script src="../js/systems/particles.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/weather.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+
+    const E = G.effectData;
+    let worldId = 'forest';
+    function makeInv(classId) {
+      const inv = new G.Inventory({ data: G.itemData });
+      inv.classIdProvider = () => classId;
+      inv.worldProvider = () => worldId;
+      return inv;
+    }
+    function item(baseId, rarity, world, extra) {
+      const b = G.itemData.bases[baseId];
+      return Object.assign({ baseId, type: b.type, icon: b.icon, classId: b.classId || null, rarity, ilvl: 10, name: 'Test ' + baseId, stats: { hp: 10 }, passive: null, uniqueId: rarity === 'mimo' ? 'cosmicStaff' : null, locked: false, isNew: false, world }, extra || {});
+    }
+    function makePlayer(classId, inv) {
+      const p = new G.Player(G.config.player, 4096, 4096);
+      p.equipment = inv;
+      p.setClass(classId);
+      return p;
+    }
+
+    // ---------- Einstellungen ----------
+    await test('Einstellungen: Standardwerte, Grenzen, ungültige Werte', () => {
+      const s = new G.SettingsSystem({ data: E });
+      assert(s.get('quality') === 'high' && s.get('damageNumbers') === true && s.get('screenShake') === true);
+      s.set('masterVolume', 3);
+      assert(s.get('masterVolume') === 1, 'Lautstärke nicht begrenzt');
+      assert(!s.set('quality', 'ultra') && s.get('quality') === 'high', 'ungültige Qualität übernommen');
+      assert(!s.set('gibtsNicht', 1));
+      s.deserialize({ quality: 5, damageNumbers: 'nein', sfxVolume: 0.25 });
+      assert(s.get('quality') === 'high' && s.get('damageNumbers') === true && s.get('sfxVolume') === 0.25, 'falsche Typen übernommen');
+    });
+
+    await test('Einstellungen überstehen "Spielstand zurücksetzen" und werden gespeichert', () => {
+      const store = new Map();
+      const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+      const sm = new G.SaveManager({ gameId: 'test', storageKey: 'k', backupKey: 'b', autosaveIntervalMs: 0, exportFilePrefix: 'x', migrations: G.saveMigrations, storage });
+      const s = new G.SettingsSystem({ data: E });
+      sm.register('settings', s);
+      s.set('quality', 'low');
+      s.set('screenShake', false);
+      sm.save('test');
+      sm.resetAll();
+      assert(s.get('quality') === 'low' && s.get('screenShake') === false, 'nach Zurücksetzen verloren');
+      const raw = JSON.parse(store.get('k'));
+      assert(raw.version === G.saveMigrations.CURRENT_VERSION && raw.data.settings.quality === 'low', 'nicht gespeichert');
+      return `Version ${raw.version}`;
+    });
+
+    await test('Migration 9 → 10: Einstellungen, Transmog, Item-Welt', () => {
+      assert(G.saveMigrations.CURRENT_VERSION === 10);
+      const save = { version: 9, data: { inventory: { items: [{ id: 'i1', baseId: 'sword', rarity: 'normal' }], equipped: {} } } };
+      const out = G.saveMigrations.steps[9](save);
+      assert(out.data.settings && out.data.settings.quality === 'high');
+      assert(out.data.inventory.transmog && typeof out.data.inventory.transmog === 'object');
+      assert(out.data.inventory.items[0].world === null);
+    });
+
+    // ---------- Partikel ----------
+    await test('Partikel: gepoolt, Limit und Dichte je Effektqualität', () => {
+      const P = new G.ParticleSystem({ data: E });
+      P.setQuality(E.quality.low);
+      for (let i = 0; i < 100; i++) P.burst('ember', 100, 100, 10);
+      assert(P.pool.active.length <= E.quality.low.particleLimit, 'Limit überschritten: ' + P.pool.active.length);
+      P.clear();
+      P.burst('spark', 0, 0, 20);
+      const lowCount = P.pool.active.length;
+      P.clear();
+      P.setQuality(E.quality.high);
+      P.burst('spark', 0, 0, 20);
+      assert(P.pool.active.length === 20 && lowCount === 7, `Dichte falsch (${lowCount} / ${P.pool.active.length})`);
+      for (let i = 0; i < 120; i++) P.update(1 / 60);
+      assert(P.pool.active.length === 0, 'abgelaufene Partikel nicht freigegeben');
+      const c = document.createElement('canvas').getContext('2d');
+      for (const kind of Object.keys(E.particles)) P.emit(kind, 10, 10, kind === 'aura' || kind === 'debris' ? '#ff0000' : null);
+      P.render(c, 0, 0, 200, 200); // darf nicht werfen (alle Formen)
+      return `Niedrig ${E.quality.low.particleLimit} / Hoch ${E.quality.high.particleLimit}`;
+    });
+
+    // ---------- Schadenszahlen & Bildschirmwackeln ----------
+    await test('Schadenszahlen abschaltbar (Hinweise bleiben), Krit mit Pop', () => {
+      const dn = new G.DamageNumbers(32);
+      dn.spawn(0, 0, '12!', 'crit');
+      assert(dn.pool.active[0].pop === true, 'Krit ohne Pop');
+      dn.spawn(0, 0, '+5', 'heal');
+      assert(dn.pool.active[1].style.color === '#5ee08a', 'Heilung nicht grün');
+      dn.enabled = false;
+      dn.spawn(0, 0, '5', 'normal');
+      dn.spawn(0, 0, '9!', 'crit');
+      assert(dn.pool.active.length === 2, 'Schadenszahl trotz "aus"');
+      dn.spawn(0, 0, 'Episches Item', 'item-epic');
+      assert(dn.pool.active.length === 3, 'Item-Hinweis fehlt');
+    });
+
+    await test('Bildschirmwackeln: abschaltbar, klingt ab, Zielen unverändert', () => {
+      const cam = new G.Camera({ followSharpness: 8 });
+      cam.setViewport(800, 600);
+      cam.shakeEnabled = false;
+      cam.shake(1);
+      assert(cam.trauma === 0, 'trotz "aus" gewackelt');
+      cam.shakeEnabled = true;
+      cam.shake(0.6);
+      let moved = false;
+      for (let i = 0; i < 5; i++) {
+        cam.update(1 / 60);
+        if (cam.shakeX !== 0 || cam.shakeY !== 0) moved = true;
+      }
+      assert(moved, 'kein Versatz');
+      const out = { x: 0, y: 0 };
+      cam.screenToWorld(100, 100, out);
+      assert(out.x === 100 + cam.renderX && out.y === 100 + cam.renderY, 'Zielen durch Wackeln verfälscht');
+      for (let i = 0; i < 120; i++) cam.update(1 / 60);
+      assert(cam.trauma === 0 && cam.shakeX === 0 && cam.shakeY === 0, 'klingt nicht ab');
+    });
+
+    // ---------- Sichtbare Ausrüstung ----------
+    await test('Ohne Ausrüstung bleibt das bisherige Aussehen (kein Look)', () => {
+      const inv = makeInv('mage');
+      const p = makePlayer('mage', inv);
+      p.refreshLook();
+      assert(p.look === null && p.getWeaponElement() === null);
+    });
+
+    await test('Ausrüstung wird sichtbar und ändert sich sofort beim An-/Ablegen', () => {
+      const inv = makeInv('mage');
+      const p = makePlayer('mage', inv);
+      const staff = item('staff', 'normal', 'volcano');
+      inv.add(staff);
+      inv.equip(staff.id);
+      p.refreshLook();
+      assert(p.look && p.look.pieces.weapon.baseId === 'staff', 'Waffe nicht im Look');
+      const look1 = p.look;
+      p.refreshLook();
+      assert(p.look === look1, 'Look ohne Änderung neu gebaut');
+      const robe = item('robe', 'epic', 'ice');
+      inv.add(robe);
+      inv.equip(robe.id);
+      p.refreshLook();
+      assert(p.look !== look1 && p.look.pieces.armor.world === 'ice', 'Rüstung nicht übernommen');
+      inv.unequip('weapon');
+      inv.unequip('armor');
+      p.refreshLook();
+      assert(p.look === null, 'Ablegen nicht sichtbar');
+    });
+
+    await test('Waffen-Element färbt Angriffe (Vulkan-Stab → Feuer, MIMO → Regenbogen)', () => {
+      const inv = makeInv('mage');
+      const p = makePlayer('mage', inv);
+      const staff = item('staff', 'normal', 'volcano');
+      inv.add(staff);
+      inv.equip(staff.id);
+      assert(p.getWeaponElement() === 'fire');
+      const combat = new G.CombatSystem(G.config.combat, { width: 4096, height: 4096 });
+      combat.setPlayer(p);
+      p.setPosition(500, 500);
+      combat.performAttack(p);
+      assert(combat.projectiles.active.length === 1 && combat.projectiles.active[0].element === 'fire', 'Projektil ohne Element');
+      const mimo = item('staff', 'mimo', 'forest');
+      inv.add(mimo);
+      inv.equip(mimo.id);
+      assert(p.getWeaponElement() === 'rainbow', 'MIMO nicht Regenbogen');
+      const bow = item('bow', 'normal', 'ice');
+      const inv2 = makeInv('ranger');
+      inv2.add(bow);
+      inv2.equip(bow.id);
+      const r = makePlayer('ranger', inv2);
+      assert(r.getWeaponElement() === 'ice');
+    });
+
+    await test('Höhere Welten und Seltenheit → prächtigere Stufe; Set-Aura bei 4 Teilen', () => {
+      const low = G.equipmentLook.pieceStyle(item('plate', 'normal', 'forest'));
+      const high = G.equipmentLook.pieceStyle(item('plate', 'normal', 'crystal'));
+      const leg = G.equipmentLook.pieceStyle(item('plate', 'legendary', 'crystal'));
+      assert(low.tier < high.tier && high.tier < leg.tier, `Stufen ${low.tier}/${high.tier}/${leg.tier}`);
+      assert(leg.trim === '#ffd23f' && leg.particles === 'rune', 'Legendär ohne Gold/Runen');
+      const inv = makeInv('warrior');
+      for (const b of ['sword', 'helm', 'plate', 'boots']) {
+        const it = item(b, 'epic', 'shadow');
+        inv.add(it);
+        inv.equip(it.id);
+      }
+      const look = G.equipmentLook.build('warrior', (s) => inv.appearanceItem(s));
+      assert(look.set === 'shadow' && look.setCount === 4, 'Set nicht erkannt');
+      assert(look.fx.some((f) => f.slot === 'set'), 'keine Set-Aura');
+      assert(look.fx.some((f) => f.kind === 'shadowSmoke'), 'Schatten-Items rauchen nicht');
+      inv.unequip('boots');
+      const look2 = G.equipmentLook.build('warrior', (s) => inv.appearanceItem(s));
+      assert(look2.setCount === 3 && !look2.fx.some((f) => f.slot === 'set'), 'Set-Aura trotz 3/4');
+    });
+
+    await test('Verbesserung +1…+10 → stärkeres Leuchten', () => {
+      const inv = makeInv('warrior');
+      const sword = item('sword', 'normal', 'forest');
+      inv.add(sword);
+      inv.equip(sword.id);
+      const a = G.equipmentLook.build('warrior', (s) => inv.appearanceItem(s)).upgradeGlow;
+      inv.setUpgrade(sword, 5);
+      const b = G.equipmentLook.build('warrior', (s) => inv.appearanceItem(s)).upgradeGlow;
+      inv.setUpgrade(sword, 10);
+      const c = G.equipmentLook.build('warrior', (s) => inv.appearanceItem(s)).upgradeGlow;
+      assert(a === 0 && b > a && c > b && c === 1, `${a} / ${b} / ${c}`);
+    });
+
+    await test('Offscreen-Cache: Körper wird nur beim Ausrüstungswechsel neu gezeichnet', () => {
+      G.equipmentLook.clearCache();
+      const inv = makeInv('ranger');
+      const p = makePlayer('ranger', inv);
+      const hood = item('hood', 'legendary', 'forest');
+      inv.add(hood);
+      inv.equip(hood.id);
+      p.refreshLook();
+      const ctx = document.createElement('canvas').getContext('2d');
+      const before = G.equipmentLook.stats.renders;
+      for (let i = 0; i < 30; i++) {
+        p.lookTime += 0.016;
+        p.attackAnim = i % 2 ? 0.1 : 0;
+        p.render(ctx, 1);
+      }
+      assert(G.equipmentLook.stats.renders === before + 1, `Cache neu gezeichnet: ${G.equipmentLook.stats.renders - before}×`);
+      const leather = item('leather', 'mimo', 'mimo', { uniqueId: 'galaxyPlate' });
+      inv.add(leather);
+      inv.equip(leather.id);
+      p.refreshLook();
+      p.render(ctx, 1);
+      assert(G.equipmentLook.stats.renders === before + 2, 'Wechsel nicht neu gezeichnet');
+    });
+
+    await test('Alle Klassen, Waffen und Seltenheiten lassen sich zeichnen', () => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      let n = 0;
+      for (const classId of ['mage', 'warrior', 'ranger']) {
+        const weapons = Object.values(G.itemData.bases).filter((b) => b.type === 'weapon' && b.classId === classId);
+        for (const w of weapons) {
+          for (const rarity of ['normal', 'epic', 'legendary', 'mimo']) {
+            for (const world of [null, 'volcano', 'mimo']) {
+              const pieces = { weapon: item(w.id, rarity, world), helmet: item(['helm', 'hood', 'circlet'][n % 3], rarity, world), armor: item(['plate', 'robe', 'leather'][n % 3], rarity, world), boots: item(n % 2 ? 'boots' : 'sandals', rarity, world), amulet: item('talisman', rarity, world), ring1: item('ring', rarity, world), ring2: item('signet', rarity, world) };
+              const look = G.equipmentLook.build(classId, (s) => pieces[s]);
+              G.equipmentLook.draw(ctx, look, G.classes[classId], 100, 100, 16, 0.5, 0.2, (n % 5) / 5 - 0.1, { time: n * 0.1, walk: n, res: 1 });
+              n++;
+            }
+          }
+        }
+      }
+      return `${n} Kombinationen`;
+    });
+
+    // ---------- Item-Welt & Transmog ----------
+    await test('Items merken ihre Herkunftswelt (wird gespeichert)', () => {
+      worldId = 'volcano';
+      const inv = makeInv('mage');
+      const gen = new G.ItemGenerator(G.itemData);
+      gen.worldProvider = () => 'ice';
+      const generated = gen.generate({ rarity: 'epic', ilvl: 5, classId: 'mage' });
+      assert(generated.world === 'ice', 'Generator setzt keine Welt');
+      inv.add(generated);
+      const plain = item('ring', 'normal', undefined);
+      delete plain.world;
+      inv.add(plain);
+      assert(plain.world === 'volcano', 'Inventar setzt keine Welt');
+      const inv2 = makeInv('mage');
+      inv2.deserialize(JSON.parse(JSON.stringify(inv.serialize())));
+      assert(inv2.get(generated.id).world === 'ice' && inv2.get(plain.id).world === 'volcano', 'Welt nicht geladen');
+      const bad = inv.serialize();
+      bad.items[0].world = 'gibtsNicht';
+      const inv3 = makeInv('mage');
+      inv3.deserialize(bad);
+      assert(inv3.items[0].world === null, 'ungültige Welt übernommen');
+      worldId = 'forest';
+    });
+
+    await test('Transmog: Aussehen übernehmen, Werte bleiben, wird gespeichert', () => {
+      const inv = makeInv('warrior');
+      const p = makePlayer('warrior', inv);
+      const strong = item('sword', 'normal', 'forest', { stats: { damage: 30 } });
+      const pretty = item('greatsword', 'legendary', 'crystal', { stats: { damage: 2 } });
+      inv.add(strong);
+      inv.add(pretty);
+      inv.equip(strong.id);
+      const dmg = p.getDamageMultiplier();
+      assert(!inv.setTransmog('helmet', pretty.id), 'Waffe als Helm-Aussehen erlaubt');
+      assert(inv.setTransmog('weapon', pretty.id));
+      p.refreshLook();
+      assert(p.look.pieces.weapon.baseId === 'greatsword' && p.look.pieces.weapon.rarity === 'legendary', 'Aussehen nicht übernommen');
+      assert(p.getDamageMultiplier() === dmg, 'Werte verändert');
+      const inv2 = makeInv('warrior');
+      inv2.deserialize(JSON.parse(JSON.stringify(inv.serialize())));
+      assert(inv2.transmog.weapon === pretty.id, 'Transmog nicht geladen');
+      inv.setTransmog('weapon', null);
+      p.refreshLook();
+      assert(p.look.pieces.weapon.baseId === 'sword', 'Zurücksetzen wirkungslos');
+      inv.setTransmog('weapon', pretty.id);
+      inv.sellOne(pretty.id, true);
+      assert(!inv.transmog.weapon, 'Transmog bleibt nach Verkauf bestehen');
+    });
+
+    await test('Transmog überlebt Prestige nur mit geschützten Items', () => {
+      const inv = makeInv('warrior');
+      const base = item('sword', 'legendary', 'forest');
+      const normal = item('axe', 'normal', 'forest');
+      const leg = item('mace', 'legendary', 'volcano');
+      inv.add(base); inv.add(normal); inv.add(leg);
+      inv.equip(base.id);
+      inv.setTransmog('weapon', normal.id);
+      inv.removeUnprotectedForPrestige();
+      assert(!inv.transmog.weapon, 'Transmog auf entferntes Item');
+      inv.setTransmog('weapon', leg.id);
+      inv.removeUnprotectedForPrestige();
+      assert(inv.transmog.weapon === leg.id, 'Transmog mit Legendär verloren');
+    });
+
+    // ---------- Treffer-Feedback ----------
+    await test('Treffer: Aufblitzen, leichter Rückschlag (Bosse kaum), Partikel', () => {
+      const inv = makeInv('warrior');
+      const p = makePlayer('warrior', inv);
+      p.setPosition(500, 500);
+      const combat = new G.CombatSystem(G.config.combat, { width: 4096, height: 4096 });
+      combat.setPlayer(p);
+      combat.particles = new G.ParticleSystem({ data: E });
+      const normalDef = Object.values(G.enemies).find((d) => d.category === 'normal');
+      const bossDef = Object.values(G.enemies).find((d) => d.category === 'boss');
+      const sc = { hpMult: 100, damageMult: 1, rewardMult: 1 };
+      const e = new G.Enemy(); e.spawn(normalDef, 540, 500, sc);
+      const b = new G.Enemy(); b.spawn(bossDef, 540, 500, sc);
+      const opts = { critChance: 0, critMultiplier: 1 };
+      combat.dealDamage(e, 1, opts);
+      combat.dealDamage(b, 1, opts);
+      assert(e.flash > 0, 'kein Aufblitzen');
+      assert(e.knockX > 0 && Math.abs(e.knockY) < 1, 'kein Rückschlag weg vom Spieler');
+      assert(b.knockX > 0 && b.knockX < e.knockX * 0.2, 'Boss wird zu stark zurückgestoßen');
+      assert(combat.particles.pool.active.length > 0, 'keine Einschlag-Partikel');
+      const before = e.knockX;
+      combat.dealDamage(e, 1, Object.assign({ noProc: true }, opts));
+      assert(e.knockX === before, 'Begleiter-/Effektschaden stößt zurück');
+    });
+
+    await test('Projektile hinterlassen Element-Spuren', () => {
+      const combat = new G.CombatSystem(G.config.combat, { width: 4096, height: 4096 });
+      combat.particles = new G.ParticleSystem({ data: E });
+      const shooter = { x: 300, y: 300, radius: 16 };
+      combat.fireProjectiles({ kind: 'fireball', speed: 400, radius: 8, range: 600 }, shooter, 0, 1, 0, 10, 'ability', { critChance: 0, critMultiplier: 1, element: 'fire' });
+      for (let i = 0; i < 20; i++) combat.update(1 / 60);
+      assert(combat.particles.pool.active.some((q) => q.preset === E.particles.ember), 'keine Glut-Spur');
+    });
+
+    // ---------- Fähigkeiten ----------
+    await test('Fähigkeiten haben ein Element (Farbe/Partikel)', () => {
+      const missing = G.abilityData.list ? G.abilityData.list.filter((a) => !E.abilityElements[a.id]) : Object.keys(G.abilityData.byId).filter((id) => !E.abilityElements[id]);
+      assert(missing.length === 0, 'ohne Element: ' + missing.join(', '));
+      const s = G.skillMath.computeAbilityStats(G.abilityData.byId.fireball, 1);
+      assert(s.element === 'fire');
+      return `${Object.keys(G.abilityData.byId).length} Fähigkeiten`;
+    });
+
+    // ---------- Touch & Klang ----------
+    await test('Virtueller Joystick steuert die Bewegung (Tastatur hat Vorrang)', () => {
+      const input = new G.Input(document.createElement('canvas'));
+      input.virtualAxis.active = true;
+      input.virtualAxis.x = 0.6;
+      input.virtualAxis.y = -0.8;
+      let a = input.readMoveAxis();
+      assert(a.x === 0.6 && a.y === -0.8, 'Joystick ignoriert');
+      input.down.add('KeyD');
+      a = input.readMoveAxis();
+      assert(a.x === 1 && a.y === 0, 'Tastatur hat keinen Vorrang');
+    });
+
+    await test('Klänge: ohne Nutzeraktion stumm und ohne Fehler, jeder Klang definiert', () => {
+      const s = new G.SettingsSystem({ data: E });
+      const audio = new G.AudioSystem({ data: E, settings: s });
+      assert(audio.play('hit') === false, 'Ton vor Nutzeraktion');
+      for (const id of Object.keys(E.sounds)) {
+        const d = E.sounds[id];
+        assert(d.group === 'sfx' || d.group === 'ui', id + ': Gruppe');
+        assert(d.notes || (d.f && d.f.length === 2), id + ': Frequenz');
+      }
+      return `${Object.keys(E.sounds).length} Klänge`;
+    });
+
+    await test('Wetter-Dichte folgt der Effektqualität', () => {
+      const w = new G.WeatherSystem();
+      const theme = G.worldData.byId.ice.theme;
+      w.setTheme(theme, 800, 600);
+      const full = w.pool.active.length;
+      w.setDensity(E.quality.low.weather);
+      const low = w.pool.active.length;
+      assert(low < full && low > 0, `${low} / ${full}`);
+      return `${low} statt ${full} Teilchen`;
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

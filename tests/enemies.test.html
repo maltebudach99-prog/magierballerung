@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Gegner, Wellen, Fortschritt</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Gegner, Wellen, Fortschritt</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/waves.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/core/camera.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/waves.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function withRandom(value, fn) {
+      const real = Math.random;
+      Math.random = typeof value === 'function' ? value : () => value;
+      try { return fn(); } finally { Math.random = real; }
+    }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+    const ENEMIES = Object.values(G.enemies);
+
+    // Testwelt: Spieler in der Mitte, Gegnersystem, Fortschritt, Beute
+    function makeWorld(classId = 'warrior', immortal = false) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      const player = new G.Player(cfg.player, W, H);
+      player.bonusSource = progression;
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      if (immortal) { player.maxHp = player.hp = 1e9; }
+      const texts = [];
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText: (x, y, t) => texts.push(t) });
+      const events = { killed: [], enrage: [], bossDefeated: [] };
+      const sys = new G.EnemySystem({
+        world, player, progression, pickups,
+        callbacks: {
+          onKilled: (e) => events.killed.push(e.def.id),
+          onBossEnrage: (e) => events.enrage.push(e.def.id),
+          onBossDefeated: (e) => events.bossDefeated.push(e.def.id),
+        },
+      });
+      sys.maxAlive = 100;
+      const camera = new G.Camera(cfg.camera);
+      camera.setViewport(1280, 720);
+      camera.setBounds(W, H);
+      camera.follow(player);
+      camera.snapToTarget();
+      return { world, progression, player, pickups, sys, events, camera, texts };
+    }
+    function makeWaves(env) {
+      const cb = { start: [], complete: [], defeat: [] };
+      const waves = new G.WaveSystem({
+        config: G.waveConfig, enemySystem: env.sys, player: env.player, camera: env.camera, world: env.world,
+        callbacks: {
+          onWaveStart: (w, info) => cb.start.push({ w, info }),
+          onWaveComplete: (w) => cb.complete.push(w),
+          onDefeat: (w) => cb.defeat.push(w),
+        },
+      });
+      return { waves, cb };
+    }
+    function run(env, seconds, each) {
+      const ticks = Math.round(seconds / DT);
+      for (let i = 0; i < ticks; i++) { env.sys.update(DT); if (each) each(i); }
+    }
+
+    // =================== Daten ===================
+
+    test('Mindestens 25 Gegnertypen', () => {
+      assert(ENEMIES.length >= 25, `nur ${ENEMIES.length}`);
+      return `${ENEMIES.length} Typen`;
+    });
+
+    test('Alle 8 Kategorien vorhanden', () => {
+      const counts = {};
+      for (const d of ENEMIES) counts[d.category] = (counts[d.category] || 0) + 1;
+      for (const c of Object.keys(G.enemyCategories)) assert(counts[c] > 0, `Kategorie fehlt: ${c}`);
+      for (const d of ENEMIES) assert(G.enemyCategories[d.category], `${d.id}: unbekannte Kategorie ${d.category}`);
+      return Object.entries(counts).map(([k, v]) => `${G.enemyCategories[k]}: ${v}`).join(', ');
+    });
+
+    test('Jeder Gegner hat vollständige, gültige Werte', () => {
+      const behaviors = ['chase', 'zigzag', 'kite', 'boss'];
+      const actions = ['melee', 'shoot', 'explode', 'charge', 'blink', 'summon', 'nova', 'slam', 'spiral', 'barrage'];
+      const kinds = ['arrow', 'bone', 'feather', 'orb', 'shard'];
+      for (const d of ENEMIES) {
+        const id = d.id;
+        assert(typeof d.name === 'string' && d.name.length > 2, `${id}: Name`);
+        for (const k of ['hp', 'damage', 'speed', 'radius']) assert(d[k] > 0, `${id}: ${k}`);
+        assert(behaviors.includes(d.behavior), `${id}: Verhalten ${d.behavior}`);
+        if (d.behavior === 'kite' || d.behavior === 'boss') {
+          const m = d.movement;
+          assert(m && m.minRange < m.preferredRange && m.preferredRange < m.maxRange, `${id}: movement`);
+        }
+        const list = d.behavior === 'boss' ? d.patterns : [d.attack, ...d.abilities];
+        for (const a of list) {
+          assert(actions.includes(a.type), `${id}: Aktion ${a.type}`);
+          assert(a.windup >= 0.2, `${id}: ${a.type} ohne ausreichende Vorwarnung (${a.windup})`);
+          if (a.projectile) assert(kinds.includes(a.projectile.kind) && a.projectile.speed > 0, `${id}: Geschoss`);
+          if (a.minion) assert(G.enemies[a.minion], `${id}: Diener ${a.minion} existiert nicht`);
+          if (a.type === 'shoot' && d.behavior !== 'boss') assert(a.range > 0 && a.cooldown > 0, `${id}: shoot`);
+        }
+        if (d.onDeath && d.onDeath.split) assert(G.enemies[d.onDeath.split.minion], `${id}: Teilung`);
+        assert(G.enemyVisuals.SHAPES[d.visual.shape], `${id}: Form ${d.visual.shape}`);
+        const r = d.rewards;
+        assert(r.xp > 0 && r.glueglue[0] <= r.glueglue[1] && r.glueglueChance >= 0 && r.glueglueChance <= 1, `${id}: Belohnung`);
+        assert(r.healChance >= 0 && r.healChance <= 1 && r.manaChance >= 0 && r.manaChance <= 1, `${id}: Dropchancen`);
+        if (d.spawn && d.spawn.threat) assert(d.spawn.minWave >= 1 && d.spawn.weight > 0, `${id}: spawn`);
+      }
+    });
+
+    test('Gegner sehen unterscheidbar aus (keine zwei mit identischem Aussehen)', () => {
+      const seen = new Map();
+      for (const d of ENEMIES) {
+        const key = JSON.stringify(d.visual);
+        assert(!seen.has(key), `${d.id} sieht aus wie ${seen.get(key)}`);
+        seen.set(key, d.id);
+      }
+    });
+
+    test('Endbosse: mindestens 3 verschiedene Angriffsmuster + Wut-Phase + Sonderbelohnung', () => {
+      const bosses = ENEMIES.filter((d) => d.category === 'boss');
+      for (const b of bosses) {
+        const types = new Set(b.patterns.map((p) => p.type));
+        assert(types.size >= 3, `${b.id}: nur ${types.size} Mustertypen`);
+        assert(b.enrage && b.enrage.extraPatterns.length > 0, `${b.id}: keine Wut-Phase`);
+        assert(b.bossReward && b.bossReward.trophy, `${b.id}: keine Sonderbelohnung`);
+      }
+      for (const id of G.waveConfig.bossRotation) assert(G.enemies[id] && G.enemies[id].category === 'boss', `Rotation: ${id}`);
+      return bosses.map((b) => `${b.name}: ${[...new Set(b.patterns.map((p) => p.type))].join('/')}`).join(' | ');
+    });
+
+    // =================== Wellen ===================
+
+    test('Welle 1 ist leicht: wenige, einfache Gegner', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      for (let k = 0; k < 30; k++) {
+        const c = waves.compose(1);
+        assert(!c.boss && !c.miniboss, 'Boss in Welle 1');
+        assert(c.enemies.length >= 3 && c.enemies.length <= 8, `${c.enemies.length} Gegner`);
+        for (const id of c.enemies) assert(G.enemies[id].spawn.minWave <= 1, `${id} zu früh`);
+      }
+    });
+
+    test('Wellen werden schrittweise schwerer (Budget, Anzahl, Werte)', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      let prevBudget = 0, prevHp = 0, prevDmg = 0;
+      for (let w = 1; w <= 40; w++) {
+        const b = waves.budgetFor(w), s = waves.scalingFor(w);
+        assert(b > prevBudget && s.hpMult > prevHp && s.damageMult > prevDmg, `Welle ${w} nicht schwerer`);
+        prevBudget = b; prevHp = s.hpMult; prevDmg = s.damageMult;
+      }
+      const avg = (w) => { let n = 0; for (let k = 0; k < 40; k++) n += waves.compose(w).enemies.length; return n / 40; };
+      const a1 = avg(1), a4 = avg(4), a9 = avg(9);
+      assert(a1 < a4 && a4 < a9, `Anzahl: ${a1} / ${a4} / ${a9}`);
+      return `Ø Gegner: W1 ${a1.toFixed(1)}, W4 ${a4.toFixed(1)}, W9 ${a9.toFixed(1)}; Leben ×${waves.scalingFor(10).hpMult.toFixed(1)} in W10`;
+    });
+
+    test('Alle 10 Wellen ein Endboss (wechselnd), Mini-Bosse in 5/15/25', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      assert(waves.compose(10).boss === 'boneKing');
+      assert(waves.compose(20).boss === 'crystalWarden');
+      assert(waves.compose(30).boss === 'demonDragon');
+      assert(waves.compose(40).boss === 'boneKing');
+      assert(waves.compose(5).miniboss === 'giantTroll');
+      assert(waves.compose(15).miniboss, 'kein Mini-Boss in 15');
+      assert(!waves.compose(11).boss && !waves.compose(11).miniboss);
+    });
+
+    test('Neue Gegnertypen werden schrittweise freigeschaltet', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      const types = (w) => { const s = new Set(); for (let k = 0; k < 60; k++) waves.compose(w).enemies.forEach((id) => s.add(id)); return s; };
+      const t1 = types(1), t10 = types(10), t20 = types(20);
+      assert(t1.size < t10.size && t10.size < t20.size, `${t1.size} / ${t10.size} / ${t20.size}`);
+      assert([...t20].some((id) => G.enemies[id].category === 'elite'), 'keine Elite bis Welle 20');
+      return `Typen: W1 ${t1.size}, W10 ${t10.size}, W20 ${t20.size}`;
+    });
+
+    test('Gegner erscheinen außerhalb des Bildschirms mit Mindestabstand', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      for (let k = 0; k < 50; k++) {
+        const p = waves._findSpawnPosition(14);
+        const sx = p.x - env.camera.renderX, sy = p.y - env.camera.renderY;
+        assert(sx < 0 || sx > 1280 || sy < 0 || sy > 720, `auf dem Bildschirm: ${sx}, ${sy}`);
+        assert(Math.hypot(p.x - env.player.x, p.y - env.player.y) >= G.waveConfig.spawn.minDistance);
+      }
+    });
+
+    test('Wellenablauf: Countdown → Start → geschafft → nächste Welle mit Heilung', () => {
+      const env = makeWorld(); const { waves, cb } = makeWaves(env);
+      env.player.hp = 10;
+      for (let i = 0; i < 300 && waves.state === 'countdown'; i++) waves.update(DT);
+      assert(waves.state === 'active' && cb.start.length === 1);
+      // alle Gegner sofort spawnen und töten
+      for (let i = 0; i < 600 && waves.queue.length > 0; i++) { waves.update(DT); env.sys.update(DT); }
+      for (const e of env.sys.enemies) e.takeDamage(1e9);
+      for (let k = 0; k < 5; k++) { env.sys.update(DT); for (const e of env.sys.enemies) e.takeDamage(1e9); }
+      waves.update(DT);
+      assert(cb.complete[0] === 1 && waves.wave === 2 && waves.bestWave === 1, `Welle ${waves.wave}`);
+      assert(env.player.hp > 10, 'keine Heilung');
+      assert(waves.state === 'countdown');
+    });
+
+    test('Niederlage: Gegner weg, Welle bleibt, Neustart möglich', () => {
+      const env = makeWorld(); const { waves, cb } = makeWaves(env);
+      waves.wave = 7;
+      waves.startWave();
+      env.sys.update(DT);
+      env.player.takeDamage(1e9);
+      waves.update(DT);
+      assert(waves.state === 'defeat' && cb.defeat[0] === 7 && env.sys.aliveCount() === 0);
+      env.player.revive();
+      waves.restartWave();
+      assert(waves.state === 'countdown' && waves.wave === 7 && env.player.hp === env.player.maxHp);
+    });
+
+    test('Bosswelle: Boss erscheint sofort und wird als großer Lebensbalken geführt', () => {
+      const env = makeWorld(); const { waves, cb } = makeWaves(env);
+      waves.wave = 10;
+      waves.startWave();
+      assert(env.sys.featured && env.sys.featured.def.id === 'boneKing');
+      assert(cb.start[0].info.boss.id === 'boneKing');
+      const hpW10 = env.sys.featured.maxHp;
+      assert(hpW10 === Math.round(1500 * waves.scalingFor(10).bossHpMult), `Boss-Leben ${hpW10}`);
+    });
+
+    // =================== Fairness & Kampf ===================
+
+    test('Rüstung: Krieger nimmt deutlich weniger Schaden als Magier', () => {
+      const m = makeWorld('mage').player, w = makeWorld('warrior').player;
+      const dm = m.takeDamage(100), dw = w.takeDamage(100);
+      assert(Math.abs(dm - 100 * (1 - 2 / 24)) < 1e-9, `Magier ${dm}`);
+      assert(Math.abs(dw - 100 * (1 - 12 / 34)) < 1e-9, `Krieger ${dw}`);
+      return `100 Schaden → Magier ${dm.toFixed(1)}, Waldläufer ${makeWorld('ranger').player.takeDamage(100).toFixed(1)}, Krieger ${dw.toFixed(1)}`;
+    });
+
+    test('Nahkampf ist ausweichbar: Vorwarnzeit, dann Treffer nur in Reichweite', () => {
+      // 1) Spieler bleibt stehen → Treffer
+      let env = makeWorld('mage');
+      let e = env.sys.spawnEnemy('goblin', env.player.x + 30, env.player.y, S1);
+      e.cooldowns[0] = 0;
+      const hp0 = env.player.hp;
+      env.sys.update(DT);
+      assert(e.state === 'windup', `Zustand ${e.state}`);
+      assert(env.player.hp === hp0, 'Schaden ohne Vorwarnung');
+      run(env, 0.4);
+      assert(env.player.hp < hp0, 'kein Treffer, obwohl stehen geblieben');
+      // 2) Spieler läuft während der Vorwarnung weg → kein Treffer
+      env = makeWorld('mage');
+      e = env.sys.spawnEnemy('goblin', env.player.x + 30, env.player.y, S1);
+      e.cooldowns[0] = 0;
+      env.sys.update(DT);
+      env.player.setPosition(env.player.x - 150, env.player.y);
+      run(env, 0.35);
+      assert(env.player.hp === env.player.maxHp, 'Treffer trotz Ausweichen');
+    });
+
+    test('Verfolger laufen zum Spieler, Fernkämpfer halten Abstand', () => {
+      const env = makeWorld('warrior', true);
+      const chaser = env.sys.spawnEnemy('skeletonWarrior', env.player.x + 400, env.player.y, S1);
+      const kiter = env.sys.spawnEnemy('goblinArcher', env.player.x - 60, env.player.y, S1);
+      run(env, 6);
+      const dc = Math.hypot(chaser.x - env.player.x, chaser.y - env.player.y);
+      const dk = Math.hypot(kiter.x - env.player.x, kiter.y - env.player.y);
+      assert(dc < 60, `Verfolger ${dc.toFixed(0)} entfernt`);
+      const m = G.enemies.goblinArcher.movement;
+      assert(dk >= m.minRange - 20 && dk <= m.maxRange + 20, `Fernkämpfer ${dk.toFixed(0)} entfernt`);
+    });
+
+    test('Giftspinne: Geschoss trifft und vergiftet', () => {
+      const env = makeWorld('warrior');
+      const e = env.sys.spawnEnemy('poisonSpider', env.player.x + 200, env.player.y, S1);
+      e.cooldowns[0] = 0;
+      run(env, 2);
+      assert(env.player.hp < env.player.maxHp, 'nicht getroffen');
+      assert(env.player.poisonTime > 0 || env.player.hp < env.player.maxHp - 6, 'kein Gift');
+    });
+
+    test('Feuerwichtel explodiert: Schaden, stirbt selbst, keine Belohnung', () => {
+      const env = makeWorld('mage');
+      const e = env.sys.spawnEnemy('fireImp', env.player.x + 30, env.player.y, S1);
+      e.cooldowns[0] = 0;
+      run(env, 1.2);
+      assert(env.player.hp < env.player.maxHp, 'kein Explosionsschaden');
+      assert(env.sys.aliveCount() === 0, 'Wichtel lebt noch');
+      assert(env.progression.xp === 0, 'Belohnung für Selbstsprengung');
+    });
+
+    test('Schleim teilt sich beim Tod in 2 kleine Schleime', () => {
+      const env = makeWorld();
+      const e = env.sys.spawnEnemy('slime', env.player.x + 300, env.player.y, S1);
+      e.takeDamage(1e6);
+      env.sys.update(DT);
+      const ids = env.sys.enemies.map((x) => x.def.id);
+      assert(ids.filter((i) => i === 'smallSlime').length === 2, ids.join(','));
+      assert(env.progression.xp === G.enemies.slime.rewards.xp);
+    });
+
+    test('Beschwörer: Diener-Obergrenze wird eingehalten, Diener bringen kaum XP', () => {
+      const env = makeWorld('warrior', true);
+      const n = env.sys.spawnEnemy('necromancer', env.player.x + 330, env.player.y, S1);
+      let maxMinions = 0;
+      run(env, 30, () => { maxMinions = Math.max(maxMinions, env.sys.countMinions(n.serial)); });
+      assert(maxMinions >= 2 && maxMinions <= 4, `Diener: ${maxMinions}`);
+      const minion = env.sys.enemies.find((x) => x.summoned);
+      const xp0 = env.progression.xp;
+      minion.takeDamage(1e6);
+      env.sys.update(DT);
+      assert(env.progression.xp - xp0 <= Math.ceil(G.enemies.skeletonWarrior.rewards.xp * 0.25), 'zu viel XP');
+    });
+
+    test('Belohnung: XP, Glüglü-Münze, Heilkugel; Einsammeln funktioniert', () => {
+      const env = makeWorld('warrior');
+      const e = env.sys.spawnEnemy('goblin', env.player.x + 60, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 2 });
+      withRandom(0, () => { e.takeDamage(1e6); env.sys.update(DT); });
+      assert(env.progression.xp === 12, `XP ${env.progression.xp}`);
+      const types = env.pickups.pool.active.map((p) => p.type);
+      assert(types.includes('coin') && types.includes('heal'), types.join(','));
+      assert(!types.includes('mana'), 'Manakugel für Klasse ohne Mana');
+      env.player.hp = 50;
+      for (let i = 0; i < 120; i++) env.pickups.update(DT);
+      assert(env.pickups.pool.active.length === 0, 'nicht eingesammelt');
+      assert(env.progression.glueglue === 2, `Glüglü ${env.progression.glueglue}`);
+      assert(env.player.hp > 50, 'Heilkugel wirkungslos');
+    });
+
+    // =================== Bosse ===================
+
+    for (const bossId of G.waveConfig.bossRotation) {
+      test(`${G.enemies[bossId].name}: nutzt im Kampf mindestens 3 verschiedene Muster`, () => {
+        const env = makeWorld('warrior', true);
+        const b = env.sys.spawnEnemy(bossId, env.player.x + 250, env.player.y, S1);
+        const used = new Set();
+        run(env, 30, () => { if (b.state === 'windup') used.add(b.action.type); });
+        assert(used.size >= 3, `nur: ${[...used].join(', ')}`);
+        return [...used].join(', ');
+      });
+    }
+
+    test('Boss: Wut-Phase unter 50 % (schneller, zusätzliches Muster)', () => {
+      const env = makeWorld('warrior', true);
+      const b = env.sys.spawnEnemy('crystalWarden', env.player.x + 250, env.player.y, S1);
+      const before = b.patternList.length;
+      b.takeDamage(b.maxHp * 0.55);
+      env.sys.update(DT);
+      assert(b.enraged && env.events.enrage[0] === 'crystalWarden');
+      assert(b.patternList.length > before && b.speed > G.enemies.crystalWarden.speed);
+    });
+
+    test('Boss besiegt: Trophäe, Münzregen, Diener verschwinden', () => {
+      const env = makeWorld('warrior', true);
+      const b = env.sys.spawnEnemy('boneKing', env.player.x + 250, env.player.y, S1);
+      env.sys.spawnEnemy('skeletonWarrior', b.x + 50, b.y, S1, { summoned: true, ownerSerial: b.serial });
+      b.takeDamage(1e9);
+      env.sys.update(DT);
+      env.sys.update(DT);
+      assert(env.events.bossDefeated[0] === 'boneKing');
+      assert(env.progression.trophies === 1 && env.progression.bossKills.boneKing === 1);
+      const coins = env.pickups.pool.active.filter((p) => p.type === 'coin');
+      const total = coins.reduce((s, c) => s + c.value, 0);
+      assert(coins.length >= 10 && total >= 220, `${coins.length} Münzen, ${total} Glüglü`);
+      assert(env.sys.aliveCount() === 0, 'Diener noch da');
+      assert(env.sys.featured === null);
+    });
+
+    // =================== Robustheit ===================
+
+    test('Jeder Gegnertyp kämpft 10 s fehlerfrei und lässt sich zeichnen', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400; canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+      for (const d of ENEMIES) {
+        const env = makeWorld('mage', true);
+        const e = env.sys.spawnEnemy(d.id, env.player.x + 200, env.player.y, S1);
+        try {
+          run(env, 10, (i) => { if (i % 30 === 0) env.sys.render(ctx, 1, env.player.x - 200, env.player.y - 200, 400, 400); });
+          e.takeDamage(e.hp * 0.6); // Wut-Phase/Teilung auslösen
+          run(env, 5);
+          env.sys.render(ctx, 0.5, env.player.x - 200, env.player.y - 200, 400, 400);
+        } catch (err) {
+          throw new Error(`${d.id}: ${err.message}`);
+        }
+      }
+    });
+
+    test('Stresstest: Welle 29 mit voller Gegnerzahl', () => {
+      const env = makeWorld('mage', true); const { waves } = makeWaves(env);
+      waves.wave = 29; // größte normale Welle vor dem 3. Boss
+      waves.startWave();
+      env.sys.maxAlive = waves.maxAliveFor(29);
+      const waveTotal = waves.queue.length + env.sys.aliveCount(); // zufällig zusammengestellt
+      const t0 = performance.now();
+      const ticks = 1200;
+      let peak = 0;
+      for (let i = 0; i < ticks; i++) {
+        env.sys.update(DT); waves.update(DT); env.pickups.update(DT);
+        peak = Math.max(peak, env.sys.aliveCount());
+      }
+      const ms = (performance.now() - t0) / ticks;
+      // Alle Gegner der Welle (bis zur Obergrenze) müssen gleichzeitig auf dem Feld gewesen sein
+      assert(waveTotal >= 25, `Welle 29 hat nur ${waveTotal} Gegner`);
+      assert(peak >= Math.min(waveTotal, env.sys.maxAlive), `nur ${peak} von ${waveTotal} Gegnern gleichzeitig`);
+      assert(peak <= waves.maxAliveFor(29) + 20, `zu viele Gegner: ${peak}`);
+      assert(ms < 4, `${ms.toFixed(2)} ms pro Tick`);
+      return `bis zu ${peak} Gegner, ${env.sys.hostile.active.length} Geschosse, ${ms.toFixed(3)} ms pro Logik-Tick`;
+    });
+
+    // =================== Fortschritt & Speichern ===================
+
+    test('Fortschritt: Stufenaufstieg, Boni, Speichern/Laden', () => {
+      const p = new G.Progression(G.progressionData);
+      let ups = [];
+      p.onLevelUp = (l) => ups.push(l);
+      p.addXp(30);
+      assert(p.level === 2 && p.xp === 0 && ups[0] === 2);
+      p.addXp(10000);
+      assert(p.level > 5);
+      p.addTrophy('boneKing');
+      p.addGlueglue(123.9);
+      const expectedDmg = 1 + 0.04 * (p.level - 1) + 0.05;
+      assert(Math.abs(p.damageMultiplier() - expectedDmg) < 1e-9);
+      const q = new G.Progression(G.progressionData);
+      q.deserialize(JSON.parse(JSON.stringify(p.serialize())));
+      assert(q.level === p.level && q.xp === p.xp && q.glueglue === 123 && q.trophies === 1 && q.bossKills.boneKing === 1);
+    });
+
+    test('Stufe erhöht Lebenspunkte und Schaden des Spielers', () => {
+      const env = makeWorld('warrior');
+      const base = env.player.maxHp;
+      env.progression.addXp(1000);
+      env.player.refreshBonuses(true);
+      assert(env.player.maxHp > base && env.player.hp === env.player.maxHp);
+      assert(env.player.getDamageMultiplier() > 1);
+    });
+
+    test('Wellenstand wird gespeichert; angefangene Welle startet nach Laden neu', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      waves.wave = 12; waves.bestWave = 11; waves.state = 'active';
+      const data = JSON.parse(JSON.stringify(waves.serialize()));
+      const w2 = makeWaves(makeWorld()).waves;
+      w2.deserialize(data);
+      assert(w2.wave === 12 && w2.bestWave === 11 && w2.state === 'countdown');
+      w2.deserialize({ wave: -3, bestWave: 'x' });
+      assert(w2.wave === 1 && w2.bestWave === 0);
+    });
+
+    test('Migration 2 → 3 ergänzt Fortschritt und Wellen', () => {
+      const v2 = { game: 'magierballerung', version: 2, data: { player: { x: 1, y: 2, classId: 'mage' } } };
+      const r = G.SaveFormat.migrateSave(v2, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION);
+      assert(r.save.data.progression.level === 1 && r.save.data.progression.glueglue === 0);
+      assert(r.save.data.waves.wave === 1 && r.save.data.player.classId === 'mage');
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

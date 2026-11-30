@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Crafting und Prestige</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    #test-ui { position: absolute; left: -10000px; top: 0; width: 1200px; height: 800px; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Crafting und Prestige</h1>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <div id="test-ui">
+    <div id="toast-container"></div>
+    <button id="crafting-button"></button><button id="prestige-button"></button>
+    <div id="crafting" class="overlay hidden"><nav id="crafting-tabs"><button data-tab="recipes"></button><button data-tab="upgrade"></button><button data-tab="materials"></button></nav>
+      <span id="crafting-gold"></span><button id="crafting-close"></button><div id="crafting-content"></div></div>
+    <div id="prestige" class="overlay hidden"><button id="prestige-close"></button><div id="prestige-content"></div></div>
+    <div id="confirm" class="overlay hidden"><h2 id="confirm-title"></h2><p id="confirm-text"></p><button id="confirm-cancel"></button><button id="confirm-ok"></button></div>
+  </div>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/data/quests.js"></script>
+  <script src="../js/data/worlds.js"></script>
+  <script src="../js/data/crafting.js"></script>
+  <script src="../js/data/prestige.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/core/events.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/entities/itemVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/playStats.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/stats.js"></script>
+  <script src="../js/systems/quests.js"></script>
+  <script src="../js/systems/crafting.js"></script>
+  <script src="../js/systems/prestige.js"></script>
+  <script src="../js/ui/toast.js"></script>
+  <script src="../js/ui/confirmDialog.js"></script>
+  <script src="../js/ui/inventoryMenu.js"></script>
+  <script src="../js/ui/journalMenu.js"></script>
+  <script src="../js/ui/craftingMenu.js"></script>
+  <script src="../js/ui/prestigeMenu.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = typeof v === 'function' ? v : () => v; try { return fn(); } finally { Math.random = r; } }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const CD = G.craftingData, PD = G.prestigeData, cfg = G.config;
+    const DT = 1 / 60, W = cfg.world.width, H = cfg.world.height;
+
+    function makeEnv(classId = 'warrior') {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      const inventory = new G.Inventory({ data: G.itemData });
+      inventory.classIdProvider = () => classId;
+      const prestige = new G.PrestigeSystem({ data: PD });
+      const player = new G.Player(cfg.player, W, H);
+      player.bonusSource = progression;
+      player.equipment = inventory;
+      player.prestige = prestige;
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const gen = new G.ItemGenerator(G.itemData);
+      const crafting = new G.CraftingSystem({ data: CD, itemData: G.itemData, generator: gen, inventory, progression, player, levelSource: () => 10 });
+      const texts = [];
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText: (x, y, t) => texts.push(t), inventory, itemData: G.itemData });
+      pickups.onMaterial = (id, n) => crafting.addMaterial(id, n);
+      crafting.extraMaterialsProvider = () => pickups.protectedGroundMaterials();
+      const sys = new G.EnemySystem({ world, player, progression, pickups });
+      sys.maxAlive = 100;
+      sys.materialDropper = (def) => crafting.rollMaterialDrops(def, 'forest');
+      return { world, progression, inventory, prestige, player, gen, crafting, pickups, sys, texts };
+    }
+    function give(env, mats, gold = 0) {
+      for (const id of Object.keys(mats)) env.crafting.materials[id] = (env.crafting.materials[id] || 0) + mats[id];
+      env.progression.glueglue += gold;
+    }
+
+    // =================== Daten ===================
+
+    await test('Materialien und Rezepte sind vollständig und gültig', () => {
+      const mats = CD.materials;
+      assert(Object.keys(mats).length >= 16);
+      for (const id of Object.keys(mats)) assert(mats[id].name && mats[id].icon && G.itemData.rarities[mats[id].tier], id);
+      assert(Object.values(mats).filter((m) => m.tier === 'mimo').length >= 2, 'zu wenige MIMO-Materialien');
+      for (const w of G.worldData.worlds) assert(CD.drops.byWorld[w.id] && CD.drops.byWorld[w.id].length, `Welt ${w.id} ohne Materialien`);
+      for (const r of CD.recipes) {
+        for (const id of Object.keys(r.cost.materials)) assert(mats[id], `${r.id}: ${id}`);
+        if (r.discover && r.discover.material) assert(mats[r.discover.material], `${r.id}: Entdeckung`);
+        if (r.type === 'material') assert(mats[r.result.material], r.id);
+        else assert(G.itemData.rarities[r.result.rarity], r.id);
+      }
+      for (const r of CD.recipes.filter((x) => x.result.rarity === 'mimo')) {
+        assert(Object.keys(r.cost.materials).some((id) => mats[id].tier === 'mimo'), `${r.id}: kein MIMO-Material nötig`);
+      }
+      const hidden = CD.recipes.filter((r) => r.discover).length;
+      return `${Object.keys(mats).length} Materialien, ${CD.recipes.length} Rezepte (${hidden} entdeckbar)`;
+    });
+
+    // =================== Drops ===================
+
+    await test('Materialien je Welt unterschiedlich, Bosse droppen Bossseelen', () => {
+      const env = makeEnv();
+      const seen = (worldId, enemyId, n = 3000) => {
+        const s = new Set();
+        for (let i = 0; i < n; i++) env.crafting.rollMaterialDrops(G.enemies[enemyId], worldId).forEach((d) => s.add(d.id));
+        return s;
+      };
+      const forest = seen('forest', 'goblin'), volcano = seen('volcano', 'goblin');
+      assert(forest.has('wood') && !forest.has('obsidian') && volcano.has('obsidian') && !volcano.has('wood'));
+      assert(forest.has('iron') && volcano.has('iron'), 'Eisenerz nicht überall');
+      const boss = env.crafting.rollMaterialDrops(G.enemies.boneKing, 'shadow');
+      assert(boss.find((d) => d.id === 'bossSoul') && boss.find((d) => d.id === 'soulShard' && d.count >= 3));
+      assert(env.crafting.rollMaterialDrops(G.enemies.mimoGuardian, 'mimo').some((d) => d.id === 'mimoCore'), 'MIMO-Wächter ohne MIMO-Kern');
+      const feathers = [...seen('mimo', 'goblin', 20000)].includes('rainbowFeather');
+      return `Wald: ${[...forest].join(', ')} · Vulkan: ${[...volcano].join(', ')} · Regenbogenfeder bei 20.000 Goblins: ${feathers ? 'ja' : 'nein'}`;
+    });
+
+    await test('Gegner lassen Materialien fallen, Beschworene nicht; Einsammeln füllt den Beutel', () => {
+      const env = makeEnv();
+      const e = env.sys.spawnEnemy('deathKnight', env.player.x + 30, env.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1, itemLevel: 1 });
+      withRandom(0, () => { e.takeDamage(1e9); env.sys.update(DT); });
+      const mats = env.pickups.pool.active.filter((p) => p.type === 'material');
+      assert(mats.length >= 2, 'keine Materialien am Boden');
+      for (let i = 0; i < 180; i++) env.pickups.update(DT);
+      assert(env.crafting.count('wood') >= 2 && env.crafting.count('arcane') >= 1, JSON.stringify(env.crafting.materials));
+      const env2 = makeEnv();
+      const m = env2.sys.spawnEnemy('deathKnight', env2.player.x + 300, env2.player.y, { hpMult: 1, damageMult: 1, rewardMult: 1 }, { summoned: true, ownerSerial: 1 });
+      withRandom(0, () => { m.takeDamage(1e9); env2.sys.update(DT); });
+      assert(!env2.pickups.pool.active.some((p) => p.type === 'material'), 'Beschworener droppt Material');
+    });
+
+    await test('Legendäre/MIMO-Materialien verschwinden nie, werden gerettet und mitgespeichert', () => {
+      const env = makeEnv();
+      env.player.setPosition(100, 100);
+      env.pickups.spawnMaterial('mimoCore', 1, 3000, 3000, 0);
+      env.pickups.spawnMaterial('iron', 3, 3000, 3000, 0);
+      for (let i = 0; i < 60 * 200; i++) env.pickups.update(DT);
+      assert(env.pickups.pool.active.length === 1 && env.pickups.pool.active[0].material === 'mimoCore', 'MIMO-Kern verschwunden / Eisen nicht');
+      assert(env.crafting.serialize().materials.mimoCore === 1 && env.crafting.count('mimoCore') === 0, 'nicht mitgespeichert');
+      env.pickups.clear();
+      assert(env.crafting.count('mimoCore') === 1, 'bei Niederlage nicht gerettet');
+    });
+
+    // =================== Verbessern ===================
+
+    await test('Verbessern +1 … +10: steigende Kosten, +10 % Werte pro Stufe', () => {
+      const env = makeEnv();
+      const item = env.gen.generate({ rarity: 'epic', ilvl: 10, classId: 'warrior', type: 'helmet' });
+      env.inventory.add(item);
+      const base = Object.assign({}, item.baseStats);
+      let prevGold = 0;
+      give(env, { iron: 9999, bone: 9999, arcane: 99, bossSoul: 5 }, 1e7);
+      for (let lvl = 1; lvl <= 10; lvl++) {
+        const cost = env.crafting.upgradeCost(item);
+        assert(cost.level === lvl && cost.glueglue > prevGold, `Kosten Stufe ${lvl}`);
+        prevGold = cost.glueglue;
+        assert(env.crafting.upgrade(item), `Stufe ${lvl} fehlgeschlagen`);
+      }
+      assert(item.upgrade === 10 && env.crafting.upgradeCost(item) === null && !env.crafting.upgrade(item));
+      for (const k of Object.keys(base)) near(item.stats[k], Math.min(G.itemData.stats[k].max * 2, Math.round(base[k] * 2 * 10) / 10), 0.11, k);
+      assert(env.inventory.displayName(item).endsWith('+10'));
+      return `Glüglü-Kosten Episch: ${[1, 5, 10].map((l) => Math.round(CD.upgrade.glueglueBase.epic * Math.pow(CD.upgrade.glueglueGrowth, l - 1))).join(' → ')}`;
+    });
+
+    await test('Verbessern kostet Material und Glüglü, scheitert ohne', () => {
+      const env = makeEnv();
+      const item = env.gen.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior', type: 'ring' });
+      env.inventory.add(item);
+      assert(env.crafting.upgradeError(item).includes('Eisenerz'));
+      give(env, { iron: 2 }, 20);
+      assert(env.crafting.upgrade(item) && env.crafting.count('iron') === 0 && env.progression.glueglue === 0);
+      const c7 = env.crafting.upgradeCost({ rarity: 'normal', upgrade: 6 });
+      assert(c7.materials.arcane === 1 && c7.materials.bone === 14, JSON.stringify(c7));
+      const c10 = env.crafting.upgradeCost({ rarity: 'normal', upgrade: 9 });
+      assert(c10.materials.bossSoul === 1, '+10 braucht eine Bossseele');
+    });
+
+    await test('Verbesserung wirkt auf den Spieler und wird gespeichert', () => {
+      const env = makeEnv();
+      const ring = env.gen.generate({ rarity: 'epic', ilvl: 5, classId: 'warrior', type: 'ring' });
+      ring.stats = { damage: 10 };
+      env.inventory.add(ring); env.inventory.equip(ring.id);
+      const d0 = env.player.getDamageMultiplier();
+      env.inventory.setUpgrade(ring, 5);
+      near(env.player.getDamageMultiplier(), d0 / 1.1 * 1.15, 1e-9, 'Schaden nach +5');
+      const sell0 = G.itemMath.sellValue(Object.assign({}, ring, { upgrade: 0 }), G.itemData);
+      assert(env.inventory.sellValue(ring) > sell0, 'Verkaufswert steigt nicht');
+      const data = JSON.parse(JSON.stringify(env.inventory.serialize()));
+      assert(data.items[0].stats.damage === 10 && data.items[0].upgrade === 5, 'Grundwerte/Stufe nicht gespeichert');
+      const inv2 = new G.Inventory({ data: G.itemData });
+      inv2.deserialize(data);
+      assert(inv2.items[0].upgrade === 5 && inv2.items[0].stats.damage === 15 && inv2.items[0].baseStats.damage === 10);
+    });
+
+    // =================== Rezepte ===================
+
+    await test('Rezepte erst nach Fund sichtbar; Entdeckung wird gemeldet', () => {
+      const env = makeEnv();
+      const found = [];
+      env.crafting.onDiscover = (r) => found.push(r.id);
+      assert(env.crafting.isDiscovered('i_helm') && env.crafting.isDiscovered('m_arcane'));
+      assert(!env.crafting.isDiscovered('m_demonHorn') && !env.crafting.isDiscovered('i_mimoForge'));
+      env.crafting.addMaterial('obsidian', 1);
+      assert(found.join() === 'm_demonHorn' && env.crafting.isDiscovered('m_demonHorn'));
+      env.crafting.addMaterial('obsidian', 1);
+      assert(found.length === 1, 'doppelt gemeldet');
+      assert(env.crafting.craftError(CD.byRecipe.i_mimoForge) === 'Rezept unbekannt.');
+    });
+
+    await test('Materialien kombinieren und Items herstellen', () => {
+      const env = makeEnv('ranger');
+      give(env, { iron: 10, bone: 5 }, 50);
+      const r = env.crafting.craft('m_arcane');
+      assert(r && r.material === 'arcane' && env.crafting.count('arcane') === 1 && env.crafting.count('iron') === 0);
+      assert(env.crafting.craft('m_arcane') === null, 'ohne Material hergestellt');
+      give(env, { firefly: 4, wood: 10 }, 300);
+      env.crafting.discover('i_forestBoots');
+      const b = env.crafting.craft('i_forestBoots');
+      assert(b.item.rarity === 'epic' && b.item.type === 'boots' && env.inventory.get(b.item.id));
+      give(env, { prismHeart: 3, arcane: 5, crystalShard: 10 }, 3000);
+      env.crafting.discover('i_crystalWeapon');
+      const w = env.crafting.craft('i_crystalWeapon');
+      assert(w.item.rarity === 'legendary' && w.item.type === 'weapon' && w.item.classId === 'ranger', 'Waffe nicht für die Klasse');
+    });
+
+    await test('MIMO-Herstellung nur mit besonderen seltenen Materialien', () => {
+      const env = makeEnv('mage');
+      env.crafting.addMaterial('mimoCore', 1); // entdeckt die Kosmische Schmiede
+      assert(env.crafting.isDiscovered('i_mimoForge'));
+      give(env, { cosmosFragment: 3, bossSoul: 3 }, 10000);
+      assert(env.crafting.craftError(CD.byRecipe.i_mimoForge).includes('Regenbogenfeder'), 'ohne Regenbogenfeder möglich');
+      env.crafting.addMaterial('rainbowFeather', 1);
+      const res = env.crafting.craft('i_mimoForge');
+      assert(res.item.rarity === 'mimo' && res.item.passive && res.item.uniqueId, 'kein MIMO-Unikat');
+      if (res.item.type === 'weapon') assert(res.item.classId === 'mage');
+      give(env, { mimoCore: 1, rainbowFeather: 2, cosmosFragment: 5 }, 15000);
+      const ring = env.crafting.craft('i_mimoInfinity');
+      assert(ring.item.uniqueId === 'infinityRing' && ring.item.name === 'Ring der Unendlichkeit');
+    });
+
+    await test('Crafting speichern/laden, ungültige Daten verworfen', () => {
+      const env = makeEnv();
+      env.crafting.addMaterial('obsidian', 4);
+      env.crafting.materials.fake = 3;
+      const data = JSON.parse(JSON.stringify(env.crafting.serialize()));
+      data.discovered.push('hack');
+      const c2 = makeEnv().crafting;
+      c2.deserialize(data);
+      assert(c2.count('obsidian') === 4 && c2.count('fake') === 0 && c2.isDiscovered('m_demonHorn') && c2.isDiscovered('i_helm') && !c2.discovered.hack);
+    });
+
+    // =================== Prestige ===================
+
+    await test('Prestige ab Stufe 100, Punkte nach Formel, Titel nach Stufe', () => {
+      const p = new G.PrestigeSystem({ data: PD });
+      assert(!p.canPrestige(99) && p.canPrestige(100) && p.pointsFor(99, 50) === 0);
+      assert(p.pointsFor(100, 0) === 5 && p.pointsFor(112, 37) === 5 + 2 + 3);
+      assert(p.advance(7).join() === 'reborn' && p.level === 1 && p.points === 7);
+      p.advance(1); assert(p.advance(1).join() === 'ascended');
+      assert(p.earnedTitles().join() === 'reborn,ascended');
+    });
+
+    await test('Permanente Boni: kaufen, Grenzen, neu verteilen, Wirkung auf den Spieler', () => {
+      const env = makeEnv();
+      const p = env.prestige;
+      const d0 = env.player.getDamageMultiplier(), hp0 = env.player.maxHp, c0 = env.player.getCritChance();
+      assert(!p.buy('damage'), 'ohne Punkte gekauft');
+      p.points = 30;
+      for (let i = 0; i < 12; i++) p.buy('damage');
+      assert(p.rank('damage') === 10 && p.points === 20, 'Höchstrang nicht beachtet');
+      p.buy('hp'); p.buy('crit'); p.buy('xp');
+      env.player.refreshBonuses(false);
+      near(env.player.getDamageMultiplier(), d0 * 1.5, 1e-9, 'Schaden');
+      assert(env.player.maxHp === Math.round(G.classes.warrior.stats.maxHp * 1.05), 'Leben');
+      near(env.player.getCritChance(), c0 + 0.02, 1e-9, 'Krit');
+      env.progression.xpMultProvider = () => p.xpMult();
+      env.progression.addXp(20);
+      assert(env.progression.xp === 22, `XP ${env.progression.xp}`);
+      p.respec();
+      assert(p.points === 30 && Object.keys(p.ranks).length === 0, 'Neuverteilung');
+      const data = JSON.parse(JSON.stringify(p.serialize()));
+      const p2 = new G.PrestigeSystem({ data: PD }); p2.deserialize(Object.assign(data, { ranks: { damage: 99, fake: 2 } }));
+      assert(p2.rank('damage') === 10 && !p2.ranks.fake);
+      assert(hp0 > 0);
+    });
+
+    await test('Prestige behält Legendär/MIMO-Items und seltene Materialien', () => {
+      const env = makeEnv();
+      const items = ['normal', 'epic', 'legendary', 'mimo'].map((r) => env.gen.generate({ rarity: r, ilvl: 5, classId: 'warrior' }));
+      items.forEach((i) => env.inventory.add(i));
+      env.inventory.equip(items[0].id); env.inventory.equip(items[2].id);
+      give(env, { iron: 50, arcane: 5, bossSoul: 2, mimoCore: 1 });
+      const removed = env.inventory.removeUnprotectedForPrestige();
+      env.crafting.resetForPrestige();
+      assert(removed === 2 && env.inventory.items.map((i) => i.rarity).sort().join() === 'legendary,mimo');
+      assert(Object.values(env.inventory.equipped).filter(Boolean).length <= 1 && env.inventory.isEquipped(items[2].id) === (items[2].type === items[0].type ? env.inventory.isEquipped(items[2].id) : true));
+      assert(env.crafting.count('iron') === 0 && env.crafting.count('arcane') === 0 && env.crafting.count('bossSoul') === 2 && env.crafting.count('mimoCore') === 1);
+    });
+
+    // =================== Quests & Statistik ===================
+
+    await test('Neue Zähler, Quests und Prestige-Herausforderungen', () => {
+      const events = new G.EventBus();
+      const stats = new G.StatsSystem({ data: G.questData });
+      stats.bind(events);
+      const notes = [];
+      const quests = new G.QuestSystem({ data: G.questData, stats, grantReward: () => '', notify: (k, d) => notes.push(d.id) });
+      quests.bind(events);
+      quests.checkReset();
+      quests.daily.quests = [{ id: 'd_upgrade3', progress: 0, done: false }];
+      for (let i = 1; i <= 3; i++) events.emit('itemUpgraded', { level: i });
+      events.emit('materialFound', { count: 7 });
+      events.emit('itemCrafted', {});
+      assert(quests.daily.quests[0].done && stats.itemsUpgraded === 3 && stats.maxUpgrade === 3 && stats.materialsFound === 7 && stats.itemsCrafted === 1);
+      assert(!quests.isChallengeAvailable(G.questData.challenges.find((c) => c.id === 'c_prestigeWave30')), 'Prestige-Herausforderung vorzeitig verfügbar');
+      events.emit('waveStarted', { wave: 35 });
+      assert(!notes.includes('c_prestigeWave30'), 'vor dem Prestige abgeschlossen');
+      events.emit('prestige', { level: 1 });
+      assert(notes.includes('c_prestige1') && stats.prestige === 1 && stats.prestigeWave === 0);
+      events.emit('waveStarted', { wave: 30 });
+      assert(notes.includes('c_prestigeWave30'), 'nach dem Prestige nicht abgeschlossen');
+      events.emit('itemUpgraded', { level: 10 });
+      assert(notes.includes('c_upgrade10'), 'Meisterschmied');
+    });
+
+    await test('Migration 8 → 9 ergänzt Crafting, Prestige und Item-Stufen', () => {
+      const v8 = { game: 'magierballerung', version: 8, data: { inventory: { items: [{ id: 'i1', baseId: 'ring', rarity: 'epic', ilvl: 1, stats: { damage: 3 } }], equipped: {} } } };
+      const r = G.SaveFormat.migrateSave(v8, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && r.save.data.crafting && r.save.data.prestige.level === 0 && r.save.data.inventory.items[0].upgrade === 0);
+    });
+
+    // =================== Oberfläche ===================
+
+    function stubLoop() {
+      return { paused: false, pauseReasons: new Set(), setPaused(p, r) { if (p) this.pauseReasons.add(r); else this.pauseReasons.delete(r); this.paused = this.pauseReasons.size > 0; } };
+    }
+
+    await test('Crafting-Menü: unentdeckte Rezepte verraten nichts, Verbessern per Klick', () => {
+      const env = makeEnv();
+      const menu = new G.CraftingMenu({ crafting: env.crafting, inventory: env.inventory, player: env.player, progression: env.progression, loop: stubLoop(), input: { clear() {} }, canOpen: () => true, onChanged() {} });
+      menu.open('recipes');
+      const html = document.getElementById('crafting-content').innerHTML;
+      for (const r of CD.recipes.filter((x) => x.discover)) assert(!html.includes(r.name), `${r.name} verraten`);
+      assert(html.includes('Schmiedehelm') && (html.match(/Unentdecktes Rezept/g) || []).length === CD.recipes.filter((x) => x.discover).length);
+      const item = env.gen.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior', type: 'helmet' });
+      env.inventory.add(item);
+      give(env, { iron: 10 }, 100);
+      menu.tab = 'upgrade'; menu.render();
+      document.querySelector('#crafting-content [data-action="upgrade"]').click();
+      assert(item.upgrade === 1, 'nicht verbessert');
+      menu.tab = 'materials'; menu.render();
+      assert(document.querySelectorAll('#crafting-content .mat-card').length === Object.keys(CD.materials).length);
+      menu.close();
+    });
+
+    await test('Prestige-Menü: gesperrt unter Stufe 100, zweistufige Sicherheitsabfrage', async () => {
+      const env = makeEnv();
+      let done = 0;
+      const menu = new G.PrestigeMenu({ prestige: env.prestige, progression: env.progression, highestWave: () => 20, loop: stubLoop(), input: { clear() {} }, canOpen: () => true, onPrestige: () => done++, onChanged() {} });
+      menu.open();
+      assert(document.querySelector('#prestige-content [data-action="prestige"]').disabled, 'unter Stufe 100 möglich');
+      menu.close();
+      env.progression.level = 100;
+      menu.open();
+      document.querySelector('#prestige-content [data-action="prestige"]').click();
+      await wait(5);
+      assert(G.confirmDialog.isOpen() && document.getElementById('confirm-text').textContent.includes('7 Prestige-Punkte'));
+      document.getElementById('confirm-ok').click();
+      await wait(5);
+      assert(G.confirmDialog.isOpen(), 'zweite Abfrage fehlt');
+      document.getElementById('confirm-cancel').click();
+      await wait(5);
+      assert(done === 0, 'trotz Abbruch durchgeführt');
+      document.querySelector('#prestige-content [data-action="prestige"]').click();
+      await wait(5); document.getElementById('confirm-ok').click();
+      await wait(5); document.getElementById('confirm-ok').click();
+      await wait(5);
+      assert(done === 1, 'Prestige nicht ausgelöst');
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

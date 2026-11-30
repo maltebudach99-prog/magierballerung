@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Stufen, Verbesserungen, Fähigkeiten</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Stufen, Verbesserungen, Fähigkeiten</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/upgrades.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/entities/trainingDummy.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/upgrades.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script src="../js/systems/abilities.js"></script>
+  <script src="../js/ui/skillTreeMenu.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const AD = G.abilityData;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+
+    function makeEnv(classId, level = 1) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      const upgrades = new G.UpgradeSystem(G.upgradeData);
+      const skillTree = new G.SkillTree({ data: AD, progression });
+      skillTree.setClass(classId);
+      const player = new G.Player(cfg.player, W, H);
+      player.bonusSource = progression;
+      player.upgrades = upgrades;
+      player.skillTree = skillTree;
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText() {} });
+      const sys = new G.EnemySystem({ world, player, progression, pickups, showText: (x, y, t, s) => combat.showText(x, y, t, s) });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const abilities = new G.AbilitySystem({ player, combat, enemySystem: sys, world, skillTree, data: AD });
+      return { world, progression, upgrades, skillTree, player, combat, sys, abilities };
+    }
+    // Gegner, der sich nicht wehrt (zum Messen)
+    function dummyEnemy(env, x, y, id = 'zombie') {
+      const e = env.sys.spawnEnemy(id, x, y, S1);
+      for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+      return e;
+    }
+    // Gegner, der viel aushält (für Tests, die Position/Zustand nach dem Treffer prüfen)
+    function toughEnemy(env, x, y) {
+      const e = dummyEnemy(env, x, y);
+      e.maxHp = e.hp = 1e7;
+      return e;
+    }
+    function tick(env, seconds, aim) {
+      const n = Math.round(seconds / DT);
+      for (let i = 0; i < n; i++) {
+        env.abilities.update(DT, aim);
+        env.sys.update(DT);
+        env.combat.update(DT);
+      }
+    }
+    function learnMax(env, id) {
+      env.progression.level = 60;
+      while (env.skillTree.rank(id) < AD.byId[id].maxRank) assert(env.skillTree.learn(id), `${id} nicht lernbar`);
+      const slot = env.skillTree.slots.indexOf(id);
+      if (slot < 0) env.skillTree.equip(id, 0);
+      return env.skillTree.slots.indexOf(id);
+    }
+
+    // =================== Daten ===================
+
+    test('Je Klasse genau die 8 gewünschten Fähigkeiten', () => {
+      const expected = {
+        mage: ['Feuerball', 'Kettenblitz', 'Eisnova', 'Meteor', 'Arkaner Strahl', 'Schattenkugel', 'Feuerregen', 'Schwarzes Loch'],
+        warrior: ['Schwerthieb', 'Doppelschlag', 'Wirbelwind', 'Sprungschlag', 'Schildwall', 'Berserkerwut', 'Erdbeben', 'Hinrichtung'],
+        ranger: ['Mehrfachschuss', 'Explosionspfeil', 'Giftpfeil', 'Pfeilhagel', 'Durchschlagender Pfeil', 'Schattenrolle', 'Präzisionsschuss', 'Frostpfeil'],
+      };
+      for (const c of Object.keys(expected)) {
+        const names = AD.byClass[c].map((a) => a.name);
+        assert(JSON.stringify(names) === JSON.stringify(expected[c]), `${c}: ${names.join(', ')}`);
+      }
+    });
+
+    test('Fähigkeitsdaten vollständig, schrittweise freigeschaltet', () => {
+      const types = ['projectile', 'chain', 'nova', 'zone', 'beam', 'melee', 'leap', 'dash', 'buff'];
+      for (const c of Object.keys(AD.byClass)) {
+        let prev = 0;
+        for (const a of AD.byClass[c]) {
+          assert(types.includes(a.type), `${a.id}: Typ`);
+          assert(a.unlockLevel > prev, `${a.id}: Freischaltung nicht aufsteigend`);
+          prev = a.unlockLevel;
+          assert(a.cooldown > 0 && a.icon && a.description && a.color, `${a.id}: Felder`);
+          assert(a.milestones[3] && a.milestones[5], `${a.id}: Meilensteine`);
+          if (c === 'mage') assert(a.manaCost > 0, `${a.id}: Mana`);
+        }
+        assert(AD.basicUpgrades[c], `${c}: Normalangriff-Verbesserungen`);
+      }
+    });
+
+    // =================== Werte pro Rang ===================
+
+    test('Ränge: mehr Schaden, kürzere Abklingzeit, Meilensteine', () => {
+      const m = G.skillMath;
+      const fb = AD.byId.fireball;
+      const r1 = m.computeAbilityStats(fb, 1), r3 = m.computeAbilityStats(fb, 3), r5 = m.computeAbilityStats(fb, 5);
+      assert(r1.damage === 55 && r1.count === 1 && r1.effects.burn.dps === 8);
+      near(r5.damage, 55 * 1.6, 1e-9, 'Schaden Rang 5');
+      assert(r3.effects.burn.dps === 14 && r5.count === 3, 'Meilensteine');
+      assert(r5.splashRadius === 70 + 24, `Radius ${r5.splashRadius}`);
+      const nova5 = m.computeAbilityStats(AD.byId.iceNova, 5);
+      assert(nova5.cooldown < AD.byId.iceNova.cooldown && nova5.effects.stun.duration === 1, 'Eisnova Rang 5');
+      assert(m.computeAbilityStats(AD.byId.meteor, 3).count === 2, 'Meteor: zweiter Einschlag');
+      assert(m.computeAbilityStats(AD.byId.shieldWall, 3).damageTakenMult === 0.35, 'Schildwall Rang 3');
+      assert(Math.abs(m.computeAbilityStats(AD.byId.berserk, 5).damageTakenMult - 1) < 1e-9, 'Berserker Rang 5');
+    });
+
+    test('Normalangriff-Verbesserungen', () => {
+      const env = makeEnv('ranger', 10);
+      const base = env.player.getBasicAttack();
+      assert(base.damage === 10 && base.count === 1);
+      for (let i = 0; i < 5; i++) assert(env.skillTree.upgradeBasic());
+      const a = env.player.getBasicAttack();
+      near(a.damage, 15, 1e-9, 'Schaden');
+      assert(a.count === 2 && a.projectile.pierce === 1 && Math.abs(a.critBonus - 0.05) < 1e-9, JSON.stringify(a));
+      assert(!env.skillTree.upgradeBasic(), 'über Maximum');
+      assert(G.classes.ranger.attack.count === undefined, 'Klassendaten verändert!');
+    });
+
+    // =================== Fähigkeitenbaum ===================
+
+    test('Fähigkeitspunkte: 1 pro Stufe, Freischaltung nach Stufe', () => {
+      const env = makeEnv('mage', 1);
+      const t = env.skillTree;
+      assert(t.availablePoints() === 0 && !t.canLearn('fireball'));
+      env.progression.level = 2;
+      assert(t.availablePoints() === 1 && t.canLearn('fireball') && !t.canLearn('chainLightning'), 'Stufe 2');
+      assert(t.learn('fireball') && t.slots[0] === 'fireball', 'automatisch auf Platz 1');
+      assert(t.availablePoints() === 0 && !t.learn('fireball'));
+      env.progression.level = 18;
+      assert(t.isUnlocked('blackHole') && t.availablePoints() === 16);
+    });
+
+    test('Plätze belegen, tauschen, leeren; zurücksetzen erstattet alles', () => {
+      const env = makeEnv('warrior', 20);
+      const t = env.skillTree;
+      ['heavySlash', 'doubleStrike', 'whirlwind', 'leapStrike', 'shieldWall'].forEach((id) => t.learn(id));
+      assert(t.slots.join() === 'heavySlash,doubleStrike,whirlwind,leapStrike', t.slots.join());
+      assert(t.equip('shieldWall', 1) && t.slots[1] === 'shieldWall');
+      assert(t.equip('heavySlash', 1) && t.slots[0] === 'shieldWall' && t.slots[1] === 'heavySlash', 'Tausch');
+      assert(!t.equip('execute', 2), 'ungelernte Fähigkeit belegt');
+      t.unequip(3);
+      assert(t.slots[3] === null);
+      t.respec();
+      assert(t.availablePoints() === 19 && t.slots.every((s) => s === null));
+    });
+
+    test('Fähigkeitenbaum speichern/laden, ungültige Daten werden bereinigt', () => {
+      const env = makeEnv('ranger', 10);
+      const t = env.skillTree;
+      t.learn('multiShot'); t.learn('multiShot'); t.learn('poisonArrow'); t.upgradeBasic();
+      const data = JSON.parse(JSON.stringify(t.serialize()));
+      const t2 = new G.SkillTree({ data: AD, progression: env.progression });
+      t2.deserialize(data);
+      assert(t2.rank('multiShot') === 2 && t2.rank('poisonArrow') === 1 && t2.basicRank === 1 && t2.slots[1] === 'poisonArrow');
+      t2.deserialize({ classId: 'ranger', ranks: { multiShot: 99, fireball: 3, quatsch: 1 }, basicRank: 2, slots: ['fireball', 'multiShot'] });
+      assert(t2.rank('multiShot') === 5 && t2.rank('fireball') === 0 && t2.slots[0] === null && t2.slots[1] === 'multiShot');
+      env.progression.level = 2;
+      t2.deserialize({ classId: 'ranger', ranks: { multiShot: 5 }, basicRank: 0, slots: [] });
+      assert(t2.spentPoints() === 0, 'mehr Punkte als erlaubt nicht zurückerstattet');
+    });
+
+    // =================== Fähigkeiten im Kampf ===================
+
+    test('Abklingzeit und Mana', () => {
+      const env = makeEnv('mage', 5);
+      learnMax(env, 'fireball');
+      const aim = { x: env.player.x + 300, y: env.player.y };
+      const mana0 = env.player.mana;
+      const slot = env.skillTree.slots.indexOf('fireball');
+      assert(env.abilities.tryCast(slot, aim) === 'ok');
+      assert(env.player.mana === mana0 - 20 && env.abilities.cooldownFor('fireball') > 0);
+      assert(env.abilities.tryCast(slot, aim) === 'cooldown');
+      tick(env, 4.1, aim);
+      env.player.mana = 5;
+      assert(env.abilities.tryCast(slot, aim) === 'mana', 'Mana-Prüfung');
+      assert(env.abilities.tryCast(3, aim) === 'empty');
+    });
+
+    test('Abklingzeit-Verbesserung verkürzt Fähigkeiten', () => {
+      const env = makeEnv('warrior', 5);
+      const slot = learnMax(env, 'heavySlash');
+      const aim = { x: env.player.x + 100, y: env.player.y };
+      env.abilities.tryCast(slot, aim);
+      const cd0 = env.abilities.cooldownFor('heavySlash');
+      env.abilities.clear();
+      env.upgrades.stacks.cooldown = 5;
+      env.abilities.tryCast(slot, aim);
+      near(env.abilities.cooldownFor('heavySlash'), cd0 * Math.pow(0.92, 5), 1e-9, 'Abklingzeit');
+    });
+
+    // Jede Fähigkeit auf maximalem Rang: wirkt, verursacht Wirkung, keine Fehler
+    for (const classId of Object.keys(AD.byClass)) {
+      test(`Alle Fähigkeiten (${G.classes[classId].name}) wirken auf Rang 5`, () => {
+        const done = [];
+        for (const def of AD.byClass[classId]) {
+          const env = makeEnv(classId, 60);
+          env.player.maxMana = env.player.mana = 9999;
+          const slot = learnMax(env, def.id);
+          const px = env.player.x, py = env.player.y;
+          const targets = [dummyEnemy(env, px + 90, py), dummyEnemy(env, px + 140, py + 30), dummyEnemy(env, px + 220, py - 20)];
+          const aim = { x: px + 140, y: py };
+          let status;
+          try {
+            status = env.abilities.tryCast(slot, aim);
+            tick(env, 4, aim);
+          } catch (err) { throw new Error(`${def.id}: ${err.message}`); }
+          assert(status === 'ok', `${def.id}: ${status}`);
+          if (def.type === 'buff') {
+            // Wirkung wurde während der Dauer angewendet → prüfen, dass die Stärkung existierte
+            const env2 = makeEnv(classId, 60); learnMax(env2, def.id);
+            env2.abilities.tryCast(env2.skillTree.slots.indexOf(def.id), aim);
+            const b = env2.player.buffs;
+            assert(b.damageMult !== 1 || b.damageTakenMult !== 1, `${def.id}: keine Stärkung`);
+          } else if (def.type === 'dash') {
+            assert(Math.hypot(env.player.x - px, env.player.y - py) > 200, `${def.id}: keine Bewegung`);
+          } else {
+            const damaged = targets.filter((t) => t.hp < t.maxHp).length;
+            assert(damaged >= 1, `${def.id}: kein Ziel getroffen`);
+          }
+          done.push(def.name);
+        }
+        return done.length + ' Fähigkeiten geprüft';
+      });
+    }
+
+    test('Kettenblitz springt über mehrere Ziele; ohne Ziel keine Kosten', () => {
+      const env = makeEnv('mage', 5);
+      const slot = learnMax(env, 'chainLightning');
+      const aim = { x: env.player.x + 300, y: env.player.y };
+      const mana0 = env.player.mana;
+      assert(env.abilities.tryCast(slot, aim) === 'notarget' && env.player.mana === mana0 && env.abilities.cooldownFor('chainLightning') === 0);
+      const ts = [0, 1, 2, 3, 4].map((k) => dummyEnemy(env, env.player.x + 250 + k * 120, env.player.y + (k % 2) * 40));
+      assert(env.abilities.tryCast(slot, aim) === 'ok');
+      assert(ts.filter((t) => t.hp < t.maxHp).length === 5, 'nicht alle 5 getroffen');
+    });
+
+    test('Schwarzes Loch zieht Gegner zusammen', () => {
+      const env = makeEnv('mage', 20);
+      const slot = learnMax(env, 'blackHole');
+      const c = { x: env.player.x + 300, y: env.player.y };
+      const a = toughEnemy(env, c.x + 120, c.y), b = toughEnemy(env, c.x - 100, c.y + 60);
+      a.speed = b.speed = 0;
+      const d0 = Math.hypot(a.x - c.x, a.y - c.y);
+      env.abilities.tryCast(slot, c);
+      tick(env, 1.5, c);
+      assert(Math.hypot(a.x - c.x, a.y - c.y) < d0 * 0.6, 'nicht angezogen');
+    });
+
+    test('Sprungschlag: landet am Ziel, im Sprung unverwundbar, betäubt', () => {
+      const env = makeEnv('warrior', 20);
+      const slot = learnMax(env, 'leapStrike');
+      const target = { x: env.player.x + 250, y: env.player.y };
+      const e = toughEnemy(env, target.x + 30, target.y);
+      env.abilities.tryCast(slot, target);
+      env.abilities.update(DT, target);
+      assert(env.player.buffs.invulnerable && env.player.takeDamage(100) === 0, 'nicht unverwundbar');
+      tick(env, 0.6, target);
+      assert(Math.hypot(env.player.x - target.x, env.player.y - target.y) < 1, 'falsche Landung');
+      assert(!env.player.buffs.invulnerable && e.hp < e.maxHp && e.stunTime > 0);
+    });
+
+    test('Schattenrolle: nächster Angriff garantiert kritisch', () => {
+      const env = makeEnv('ranger', 20);
+      const slot = learnMax(env, 'shadowRoll');
+      env.abilities.tryCast(slot, { x: env.player.x + 100, y: env.player.y });
+      assert(env.player.nextAttackCrit && env.player.consumeNextAttackCrit() && !env.player.nextAttackCrit);
+    });
+
+    test('Schildwall halbiert, Berserkerwut erhöht Schaden und Tempo', () => {
+      const env = makeEnv('warrior', 9);
+      const raw = env.player.takeDamage(100);
+      env.player.hp = env.player.maxHp;
+      env.skillTree.learn('shieldWall');
+      env.abilities.tryCast(env.skillTree.slots.indexOf('shieldWall'), { x: 0, y: 0 });
+      near(env.player.takeDamage(100), raw * 0.5, 1e-9, 'Schildwall');
+      const env2 = makeEnv('warrior', 12);
+      env2.skillTree.learn('berserk');
+      const d0 = env2.player.getDamageMultiplier();
+      env2.abilities.tryCast(env2.skillTree.slots.indexOf('berserk'), { x: 0, y: 0 });
+      near(env2.player.getDamageMultiplier(), d0 * 1.3, 1e-9, 'Berserker-Schaden');
+      assert(env2.player.getAttackSpeedMultiplier() > 1.39);
+      tick(env2, 7, { x: 0, y: 0 });
+      assert(env2.player.getDamageMultiplier() === d0, 'Stärkung läuft nicht ab');
+    });
+
+    test('Hinrichtung: dreifacher Schaden unter 30 % Leben', () => {
+      const env = makeEnv('warrior', 18);
+      env.skillTree.learn('execute');
+      const slot = env.skillTree.slots.indexOf('execute');
+      const aim = { x: env.player.x + 100, y: env.player.y };
+      const healthy = dummyEnemy(env, env.player.x + 60, env.player.y, 'iceGolem');
+      healthy.maxHp = healthy.hp = 100000;
+      withRandom(0.99, () => env.abilities.tryCast(slot, aim));
+      const normal = 100000 - healthy.hp;
+      env.abilities.clear();
+      healthy.hp = 20000; // 20 %
+      withRandom(0.99, () => env.abilities.tryCast(slot, aim));
+      near(20000 - healthy.hp, normal * 3, 2, 'Hinrichtungsschaden');
+    });
+
+    test('Durchbohren: Durchschlagender Pfeil trifft alle, Giftpfeil 3 Ziele', () => {
+      for (const [id, expected] of [['piercingArrow', 5], ['poisonArrow', 3]]) {
+        const env = makeEnv('ranger', 20);
+        env.skillTree.learn(id);
+        const ts = [0, 1, 2, 3, 4].map((k) => dummyEnemy(env, env.player.x + 120 + k * 70, env.player.y));
+        ts.forEach((t) => { t.speed = 0; });
+        env.abilities.tryCast(env.skillTree.slots.indexOf(id), { x: env.player.x + 500, y: env.player.y });
+        tick(env, 1, { x: 0, y: 0 });
+        const hit = ts.filter((t) => t.hp < t.maxHp).length;
+        assert(hit === expected, `${id}: ${hit} statt ${expected}`);
+      }
+    });
+
+    test('Zustände: Brennen tötet über Zeit (mit Belohnung), Betäubung stoppt, Bosse widerstehen', () => {
+      const env = makeEnv('mage', 5);
+      const e = dummyEnemy(env, env.player.x + 500, env.player.y, 'goblin');
+      e.hp = 10;
+      e.applyStatus({ burn: { dps: 20, duration: 3 } });
+      tick(env, 1, { x: 0, y: 0 });
+      assert(env.sys.aliveCount() === 0 && env.progression.xp > 0, 'kein Tod/keine XP durch Brennen');
+      const s = dummyEnemy(env, env.player.x + 500, env.player.y, 'goblin');
+      s.applyStatus({ stun: { duration: 1 } });
+      const x0 = s.x;
+      tick(env, 0.5, { x: 0, y: 0 });
+      assert(s.x === x0, 'betäubter Gegner bewegt sich');
+      const boss = env.sys.spawnEnemy('boneKing', env.player.x + 600, env.player.y, S1);
+      boss.applyStatus({ stun: { duration: 1 }, slow: { factor: 0.4, duration: 2 } });
+      near(boss.stunTime, 0.3, 1e-9, 'Boss-Betäubung');
+      near(boss.slowFactor, 0.7, 1e-9, 'Boss-Verlangsamung');
+    });
+
+    // =================== Stufen & Verbesserungen ===================
+
+    test('Stufen: steigende XP-Anforderung, bessere Grundwerte', () => {
+      const p = new G.Progression(G.progressionData);
+      let prev = 0;
+      for (let l = 1; l <= 30; l++) { p.level = l; const need = p.xpToNext(); assert(need > prev, `Stufe ${l}`); prev = need; }
+      const env1 = makeEnv('mage', 1), env10 = makeEnv('mage', 10);
+      env10.player.refreshBonuses(true);
+      assert(env10.player.maxHp > env1.player.maxHp && env10.player.maxMana === 100 + 36 && env10.player.getArmor() > env1.player.getArmor());
+      assert(env10.player.getDamageMultiplier() > env1.player.getDamageMultiplier());
+      return `Stufe 1→10: Leben ${env1.player.maxHp}→${env10.player.maxHp}, Mana 100→${env10.player.maxMana}, Rüstung ${env1.player.getArmor()}→${env10.player.getArmor().toFixed(1)}`;
+    });
+
+    test('Verbesserungen: alle 3 Stufen eine Auswahl aus 3 verschiedenen', () => {
+      const u = new G.UpgradeSystem(G.upgradeData);
+      const offered = [1, 2, 3, 4, 5, 6].map((l) => u.onLevelUp(l));
+      assert(JSON.stringify(offered) === '[false,false,true,false,false,true]' && u.pending === 2);
+      const warrior = makeEnv('warrior').player, mage = makeEnv('mage').player;
+      for (let k = 0; k < 50; k++) {
+        const o = u.rollOffer(warrior);
+        assert(o.length === 3 && new Set(o).size === 3 && !o.includes('manaRegen'), o.join());
+      }
+      assert(u.eligible(mage).some((x) => x.id === 'manaRegen'));
+      u.rollOffer(warrior);
+      const pick = u.offer[0];
+      u.choose(pick);
+      assert(u.stackCount(pick) === 1 && u.pending === 1);
+      let threw = false;
+      try { u.choose('damage'); } catch (e) { threw = true; }
+      assert(threw, 'Auswahl ohne Angebot möglich');
+    });
+
+    test('Verbesserungen wirken: Schaden, Tempo, Leben, Krit, Angriffsgeschwindigkeit', () => {
+      const env = makeEnv('ranger', 1);
+      const p = env.player;
+      const s0 = { dmg: p.getDamageMultiplier(), spd: p.getMoveSpeed(), crit: p.getCritChance(), hp: p.maxHp };
+      env.upgrades.stacks = { damage: 1, moveSpeed: 1, crit: 1, maxHp: 1, attackSpeed: 1 };
+      p.refreshBonuses(false);
+      near(p.getDamageMultiplier(), s0.dmg * 1.1, 1e-9, 'Schaden');
+      near(p.getMoveSpeed(), s0.spd * 1.1, 1e-9, 'Tempo');
+      near(p.getCritChance(), s0.crit + 0.05, 1e-9, 'Krit');
+      assert(p.maxHp === s0.hp + 20, 'Leben');
+      let shots = 0;
+      const orig = env.combat.performAttack.bind(env.combat);
+      env.combat.performAttack = (pl) => { shots++; orig(pl); };
+      const input = { mouse: { leftDown: true }, readMoveAxis: () => ({ x: 0, y: 0 }) };
+      for (let i = 0; i < 60; i++) p.update(DT, input, { x: p.x + 300, y: p.y }, env.combat);
+      assert(shots === 6, `${shots} Schüsse statt 6 (+15 % Tempo)`);
+    });
+
+    test('Speichern/Laden: Stufe, Verbesserungen, Fähigkeiten, max. Leben', () => {
+      const store = new Map();
+      const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+      function build() {
+        const env = makeEnv('warrior', 1);
+        const sm = new G.SaveManager({ gameId: 'magierballerung', storageKey: 's', backupKey: 'b', autosaveIntervalMs: 1e9, migrations: G.saveMigrations, storage });
+        sm.register('progression', env.progression);
+        sm.register('upgrades', env.upgrades);
+        sm.register('skills', env.skillTree);
+        sm.register('player', env.player);
+        return { env, sm };
+      }
+      const a = build();
+      a.env.progression.level = 12;
+      a.env.upgrades.stacks = { maxHp: 2, damage: 1 };
+      a.env.upgrades.pending = 1;
+      a.env.skillTree.learn('heavySlash'); a.env.skillTree.learn('heavySlash'); a.env.skillTree.learn('berserk'); a.env.skillTree.upgradeBasic();
+      a.env.player.refreshBonuses(true);
+      const hp = a.env.player.maxHp;
+      assert(a.sm.save());
+      const b = build();
+      assert(b.sm.load().status === 'loaded');
+      assert(b.env.progression.level === 12 && b.env.upgrades.stackCount('maxHp') === 2 && b.env.upgrades.pending === 1);
+      assert(b.env.skillTree.rank('heavySlash') === 2 && b.env.skillTree.slots.includes('berserk') && b.env.skillTree.basicRank === 1);
+      assert(b.env.player.maxHp === hp, `max. Leben ${b.env.player.maxHp} ≠ ${hp}`);
+    });
+
+    test('Migration 3 → 4: Fähigkeitenbaum leer, verpasste Verbesserungen nachgereicht', () => {
+      const v3 = { game: 'magierballerung', version: 3, data: { progression: { level: 10, xp: 0 }, player: { x: 1, y: 2, classId: 'ranger' }, waves: { wave: 4 } } };
+      const r = G.SaveFormat.migrateSave(v3, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && r.save.data.upgrades.pending === 3);
+      assert(r.save.data.skills.classId === 'ranger' && r.save.data.skills.slots.length === 4);
+    });
+
+    test('Beschreibungstexte für alle Fähigkeiten erzeugbar (Menü)', () => {
+      for (const def of Object.values(AD.byId)) {
+        for (let r = 1; r <= 5; r++) {
+          const txt = G.skillText.summarize(def, G.skillMath.computeAbilityStats(def, r));
+          assert(txt.includes('Abklingzeit') && !txt.includes('undefined') && !txt.includes('NaN'), `${def.id} Rang ${r}: ${txt}`);
+        }
+        assert(!G.skillText.perRankText(def.perRank).includes('undefined'));
+      }
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

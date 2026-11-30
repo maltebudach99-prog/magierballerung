@@ -1,0 +1,233 @@
+// Aussehen und Angriffsanimationen der Klassen (Draufsicht).
+// Gezeichnet wird in lokalen Koordinaten: +x zeigt in Blickrichtung, +y ist die rechte Hand.
+// progress: 0 = Angriff gerade ausgelöst … 1 = Animation fertig; -1 = keine Animation.
+(function () {
+  'use strict';
+  const G = (window.G = window.G || {});
+  const TAU = Math.PI * 2;
+
+  function circle(ctx, x, y, r, fill, stroke, lineWidth) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.lineWidth = lineWidth || 2;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+    }
+  }
+
+  function easeOut(t) {
+    return 1 - (1 - t) * (1 - t);
+  }
+
+  // ---------- Magier: Robe, Spitzhut, Stab mit leuchtender Kugel ----------
+  function drawMage(ctx, def, r, progress) {
+    const c = def.colors;
+    const casting = progress >= 0;
+
+    // Stab in der rechten Hand, beim Zaubern nach vorne gestoßen
+    const thrust = casting ? 6 * (1 - easeOut(progress)) : 0;
+    const handY = r * 0.75;
+    const tipX = r + 12 + thrust;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#5a3a1e';
+    ctx.beginPath();
+    ctx.moveTo(-6 + thrust, handY);
+    ctx.lineTo(tipX, handY);
+    ctx.stroke();
+
+    // Körper (Robe)
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, -0.9, 0.9);
+    ctx.stroke();
+
+    // Hut: Krempe, Kegel, nach hinten fallende Spitze
+    circle(ctx, 0, 0, r * 0.72, c.outline, null);
+    circle(ctx, -1, 0, r * 0.48, c.body, c.trim, 1.5);
+    circle(ctx, -r * 0.28, 0, 2.5, c.accent, null);
+
+    // Kugel am Stab; leuchtet beim Zaubern auf
+    const glow = casting ? 1 - progress : 0;
+    circle(ctx, tipX, handY, 9 + 10 * glow, `rgba(127, 227, 255, ${0.18 + 0.4 * glow})`, null);
+    circle(ctx, tipX, handY, 4 + 2 * glow, c.accent, '#ffffff', 1);
+    if (casting && progress < 0.5) {
+      circle(ctx, tipX, handY, 6 + 30 * progress, null, `rgba(255, 255, 255, ${1 - progress * 2})`, 2);
+    }
+  }
+
+  // ---------- Krieger: Rüstung, Helm mit Federbusch, Schild, Schwert ----------
+  function drawWarrior(ctx, def, r, progress, swingOffset) {
+    const c = def.colors;
+    const attack = def.attack;
+    const swinging = progress >= 0;
+    const halfArc = (attack.arcDegrees * Math.PI) / 360;
+
+    // Schlagbogen (Wirkungsbereich) – relativ zur Angriffsrichtung
+    let swordAngle = 0.9; // Ruhestellung: Schwert schräg nach vorne rechts
+    if (swinging) {
+      const t = easeOut(Math.min(1, progress * 1.4));
+      const start = swingOffset - halfArc;
+      swordAngle = start + 2 * halfArc * t;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, attack.range, start, swordAngle);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255, 245, 220, ${0.32 * (1 - progress)})`;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 * (1 - progress)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, attack.range, start, swordAngle);
+      ctx.stroke();
+    }
+
+    // Schwert
+    ctx.save();
+    ctx.rotate(swordAngle);
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#e8edf2';
+    ctx.strokeStyle = '#59636d';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.6, -3);
+    ctx.lineTo(r + 30, -2);
+    ctx.lineTo(r + 36, 0);
+    ctx.lineTo(r + 30, 2);
+    ctx.lineTo(r * 0.6, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c9a227'; // Parierstange
+    ctx.fillRect(r * 0.6 - 2, -7, 4, 14);
+    ctx.restore();
+
+    // Körper (Plattenrüstung)
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.5, -r * 0.8);
+    ctx.lineTo(-r * 0.5, r * 0.8);
+    ctx.stroke();
+
+    // Schild in der linken Hand
+    ctx.save();
+    ctx.translate(r * 0.45, -r * 0.85);
+    ctx.rotate(-0.35);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 12, 0, 0, TAU);
+    ctx.fillStyle = c.accent;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.stroke();
+    ctx.restore();
+
+    // Helm mit Federbusch
+    circle(ctx, 0, 0, r * 0.55, c.trim, c.outline, 2);
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = c.accent;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.75, 0);
+    ctx.lineTo(r * 0.15, 0);
+    ctx.stroke();
+    ctx.fillStyle = c.outline; // Visierschlitz
+    ctx.fillRect(r * 0.3, -4, 3, 8);
+  }
+
+  // ---------- Waldläufer: Kapuze, Köcher, Bogen ----------
+  function drawRanger(ctx, def, r, progress) {
+    const c = def.colors;
+
+    // Köcher auf dem Rücken
+    ctx.save();
+    ctx.translate(-r * 0.7, -r * 0.45);
+    ctx.rotate(-0.5);
+    ctx.fillStyle = c.accent;
+    ctx.fillRect(-4, -9, 8, 18);
+    ctx.fillStyle = '#e9e2cf';
+    ctx.fillRect(-3, -12, 2, 4);
+    ctx.fillRect(1, -12, 2, 4);
+    ctx.restore();
+
+    // Körper
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+
+    // Kapuze (nach hinten versetzt)
+    circle(ctx, -r * 0.18, 0, r * 0.62, c.outline, c.trim, 1.5);
+    circle(ctx, r * 0.12, 0, r * 0.3, '#e0b48a', null); // Gesicht
+
+    // Bogen: nach dem Schuss Rückstoß, Sehne wird danach wieder gespannt
+    const shooting = progress >= 0;
+    const recoil = shooting ? 4 * (1 - easeOut(progress)) : 0;
+    const draw = shooting ? progress : 1; // 0 = Sehne entspannt, 1 = voll gespannt
+    const bowCx = r - 4 - recoil;
+    const bowR = 15;
+    const tipAngle = 1.15;
+    const tipX = bowCx + bowR * Math.cos(tipAngle);
+    const tipY = bowR * Math.sin(tipAngle);
+    const pullX = tipX - 9 * draw;
+
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#f2efe6';
+    ctx.beginPath();
+    ctx.moveTo(tipX, -tipY);
+    ctx.lineTo(pullX, 0);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = c.accent;
+    ctx.beginPath();
+    ctx.arc(bowCx, 0, bowR, -tipAngle, tipAngle);
+    ctx.stroke();
+
+    // Eingelegter Pfeil, sobald die Sehne wieder gespannt wird
+    if (draw > 0.45) {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#d8c39a';
+      ctx.beginPath();
+      ctx.moveTo(pullX, 0);
+      ctx.lineTo(bowCx + bowR + 6, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#b8c0c8';
+      ctx.beginPath();
+      ctx.moveTo(bowCx + bowR + 10, 0);
+      ctx.lineTo(bowCx + bowR + 4, -3);
+      ctx.lineTo(bowCx + bowR + 4, 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const DRAWERS = { mage: drawMage, warrior: drawWarrior, ranger: drawRanger };
+
+  // Zeichnet eine Klasse an (x, y). attackAngle wird für Animationen gebraucht, die in
+  // Angriffsrichtung bleiben sollen, auch wenn der Spieler die Maus weiterbewegt.
+  function draw(ctx, def, x, y, r, aimAngle, attackAngle, progress) {
+    const drawer = DRAWERS[def.id];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(aimAngle);
+    drawer(ctx, def, r, progress, normalizeAngle(attackAngle - aimAngle));
+    ctx.restore();
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= TAU;
+    while (a < -Math.PI) a += TAU;
+    return a;
+  }
+
+  G.classVisuals = Object.freeze({ draw, normalizeAngle });
+})();

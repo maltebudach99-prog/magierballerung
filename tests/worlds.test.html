@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Welten und Begleiter</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    #test-ui { position: absolute; left: -10000px; top: 0; width: 1200px; height: 800px; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Welten und Begleiter</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <div id="test-ui">
+    <div id="toast-container"></div>
+    <button id="worlds-button"></button><button id="companions-button"></button>
+    <div id="worlds" class="overlay hidden"><button id="worlds-close"></button><div id="worlds-grid"></div></div>
+    <div id="companions" class="overlay hidden"><span id="companions-gold"></span><button id="companions-close"></button><div id="companions-grid"></div></div>
+    <div id="confirm" class="overlay hidden"><h2 id="confirm-title"></h2><p id="confirm-text"></p><button id="confirm-cancel"></button><button id="confirm-ok"></button></div>
+  </div>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/waves.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/data/quests.js"></script>
+  <script src="../js/data/worlds.js"></script>
+  <script src="../js/data/companions.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/core/camera.js"></script>
+  <script src="../js/world/world.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/entities/itemVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/waves.js"></script>
+  <script src="../js/systems/worlds.js"></script>
+  <script src="../js/systems/weather.js"></script>
+  <script src="../js/systems/companions.js"></script>
+  <script src="../js/ui/toast.js"></script>
+  <script src="../js/ui/confirmDialog.js"></script>
+  <script src="../js/ui/worldMenu.js"></script>
+  <script src="../js/ui/companionMenu.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', () => {
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = typeof v === 'function' ? v : () => v; try { return fn(); } finally { Math.random = r; } }
+
+    const WD = G.worldData, CD = G.companionData, cfg = G.config;
+    const DT = 1 / 60, W = cfg.world.width, H = cfg.world.height;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+
+    function makeEnv(classId = 'warrior') {
+      const world = new G.World(cfg.world);
+      const progression = new G.Progression(G.progressionData);
+      const inventory = new G.Inventory({ data: G.itemData });
+      inventory.classIdProvider = () => classId;
+      const player = new G.Player(cfg.player, W, H);
+      player.bonusSource = progression;
+      player.equipment = inventory;
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const texts = [];
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText: (x, y, t) => texts.push(t), inventory, itemData: G.itemData });
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const gen = new G.ItemGenerator(G.itemData);
+      const sys = new G.EnemySystem({ world, player, progression, pickups, itemDropper: gen });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const camera = new G.Camera(cfg.camera);
+      camera.setViewport(1280, 720); camera.setBounds(W, H); camera.follow(player); camera.snapToTarget();
+      const waves = new G.WaveSystem({ config: G.waveConfig, enemySystem: sys, player, camera, world });
+      const worlds = new G.WorldSystem({ data: WD });
+      waves.worlds = worlds; worlds.waves = waves;
+      const companions = new G.CompanionSystem({ data: CD, player, combat, enemySystem: sys, pickups, progression, world });
+      player.companion = companions;
+      pickups.goldMultProvider = () => companions.glueglueMult();
+      sys.dropBonusProvider = () => companions.dropBonus();
+      return { world, progression, inventory, player, pickups, combat, gen, sys, camera, waves, worlds, companions, texts };
+    }
+    function unlockAll(env) {
+      for (const w of WD.worlds) env.worlds.progress[w.id].bestWave = 10;
+      env.waves.bestWave = 10;
+    }
+
+    // =================== Welten: Daten ===================
+
+    test('6 Arenen mit eigenem Boss, Thema, Wetter und gültiger Monsterauswahl', () => {
+      assert(WD.worlds.map((w) => w.name).join() === 'Verzauberter Wald,Vulkanische Hölle,Eisreich,Schattenreich,Kristallhöhlen,MIMO-Dimension');
+      const bosses = new Set();
+      for (const w of WD.worlds) {
+        assert(G.enemies[w.boss] && G.enemies[w.boss].category === 'boss', `${w.id}: Boss`);
+        bosses.add(w.boss);
+        for (const id of w.minibosses) assert(G.enemies[id].category === 'miniboss', `${w.id}: ${id}`);
+        for (const id of w.enemies) assert(G.enemies[id] && G.enemies[id].spawn && G.enemies[id].spawn.threat, `${w.id}: ${id}`);
+        for (const e of w.theme.weather) assert(G.weatherKinds[e.kind], `${w.id}: Wetter ${e.kind}`);
+        for (const k of w.theme.decorations.kinds) assert(G.worldDecorations[k], `${w.id}: Deko ${k}`);
+        if (w.unlock) assert(WD.byId[w.unlock.world], `${w.id}: Freischaltung`);
+      }
+      assert(bosses.size === 6, 'Bosse nicht verschieden');
+      const pools = WD.worlds.map((w) => w.enemies.join());
+      assert(new Set(pools).size === 6, 'Monsterauswahl nicht verschieden');
+    });
+
+    test('Jede Welt erzeugt Wellen nur aus ihrer Monsterauswahl, mit eigenem Boss', () => {
+      const env = makeEnv();
+      unlockAll(env);
+      const out = [];
+      for (const w of WD.worlds) {
+        env.worlds.currentId = w.id;
+        const allowed = new Set(w.enemies);
+        assert(env.waves.compose(1).enemies.length > 0, `${w.id}: Welle 1 leer`);
+        for (let wave = 1; wave <= 29; wave++) {
+          if (env.waves.isBossWave(wave)) continue;
+          const c = env.waves.compose(wave);
+          for (const id of c.enemies) assert(allowed.has(id), `${w.id} Welle ${wave}: ${id}`);
+          if (c.miniboss) assert(w.minibosses.includes(c.miniboss), `${w.id}: Mini-Boss ${c.miniboss}`);
+        }
+        assert(env.waves.compose(10).boss === w.boss && env.waves.compose(20).boss === w.boss, `${w.id}: Boss`);
+        out.push(`${w.icon} ${G.enemies[w.boss].name}`);
+      }
+      return out.join(' · ');
+    });
+
+    test('Schwierigere Welten: stärkere Gegner und bessere Belohnungen', () => {
+      const env = makeEnv();
+      unlockAll(env);
+      let prev = null;
+      for (const w of WD.worlds) {
+        env.worlds.currentId = w.id;
+        const s = env.waves.scalingFor(5);
+        if (prev) {
+          assert(s.hpMult > prev.hpMult && s.damageMult > prev.damageMult, `${w.id}: nicht schwerer`);
+          assert(s.rewardMult > prev.rewardMult && s.itemLevel > prev.itemLevel && s.rarityBoost > prev.rarityBoost, `${w.id}: Belohnung`);
+        }
+        prev = s;
+      }
+      env.worlds.currentId = 'forest';
+      const forest = env.waves.scalingFor(5);
+      const plain = makeEnv(); plain.waves.worlds = null;
+      near(forest.hpMult, plain.waves.scalingFor(5).hpMult, 1e-9, 'Wald = Grundwerte');
+    });
+
+    test('Bessere Seltenheit durch Welt-Bonus (statistisch)', () => {
+      const gen = new G.ItemGenerator(G.itemData);
+      const base = G.itemData.drops.byCategory.normal.rarityWeights;
+      const count = (boost) => { let good = 0; for (let i = 0; i < 40000; i++) if (gen.rollRarity(gen.boostedWeights(base, boost)) !== 'normal') good++; return good / 40000; };
+      const c0 = count(0), c1 = count(1);
+      assert(c1 > c0 * 1.6, `${c0} → ${c1}`);
+      return `Episch+ bei normalen Gegnern: ${(c0 * 100).toFixed(1)} % → ${(c1 * 100).toFixed(1)} % (MIMO-Dimension)`;
+    });
+
+    // =================== Welten: Freischaltung & Wechsel ===================
+
+    test('Freischaltung nach Fortschritt: Boss der vorherigen Welt (Welle 10)', () => {
+      const env = makeEnv();
+      const unlocked = [];
+      env.worlds.onUnlock = (w) => unlocked.push(w.id);
+      assert(env.worlds.isUnlocked('forest') && !env.worlds.isUnlocked('volcano'));
+      env.waves.bestWave = 9; env.worlds.checkUnlocks();
+      assert(unlocked.length === 0);
+      env.waves.bestWave = 10; env.worlds.checkUnlocks();
+      assert(unlocked.join() === 'volcano' && env.worlds.isUnlocked('volcano') && !env.worlds.isUnlocked('ice'));
+      env.worlds.checkUnlocks();
+      assert(unlocked.length === 1, 'doppelt gemeldet');
+      assert(env.worlds.unlockText(WD.byId.ice).includes('Vulkanische Hölle'));
+    });
+
+    test('Weltwechsel: eigener Fortschritt pro Welt, gesperrte Welten nicht betretbar', () => {
+      const env = makeEnv();
+      assert(!env.worlds.switchTo('volcano'), 'gesperrte Welt betreten');
+      env.waves.wave = 12; env.waves.bestWave = 11;
+      assert(env.worlds.switchTo('volcano'));
+      assert(env.waves.wave === 1 && env.waves.bestWave === 0 && env.waves.state === 'countdown');
+      env.waves.wave = 4; env.waves.bestWave = 3;
+      assert(env.worlds.switchTo('forest'));
+      assert(env.waves.wave === 12 && env.waves.bestWave === 11, 'Wald-Fortschritt verloren');
+      assert(env.worlds.progress.volcano.wave === 4 && env.worlds.progress.volcano.bestWave === 3);
+    });
+
+    test('Welten speichern/laden; gesperrte Welt im Spielstand → Startwelt', () => {
+      const env = makeEnv();
+      env.waves.bestWave = 10; env.worlds.switchTo('volcano'); env.waves.wave = 6;
+      env.worlds.registerBossKill('forestSpirit');
+      env.worlds.currentId = 'forest'; // Erstsieg-Test: nur in der Welt des Bosses
+      assert(env.worlds.registerBossKill('forestSpirit') && !env.worlds.registerBossKill('forestSpirit'), 'Erstsieg');
+      env.worlds.currentId = 'volcano';
+      const data = JSON.parse(JSON.stringify(env.worlds.serialize()));
+      const w2 = new G.WorldSystem({ data: WD });
+      w2.deserialize(data);
+      assert(w2.currentId === 'volcano' && w2.progress.volcano.wave === 6 && w2.progress.forest.bestWave === 10 && w2.firstBossKills.forest);
+      w2.deserialize({ current: 'mimo', progress: {} });
+      assert(w2.currentId === 'forest', 'gesperrte Welt geladen');
+    });
+
+    test('Migration 7 → 8: bisheriger Fortschritt gehört zum Wald', () => {
+      const v7 = { game: 'magierballerung', version: 7, data: { waves: { wave: 14, bestWave: 13 }, player: { x: 1, y: 2, classId: 'mage' } } };
+      const r = G.SaveFormat.migrateSave(v7, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      const d = r.save.data;
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && d.worlds.progress.forest.bestWave === 13 && d.companions.owned.length === 0);
+      const w = new G.WorldSystem({ data: WD });
+      w.deserialize(d.worlds);
+      assert(w.isUnlocked('volcano'), 'Vulkan nach Welle 13 nicht frei');
+    });
+
+    // =================== Welten: Darstellung ===================
+
+    test('Jede Welt lässt sich zeichnen (Boden, Deko, Wetter, Schleier)', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 360;
+      const ctx = canvas.getContext('2d');
+      const world = new G.World(cfg.world);
+      const weather = new G.WeatherSystem();
+      for (const w of WD.worlds) {
+        world.setTheme(w.theme);
+        weather.setTheme(w.theme, 640, 360);
+        const expected = w.theme.weather.reduce((s, e) => s + e.count, 0);
+        assert(weather.pool.active.length === expected, `${w.id}: ${weather.pool.active.length} Partikel`);
+        for (let i = 0; i < 120; i++) weather.update(DT, 1000 + i * 3, 1000);
+        world.render(ctx, 1000, 1000, 640, 360, 1.5);
+        weather.render(ctx);
+        for (const p of weather.pool.active) assert(p.x > -300 && p.x < 940 && p.y > -300 && p.y < 660, `${w.id}: Partikel außerhalb`);
+      }
+      world.setTheme(null);
+      assert(world.colors === cfg.world.colors, 'Standardfarben nicht wiederhergestellt');
+    });
+
+    // =================== Begleiter ===================
+
+    test('5 Begleiter mit eigenen Werten, Fähigkeiten und Freischaltungen', () => {
+      assert(CD.companions.map((c) => c.name).join() === 'Magischer Fuchs,Kleiner Drache,Geisterwolf,Kristallwesen,Schattenkatze');
+      const types = new Set(CD.companions.map((c) => c.unlock.type));
+      assert(types.has('shop') && types.has('boss') && types.has('challenge'), [...types].join());
+      for (const c of CD.companions) {
+        assert(G.enemyVisuals.SHAPES[c.visual.shape] && c.attack.damage > 0 && c.attack.cooldown > 0 && c.speed > 0, c.id);
+        if (c.unlock.type === 'boss') assert(G.enemies[c.unlock.bossId], c.id);
+        if (c.unlock.type === 'challenge') assert(G.questData.challenges.some((q) => q.id === c.unlock.id), c.id);
+        assert(G.companionText.abilityLines(c).length >= 3, `${c.id}: zu wenige Fähigkeiten`);
+      }
+      const roles = { collect: CD.companions.filter((c) => c.collector).length, find: CD.companions.filter((c) => c.itemFind).length };
+      assert(roles.collect >= 1 && roles.find >= 1);
+    });
+
+    test('Freischaltung: Shop, Boss, Erfolg; nur ein Begleiter aktiv', () => {
+      const env = makeEnv();
+      const cs = env.companions;
+      env.progression.glueglue = 1000;
+      assert(!cs.buy('fox') && cs.buyError('fox') === 'Nicht genug Glüglü.');
+      env.progression.glueglue = 2000;
+      assert(cs.buy('fox') && env.progression.glueglue === 500 && cs.activeId === 'fox', 'Kauf / automatisch aktiv');
+      assert(!cs.buy('dragon'), 'Boss-Begleiter gekauft');
+      cs.checkUnlocks({ bossKills: { demonDragon: 1 }, challengesDone: { c_kill1000: 'x' }, secretsDone: {} });
+      assert(cs.isOwned('dragon') && cs.isOwned('wolf') && !cs.isOwned('crystal'));
+      assert(cs.activeId === 'fox', 'aktiver Begleiter gewechselt');
+      assert(!cs.setActive('crystal'), 'gesperrten Begleiter aktiviert');
+      cs.setActive('dragon');
+      assert(cs.active().id === 'dragon');
+    });
+
+    test('Begleiter folgen dem Spieler und greifen an', () => {
+      for (const def of CD.companions) {
+        const env = makeEnv();
+        env.companions.owned[def.id] = true;
+        env.companions.setActive(def.id);
+        env.companions.entity.x = env.player.x - 300;
+        const e = env.sys.spawnEnemy('iceGolem', env.player.x + 60, env.player.y, S1);
+        e.maxHp = e.hp = 1e6;
+        for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+        e.speed = 0;
+        for (let i = 0; i < 240; i++) { env.companions.update(DT); env.combat.update(DT); }
+        const d = Math.hypot(env.companions.entity.x - env.player.x, env.companions.entity.y - env.player.y);
+        assert(d < 120, `${def.id} folgt nicht (${d.toFixed(0)})`);
+        assert(e.hp < e.maxHp, `${def.id} greift nicht an`);
+      }
+    });
+
+    test('Begleiter-Angriffe lösen keine MIMO-Effekte aus', () => {
+      const env = makeEnv();
+      const u = env.gen.generate({ rarity: 'mimo', ilvl: 5, classId: 'warrior', uniqueId: 'bigBangHammer' });
+      env.inventory.add(u); env.inventory.equip(u.id);
+      env.companions.owned.wolf = true; env.companions.setActive('wolf');
+      const a = env.sys.spawnEnemy('iceGolem', env.player.x + 80, env.player.y, S1);
+      const b = env.sys.spawnEnemy('iceGolem', env.player.x + 130, env.player.y + 40, S1);
+      [a, b].forEach((x) => { x.maxHp = x.hp = 1e6; x.speed = 0; for (let i = 0; i < x.cooldowns.length; i++) x.cooldowns[i] = 1e9; });
+      env.companions.entity.x = a.x - 40; env.companions.entity.y = a.y;
+      withRandom(0, () => { for (let i = 0; i < 120; i++) env.companions.update(DT); });
+      assert(a.hp < a.maxHp, 'kein Angriff');
+      assert(b.hp === b.maxHp, 'Urknall durch Begleiter ausgelöst');
+    });
+
+    test('Fuchs sammelt Glüglü (+15 %), Katze sammelt Items', () => {
+      const env = makeEnv();
+      env.companions.owned.fox = true; env.companions.setActive('fox');
+      env.player.setPosition(500, 500);
+      env.companions.update(DT);
+      const fx = env.companions.entity;
+      env.pickups.spawn('coin', fx.x + 90, fx.y, 20, 0);
+      for (let i = 0; i < 120; i++) { env.companions.update(DT); env.pickups.update(DT); }
+      assert(env.progression.glueglue === 23, `Glüglü ${env.progression.glueglue}`);
+      const env2 = makeEnv();
+      env2.companions.owned.cat = true; env2.companions.setActive('cat');
+      env2.player.setPosition(500, 500);
+      env2.companions.update(DT);
+      const c = env2.companions.entity;
+      env2.pickups.spawnItem(env2.gen.generate({ rarity: 'epic', ilvl: 1, classId: 'warrior' }), c.x - 100, c.y + 20, 0);
+      for (let i = 0; i < 120; i++) { env2.companions.update(DT); env2.pickups.update(DT); }
+      assert(env2.inventory.count === 1, 'Katze hat das Item nicht geholt');
+    });
+
+    test('Passive Boni wirken auf den Spieler', () => {
+      const env = makeEnv();
+      const p = env.player;
+      const base = { dmg: p.getDamageMultiplier(), crit: p.getCritChance(), armor: p.getArmor(), speed: p.getMoveSpeed() };
+      const cs = env.companions;
+      for (const id of ['dragon', 'wolf', 'crystal', 'fox', 'cat']) cs.owned[id] = true;
+      cs.setActive('dragon'); near(p.getDamageMultiplier(), base.dmg * 1.08, 1e-9, 'Drache');
+      cs.setActive('wolf'); near(p.getCritChance(), base.crit + 0.05, 1e-9, 'Wolf');
+      cs.setActive('crystal'); near(p.getArmor(), base.armor + 6, 1e-9, 'Kristallwesen');
+      cs.setActive('fox'); near(p.getMoveSpeed(), base.speed * 1.05, 1e-9, 'Fuchs');
+      cs.setActive('cat');
+      p.hp = 10;
+      for (let i = 0; i < 60; i++) cs.update(DT);
+      assert(p.hp > 10, 'Katze heilt nicht');
+      cs.setActive(null);
+      near(p.getDamageMultiplier(), base.dmg, 1e-9, 'Bonus bleibt ohne Begleiter');
+    });
+
+    test('Kristallwesen: mehr Item-Drops', () => {
+      const count = (active) => {
+        const env = makeEnv();
+        if (active) { env.companions.owned.crystal = true; env.companions.setActive('crystal'); }
+        let n = 0;
+        const rolls = [0.045, 0.055, 0.06]; // knapp über der Grundchance von 5 %
+        for (const r of rolls) {
+          withRandom(r, () => { n += env.gen.rollDrops(G.enemies.goblin, 1, 'warrior', { chanceMult: 1 + env.companions.dropBonus().chance, rarityBoost: 0 }).length; });
+        }
+        return n;
+      };
+      const without = count(false), withCrystal = count(true);
+      assert(without === 1 && withCrystal === 3, `${without} / ${withCrystal}`);
+    });
+
+    test('Begleiter speichern/laden, ungültige Daten verworfen', () => {
+      const env = makeEnv();
+      env.companions.owned.fox = true; env.companions.owned.dragon = true; env.companions.setActive('dragon');
+      const data = JSON.parse(JSON.stringify(env.companions.serialize()));
+      const c2 = makeEnv().companions;
+      c2.deserialize(data);
+      assert(c2.isOwned('fox') && c2.activeId === 'dragon');
+      c2.deserialize({ owned: ['fox', 'einhorn'], active: 'cat' });
+      assert(c2.isOwned('fox') && !c2.isOwned('einhorn') && c2.activeId === null);
+    });
+
+    // =================== Oberfläche ===================
+
+    function stubLoop() {
+      return { paused: false, pauseReasons: new Set(), setPaused(p, r) { if (p) this.pauseReasons.add(r); else this.pauseReasons.delete(r); this.paused = this.pauseReasons.size > 0; } };
+    }
+
+    test('Weltkarte: 6 Karten, gesperrte mit Bedingung, Wechsel per Klick', () => {
+      const env = makeEnv();
+      env.waves.bestWave = 10;
+      let switched = null;
+      const menu = new G.WorldMenu({ worlds: env.worlds, waves: env.waves, loop: stubLoop(), input: { clear() {} }, canOpen: () => true, onSwitch: (id) => { switched = id; return env.worlds.switchTo(id); } });
+      menu.open();
+      const cards = document.querySelectorAll('#worlds-grid .world-card');
+      assert(cards.length === 6 && cards[0].classList.contains('current'));
+      assert(document.querySelectorAll('#worlds-grid .world-card.locked').length === 4);
+      assert(cards[2].querySelector('.world-unlock').textContent.includes('Vulkanische Hölle'));
+      assert(cards[2].querySelector('[data-enter]').disabled && !cards[1].querySelector('[data-enter]').disabled);
+      cards[1].querySelector('[data-enter]').click();
+      assert(switched === 'volcano' && env.worlds.currentId === 'volcano');
+      menu.close();
+    });
+
+    test('Begleiter-Menü: 5 Karten mit Fähigkeiten, Kaufen und Aktivieren', () => {
+      const env = makeEnv();
+      env.progression.glueglue = 1600;
+      const menu = new G.CompanionMenu({ companions: env.companions, progression: env.progression, loop: stubLoop(), input: { clear() {} }, canOpen: () => true, onChanged() {} });
+      menu.open();
+      const cards = document.querySelectorAll('#companions-grid .comp-card');
+      assert(cards.length === 5 && cards[0].querySelectorAll('.comp-abilities li').length >= 3);
+      const buy = cards[0].querySelector('[data-action="buy"]');
+      assert(buy && !buy.disabled, 'Fuchs nicht kaufbar');
+      assert(cards[4].querySelector('[data-action="buy"]').disabled, 'Katze trotz zu wenig Glüglü kaufbar');
+      assert(cards[1].textContent.includes('Dämonendrache'), 'Boss-Bedingung fehlt');
+      menu.close();
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

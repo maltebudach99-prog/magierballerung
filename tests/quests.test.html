@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Quests, Erfolge, Statistik, Rangliste</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    html, body { overflow: auto !important; height: auto !important; }
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    #test-ui { position: absolute; left: -10000px; top: 0; width: 1200px; height: 800px; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Quests, Erfolge, Statistik, Rangliste</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <div id="test-ui">
+    <div id="toast-container"></div>
+    <button id="journal-button"></button>
+    <div id="journal" class="overlay hidden"><div class="journal-panel"><header class="journal-head">
+      <nav id="journal-tabs" class="journal-tabs">
+        <button data-tab="quests"></button><button data-tab="challenges"></button><button data-tab="secrets"></button>
+        <button data-tab="profile"></button><button data-tab="stats"></button><button data-tab="leaderboard"></button></nav>
+      <button id="journal-close"></button></header><div id="journal-content"></div></div></div>
+    <div id="confirm" class="overlay hidden"><h2 id="confirm-title"></h2><p id="confirm-text"></p><button id="confirm-cancel"></button><button id="confirm-ok"></button></div>
+  </div>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/items.js"></script>
+  <script src="../js/data/chests.js"></script>
+  <script src="../js/data/quests.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/events.js"></script>
+  <script src="../js/systems/playStats.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/itemGenerator.js"></script>
+  <script src="../js/systems/inventory.js"></script>
+  <script src="../js/systems/stats.js"></script>
+  <script src="../js/systems/quests.js"></script>
+  <script src="../js/systems/leaderboard.js"></script>
+  <script src="../js/ui/toast.js"></script>
+  <script src="../js/ui/confirmDialog.js"></script>
+  <script src="../js/ui/journalMenu.js"></script>
+  <script>
+  window.addEventListener('DOMContentLoaded', () => {
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+
+    const QD = G.questData;
+
+    // Testumgebung mit steuerbarer Uhr
+    function makeEnv(startDate = new Date(2026, 10, 25, 12, 0)) {
+      const clock = { now: startDate };
+      const events = new G.EventBus();
+      const playStats = new G.PlayStats();
+      const progression = new G.Progression(G.progressionData);
+      const inventory = new G.Inventory({ data: G.itemData });
+      inventory.classIdProvider = () => 'warrior';
+      const gen = new G.ItemGenerator(G.itemData);
+      const stats = new G.StatsSystem({ data: QD, playTimeSource: () => playStats.playTime });
+      stats.bind(events);
+      const notes = [];
+      progression.onGain = (amount) => events.emit('glueglueGained', { amount });
+      inventory.onItemAdded = (item) => events.emit('itemFound', { item });
+      inventory.onBulkSold = (count) => events.emit('itemsSold', { count });
+      const quests = new G.QuestSystem({
+        data: QD, stats,
+        grantReward(r) {
+          if (r.glueglue) progression.addGlueglue(r.glueglue);
+          if (r.xp) progression.addXp(r.xp);
+          if (r.item) inventory.add(gen.generate({ rarity: r.item.rarity, ilvl: 5, classId: 'warrior' }), true);
+          return G.questText.rewardParts(r).join(' · ');
+        },
+        notify: (kind, def, text) => notes.push({ kind, id: def.id, text }),
+        context: { inventoryCount: () => inventory.count, glueglue: () => progression.glueglue, luckMax: G.chestData.luck.max },
+        now: () => clock.now,
+      });
+      quests.bind(events);
+      quests.checkReset();
+      const leaderboard = new G.Leaderboard({ size: QD.leaderboardSize });
+      return { clock, events, playStats, progression, inventory, gen, stats, quests, notes, leaderboard };
+    }
+    // Erzwingt eine bestimmte Tagesquest (statt der zufälligen Auswahl)
+    function forceDaily(env, id) {
+      env.quests.daily.quests = [{ id, progress: 0, done: false }];
+    }
+    function kill(env, n, category = 'normal') {
+      for (let i = 0; i < n; i++) env.events.emit('enemyKilled', { id: 'x', category });
+    }
+
+    // =================== Daten ===================
+
+    test('Quest-Daten vollständig, Beispiele aus der Aufgabe vorhanden', () => {
+      const all = [...QD.daily, ...QD.weekly, ...QD.challenges];
+      const ids = new Set();
+      for (const q of [...all, ...QD.secrets]) {
+        assert(!ids.has(q.id), `doppelte ID ${q.id}`); ids.add(q.id);
+        assert(q.name && q.text && q.reward && Object.keys(q.reward).length > 0, q.id);
+        if (q.reward.title) assert(QD.titles[q.reward.title], `Titel ${q.reward.title}`);
+      }
+      for (const q of all) assert(q.target > 0, q.id);
+      const c = QD.challenges.map((x) => `${x.metric}:${x.target}:${(x.rarities || []).join()}`);
+      for (const need of ['kills:100:', 'bossKills:10:', 'waveReached:25:', 'chestsOpened:20:', 'itemsFound:1:legendary', 'itemsFound:1:mimo']) {
+        assert(c.includes(need), `fehlt: ${need}`);
+      }
+      assert(QD.daily.length >= QD.dailyCount && QD.weekly.length >= QD.weeklyCount && QD.secrets.length >= 5);
+      return `${QD.daily.length} tägliche, ${QD.weekly.length} wöchentliche, ${QD.challenges.length} Herausforderungen, ${QD.secrets.length} geheime Erfolge, ${Object.keys(QD.titles).length} Titel`;
+    });
+
+    // =================== Reset nach Datum ===================
+
+    test('Tagesquests: gleich am selben Tag, neu am nächsten Tag (Mitternacht)', () => {
+      const env = makeEnv(new Date(2026, 10, 25, 8, 0));
+      const day1 = env.quests.daily.quests.map((q) => q.id).join();
+      assert(env.quests.daily.quests.length === QD.dailyCount);
+      kill(env, 5);
+      env.clock.now = new Date(2026, 10, 25, 23, 59);
+      env.quests.checkReset();
+      assert(env.quests.daily.quests.map((q) => q.id).join() === day1, 'am selben Tag geändert');
+      const sameDayOther = makeEnv(new Date(2026, 10, 25, 20, 0));
+      assert(sameDayOther.quests.daily.quests.map((q) => q.id).join() === day1, 'gleicher Tag, andere Auswahl');
+      env.clock.now = new Date(2026, 10, 26, 0, 0, 1);
+      assert(env.quests.checkReset(), 'kein Reset nach Mitternacht');
+      assert(env.quests.daily.key === '2026-11-26' && env.quests.daily.quests.every((q) => q.progress === 0 && !q.done));
+      return `25.11.: ${day1}`;
+    });
+
+    test('Wochenquests: Reset am Montag (ISO-Woche), nicht unter der Woche', () => {
+      const env = makeEnv(new Date(2026, 10, 25)); // Mittwoch
+      const wk = env.quests.weekly.key;
+      env.clock.now = new Date(2026, 10, 29, 23, 0); // Sonntag
+      env.quests.checkReset();
+      assert(env.quests.weekly.key === wk, 'Reset vor Montag');
+      env.clock.now = new Date(2026, 10, 30, 0, 30); // Montag
+      env.quests.checkReset();
+      assert(env.quests.weekly.key !== wk, 'kein Reset am Montag');
+      assert(G.questTime.weekKey(new Date(2026, 0, 1)) === '2026-W01' && G.questTime.weekKey(new Date(2027, 0, 1)) === '2026-W53');
+      return `${wk} → ${env.quests.weekly.key}`;
+    });
+
+    test('Abgelaufene Quests werden beim Laden ersetzt', () => {
+      const env = makeEnv(new Date(2026, 10, 25));
+      const data = JSON.parse(JSON.stringify(env.quests.serialize()));
+      const later = makeEnv(new Date(2026, 11, 3));
+      later.quests.deserialize(data);
+      assert(later.quests.daily.key === '2026-12-03' && later.quests.weekly.key !== data.weekly.key);
+      const same = makeEnv(new Date(2026, 10, 25, 18));
+      data.daily.quests[0].progress = 7;
+      same.quests.deserialize(data);
+      assert(same.quests.daily.quests[0].progress === 7, 'Fortschritt am selben Tag verloren');
+    });
+
+    // =================== Fortschritt & Belohnungen ===================
+
+    test('Fortschritt, Abschluss, Belohnung und Benachrichtigung', () => {
+      const env = makeEnv();
+      forceDaily(env, 'd_kill50');
+      kill(env, 49);
+      assert(env.quests.daily.quests[0].progress === 49 && !env.quests.daily.quests[0].done);
+      const g0 = env.progression.glueglue;
+      kill(env, 3);
+      const q = env.quests.daily.quests[0];
+      assert(q.done && q.progress === 50, 'nicht abgeschlossen / Fortschritt über Ziel');
+      assert(env.progression.glueglue === g0 + 150 && env.progression.xp + env.progression.level > 1, 'Belohnung fehlt');
+      assert(env.notes.some((n) => n.kind === 'daily' && n.id === 'd_kill50' && n.text.includes('150 Glüglü')));
+      kill(env, 100);
+      assert(env.notes.filter((n) => n.id === 'd_kill50').length === 1, 'doppelt belohnt');
+    });
+
+    test('Filter: Elite, Bosse, Seltenheit, Spielzeit', () => {
+      const env = makeEnv();
+      forceDaily(env, 'd_elite3');
+      kill(env, 10, 'normal');
+      kill(env, 2, 'elite');
+      assert(env.quests.daily.quests[0].progress === 2);
+      forceDaily(env, 'd_boss1');
+      kill(env, 1, 'elite');
+      kill(env, 1, 'miniboss');
+      assert(env.quests.daily.quests[0].done, 'Mini-Boss zählt nicht');
+      env.quests.weekly.quests = [{ id: 'w_legendary3', progress: 0, done: false }];
+      env.inventory.add(env.gen.generate({ rarity: 'epic', ilvl: 1, classId: 'warrior' }));
+      env.inventory.add(env.gen.generate({ rarity: 'legendary', ilvl: 1, classId: 'warrior' }));
+      assert(env.quests.weekly.quests[0].progress === 1);
+      forceDaily(env, 'd_play15');
+      for (let i = 0; i < 60 * 60 * 15 + 5; i++) env.quests.update(1 / 60);
+      assert(env.quests.daily.quests[0].done, 'Spielzeit-Quest');
+    });
+
+    test('Belohnungen: Item und Titel', () => {
+      const env = makeEnv();
+      forceDaily(env, 'd_elite3');
+      kill(env, 3, 'elite');
+      assert(env.inventory.items.some((i) => i.rarity === 'epic'), 'kein Item');
+      assert(!env.quests.titles.monsterHunter);
+      kill(env, 100);
+      assert(env.quests.challengesDone.c_kill100 && env.quests.titles.monsterHunter && env.quests.unlockedTitles().includes('monsterHunter'));
+    });
+
+    // =================== Herausforderungen ===================
+
+    test('Herausforderungen zählen den gesamten Fortschritt (Statistik)', () => {
+      const env = makeEnv();
+      env.stats.highestWave = 24;
+      env.events.emit('waveStarted', { wave: 25 });
+      assert(env.quests.challengesDone.c_wave25 && env.quests.challengesDone.c_wave10 && !env.quests.challengesDone.c_wave50);
+      for (let i = 0; i < 10; i++) env.events.emit('enemyKilled', { category: i % 2 ? 'boss' : 'miniboss' });
+      assert(env.quests.challengesDone.c_boss10, '10 Bosse');
+      for (let i = 0; i < 20; i++) env.events.emit('chestOpened', { chestId: 'magic', rarity: 'normal', luckAfter: 0.1 });
+      assert(env.quests.challengesDone.c_chest20, '20 Lootboxen');
+      env.inventory.add(env.gen.generate({ rarity: 'mimo', ilvl: 1, classId: 'warrior' }));
+      assert(env.quests.challengesDone.c_mimo && !env.quests.challengesDone.c_legendary, 'MIMO-Fund');
+      const p = env.quests.challengeProgress(QD.challenges.find((c) => c.id === 'c_kill1000'));
+      assert(p.progress === 10 && p.target === 1000);
+    });
+
+    // =================== Geheime Erfolge ===================
+
+    test('Alle geheimen Erfolge lösen aus – und nur einmal', () => {
+      const env = makeEnv();
+      const e = env.events;
+      e.emit('chestOpened', { chestId: 'wood', rarity: 'mimo', luckAfter: 0 });
+      e.emit('chestOpened', { chestId: 'wood', rarity: 'normal', luckAfter: G.chestData.luck.max });
+      e.emit('waveStarted', { wave: 4 }); e.emit('waveCompleted', { wave: 4 });
+      assert(!env.quests.secretsDone.s_flawless, 'Welle unter 5 zählt');
+      e.emit('waveStarted', { wave: 6 }); e.emit('playerDamaged', { amount: 1 }); e.emit('waveCompleted', { wave: 6 });
+      assert(!env.quests.secretsDone.s_flawless, 'trotz Treffer');
+      e.emit('waveStarted', { wave: 7 }); e.emit('waveCompleted', { wave: 7 });
+      for (let i = 0; i < 200; i++) env.inventory.add(env.gen.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior' }));
+      env.inventory.sellMany(env.inventory.items.slice(0, 60).map((i) => i.id));
+      e.emit('passiveTriggered', { id: 'lastStand' });
+      env.progression.addGlueglue(100000);
+      const done = Object.keys(env.quests.secretsDone).sort();
+      assert(done.length === QD.secrets.length, `nur ${done.join(', ')}`);
+      const before = env.notes.filter((n) => n.kind === 'secret').length;
+      e.emit('chestOpened', { chestId: 'wood', rarity: 'mimo', luckAfter: 0 });
+      assert(env.notes.filter((n) => n.kind === 'secret').length === before, 'doppelt');
+      assert(env.quests.titles.luckyMushroom && env.quests.titles.dagobert);
+    });
+
+    test('Gesperrte geheime Erfolge verraten nichts im Menü', () => {
+      const env = makeEnv();
+      env.quests.unlockSecret('maxLuck');
+      const menu = makeMenu(env);
+      menu.open('secrets');
+      const html = document.getElementById('journal-content').innerHTML;
+      const shown = QD.secrets.find((s) => s.trigger === 'maxLuck');
+      assert(html.includes(shown.name), 'freigeschalteter Erfolg fehlt');
+      for (const s of QD.secrets) if (s !== shown) assert(!html.includes(s.name) && !html.includes(s.text), `${s.name} verraten`);
+      assert((html.match(/\?\?\?/g) || []).length === QD.secrets.length - 1);
+      menu.close();
+    });
+
+    // =================== Titel & Profil ===================
+
+    test('Titel auswählbar, Name änderbar (bereinigt)', () => {
+      const env = makeEnv();
+      env.quests.titles.veteran = true;
+      const menu = makeMenu(env);
+      menu.open('profile');
+      const btn = document.querySelector('#journal-content [data-title="veteran"]');
+      assert(btn, 'Titel nicht auswählbar');
+      btn.click();
+      assert(env.stats.selectedTitle === 'veteran');
+      assert(!document.querySelector('#journal-content [data-title="immortal"]'), 'gesperrter Titel wählbar');
+      document.querySelector('#journal-content [data-title=""]').click();
+      assert(env.stats.selectedTitle === null);
+      document.getElementById('journal-name').value = '  <b>Zauberin Jürgen</b> der Große und Mächtige ';
+      document.getElementById('journal-name-save').click();
+      assert(env.stats.playerName === 'bZauberin Jürgen/b d' || env.stats.playerName.length <= 20, env.stats.playerName);
+      assert(!env.stats.playerName.includes('<'));
+      env.stats.setName('   ');
+      assert(env.stats.playerName === QD.defaultName);
+      menu.close();
+    });
+
+    // =================== Statistik ===================
+
+    test('Statistik zählt alle Werte, speichern/laden', () => {
+      const env = makeEnv();
+      // Zufällige Tages-/Wochenquests ausblenden, damit deren Belohnungen nicht mitzählen
+      env.quests.daily.quests = [];
+      env.quests.weekly.quests = [];
+      env.quests.challengesDone = Object.fromEntries(QD.challenges.map((c) => [c.id, 'x']));
+      const e = env.events;
+      kill(env, 5); kill(env, 2, 'elite'); kill(env, 1, 'boss'); kill(env, 1, 'miniboss');
+      e.emit('waveStarted', { wave: 12 }); e.emit('waveCompleted', { wave: 12 });
+      e.emit('levelUp', { level: 9, gained: 1 });
+      e.emit('chestOpened', { chestId: 'wood', rarity: 'normal', luckAfter: 0.05 });
+      env.inventory.add(env.gen.generate({ rarity: 'mimo', ilvl: 1, classId: 'warrior' }));
+      env.progression.addGlueglue(250);
+      e.emit('abilityUsed', {}); e.emit('defeat', {});
+      const s = env.stats;
+      assert(s.monstersKilled === 9 && s.elitesKilled === 2 && s.bossesKilled === 1 && s.minibossesKilled === 1);
+      assert(s.highestWave === 12 && s.wavesCompleted === 1 && s.highestLevel === 9 && s.chestsOpened === 1);
+      assert(s.itemsFound === 1 && s.itemsByRarity.mimo === 1 && s.abilitiesUsed === 1 && s.deaths === 1);
+      assert(s.glueglueEarned >= 250);
+      const s2 = new G.StatsSystem({ data: QD });
+      s2.deserialize(JSON.parse(JSON.stringify(s.serialize())));
+      assert(JSON.stringify(s2.serialize()) === JSON.stringify(s.serialize()));
+      s2.deserialize({ monstersKilled: -5, itemsByRarity: { mimo: 'x' }, prestige: 2 });
+      assert(s2.monstersKilled === 0 && s2.itemsByRarity.mimo === 0 && s2.prestige === 2);
+    });
+
+    test('Statistikmenü zeigt alle geforderten Werte', () => {
+      const env = makeEnv();
+      env.stats.monstersKilled = 1234;
+      const menu = makeMenu(env);
+      menu.open('stats');
+      const text = document.getElementById('journal-content').textContent;
+      for (const label of ['Höchste Stufe', 'Höchste Welle', 'Getötete Monster', 'Besiegte Bosse', 'Gefundene Items', 'Geöffnete Kisten', 'Gesammeltes Glüglü', 'Gefundene MIMO-Items', 'Spielzeit', 'Prestige-Stufe']) {
+        assert(text.includes(label), `fehlt: ${label}`);
+      }
+      assert(text.includes('1.234'), 'deutsche Zahlenformatierung');
+      menu.close();
+    });
+
+    // =================== Rangliste ===================
+
+    test('Rangliste: Durchläufe sortiert nach Welle/Stufe, laufender aktualisiert', () => {
+      const lb = new G.Leaderboard({ size: 10 });
+      lb.startRun('mage', new Date(2026, 0, 1)); lb.update(15, 12);
+      lb.startRun('warrior', new Date(2026, 0, 2)); lb.update(15, 14);
+      lb.startRun('ranger', new Date(2026, 0, 3)); lb.update(30, 20);
+      lb.update(10, 5); // Bestwerte bleiben
+      const top = lb.top();
+      assert(top.map((r) => r.classId).join() === 'ranger,warrior,mage', top.map((r) => r.classId).join());
+      assert(top[0].wave === 30 && top[0].level === 20 && lb.current().classId === 'ranger');
+    });
+
+    test('Rangliste übersteht das Zurücksetzen, wird gespeichert und geprüft', () => {
+      const lb = new G.Leaderboard({ size: 10 });
+      lb.startRun('mage'); lb.update(8, 6, 'veteran');
+      lb.reset();
+      assert(lb.runs.length === 1 && lb.current() === null, 'Einträge beim Zurücksetzen verloren');
+      lb.startRun('warrior');
+      const data = JSON.parse(JSON.stringify(lb.serialize()));
+      data.runs.push({ id: 99, classId: 'drache', wave: 99, level: 1, date: 'x' });
+      const lb2 = new G.Leaderboard({ size: 10 });
+      lb2.deserialize(data);
+      assert(lb2.runs.length === 2 && lb2.current().classId === 'warrior' && lb2.runs[0].title === 'veteran');
+      for (let i = 0; i < 80; i++) { lb2.startRun('mage'); lb2.update(i % 40 + 1, 1); }
+      assert(lb2.runs.length <= 50 && lb2.top().length === 10 && lb2.current());
+    });
+
+    test('Ranglisten-Anzeige: Welle, Stufe, Klasse, Datum, aktueller Durchlauf markiert', () => {
+      const env = makeEnv();
+      env.leaderboard.startRun('mage', new Date(2026, 4, 3)); env.leaderboard.update(22, 18);
+      env.leaderboard.startRun('ranger', new Date(2026, 10, 25)); env.leaderboard.update(9, 7);
+      const menu = makeMenu(env);
+      menu.open('leaderboard');
+      const rows = document.querySelectorAll('#journal-content .lb-table tbody tr');
+      assert(rows.length === 2 && rows[0].textContent.includes('Magier') && rows[0].textContent.includes('22') && rows[0].textContent.includes('3.5.2026'));
+      assert(rows[1].classList.contains('current'));
+      menu.close();
+    });
+
+    // =================== Speichern ===================
+
+    test('Quests speichern/laden; Manipulationen werden verworfen', () => {
+      const env = makeEnv();
+      forceDaily(env, 'd_kill50'); kill(env, 20);
+      env.quests.unlockSecret('rich'); env.quests.titles.veteran = true;
+      const data = JSON.parse(JSON.stringify(env.quests.serialize()));
+      data.titles.push('gibtsnicht');
+      data.daily.quests.push({ id: 'hack', progress: 5 });
+      const q2 = makeEnv().quests;
+      q2.deserialize(data);
+      assert(q2.daily.quests.length === 1 && q2.daily.quests[0].progress === 20);
+      assert(q2.secretsDone.s_rich && q2.titles.veteran && !q2.titles.gibtsnicht && q2.titles.adventurer);
+    });
+
+    test('Migration 6 → 7 übernimmt Stufe, Welle und Kisten', () => {
+      const v6 = { game: 'magierballerung', version: 6, data: { progression: { level: 14 }, waves: { wave: 21 }, shop: { totalOpened: 9 }, player: { x: 1, y: 2, classId: 'mage' } } };
+      const r = G.SaveFormat.migrateSave(v6, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      const d = r.save.data;
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION && d.stats.highestLevel === 14 && d.stats.highestWave === 21 && d.stats.chestsOpened === 9);
+      assert(d.quests && d.leaderboard && Array.isArray(d.leaderboard.runs));
+    });
+
+    test('Quest-Menü: Fortschrittsbalken und Reset-Countdown', () => {
+      const env = makeEnv(new Date(2026, 10, 25, 22, 30));
+      forceDaily(env, 'd_kill50'); kill(env, 10);
+      const menu = makeMenu(env);
+      menu.open('quests');
+      const c = document.getElementById('journal-content');
+      assert(c.querySelectorAll('.q-card').length === 1 + QD.weeklyCount);
+      assert(c.querySelector('.q-fill').style.width === '20%' && c.textContent.includes('10 / 50'));
+      assert(c.textContent.includes('Neue Quests in 1 Std. 30 Min.'), c.textContent);
+      menu.close();
+    });
+
+    function makeMenu(env) {
+      const loop = { paused: false, pauseReasons: new Set(), setPaused(p, r) { if (p) this.pauseReasons.add(r); else this.pauseReasons.delete(r); this.paused = this.pauseReasons.size > 0; } };
+      return new G.JournalMenu({ quests: env.quests, stats: env.stats, leaderboard: env.leaderboard, progression: env.progression, playStats: env.playStats, player: {}, loop, input: { clear() {} }, canOpen: () => true, onChanged() {} });
+    }
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  });
+  </script>
+</body>
+</html>

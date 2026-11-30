@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Speichersystem</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Speichersystem</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { fn(); results.push({ name, ok: true }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function assertThrows(fn, part) {
+      try { fn(); } catch (err) {
+        if (part && !err.message.includes(part)) throw new Error(`Falsche Meldung: ${err.message}`);
+        return;
+      }
+      throw new Error('Fehler wurde erwartet');
+    }
+
+    // In-Memory-Speicher statt localStorage (echter Spielstand bleibt unberührt)
+    function memoryStorage() {
+      const map = new Map();
+      return {
+        getItem: (k) => (map.has(k) ? map.get(k) : null),
+        setItem: (k, v) => map.set(k, String(v)),
+        removeItem: (k) => map.delete(k),
+        _map: map,
+      };
+    }
+
+    function makeManager(storage, migrations) {
+      const sm = new G.SaveManager({
+        gameId: 'magierballerung', storageKey: 'save', backupKey: 'backup',
+        autosaveIntervalMs: 30000, migrations: migrations || G.saveMigrations, storage,
+      });
+      const state = { gold: 0, name: '' };
+      sm.register('test', {
+        serialize: () => ({ gold: state.gold, name: state.name }),
+        deserialize: (d) => { if (!Number.isFinite(d.gold)) throw new Error('kaputt'); state.gold = d.gold; state.name = d.name; },
+        reset: () => { state.gold = 0; state.name = ''; },
+      });
+      return { sm, state };
+    }
+
+    const { validateSave, migrateSave, parseSaveText, EXPORT_PREFIX } = G.SaveFormat;
+
+    test('Base64 behält Umlaute, ß und Emojis', () => {
+      const text = 'Glüglü – Äpfel, Öl, Übermut, Straße 🔥';
+      assert(G.base64.decode(G.base64.encode(text)) === text);
+    });
+
+    test('Migration läuft schrittweise und ändert das Original nicht', () => {
+      const steps = {
+        1: (s) => { s.data.player.hp = 100; return s; },
+        2: (s) => { s.data.player.mana = s.data.player.hp / 2; return s; },
+      };
+      const original = { game: 'magierballerung', version: 1, data: { player: { x: 5 } } };
+      const r = migrateSave(original, 3, steps);
+      assert(r.migrated && r.fromVersion === 1 && r.save.version === 3);
+      assert(r.save.data.player.hp === 100 && r.save.data.player.mana === 50);
+      assert(original.version === 1 && original.data.player.hp === undefined, 'Original verändert');
+    });
+
+    test('Aktuelle Version wird nicht migriert', () => {
+      const r = migrateSave({ game: 'magierballerung', version: 1, data: {} }, 1, {});
+      assert(!r.migrated);
+    });
+
+    test('Neuere Version wird abgelehnt', () => {
+      assertThrows(() => migrateSave({ game: 'magierballerung', version: 9, data: {} }, 1, {}), 'neueren');
+    });
+
+    test('Fehlender Migrationsschritt wird erkannt', () => {
+      assertThrows(() => migrateSave({ game: 'magierballerung', version: 1, data: {} }, 3, { 1: (s) => s }), 'Format 2 auf 3');
+    });
+
+    test('Validierung lehnt fremde/kaputte Spielstände ab', () => {
+      assertThrows(() => validateSave({ game: 'anderes', version: 1, data: {} }, 'magierballerung'), 'nicht zu diesem Spiel');
+      assertThrows(() => validateSave({ game: 'magierballerung', data: {} }, 'magierballerung'), 'Versionsnummer');
+      assertThrows(() => validateSave({ game: 'magierballerung', version: 1 }, 'magierballerung'), 'Spieldaten');
+      assertThrows(() => validateSave([], 'magierballerung'));
+    });
+
+    test('Text-Import akzeptiert Code und JSON, lehnt Unsinn ab', () => {
+      const obj = { game: 'magierballerung', version: 1, data: { a: 'ä' } };
+      assert(parseSaveText(EXPORT_PREFIX + G.base64.encode(JSON.stringify(obj))).data.a === 'ä');
+      assert(parseSaveText('  ' + JSON.stringify(obj) + '\n').version === 1);
+      assertThrows(() => parseSaveText(''), 'kein Spielstand');
+      assertThrows(() => parseSaveText('hallo'), 'Unbekanntes Format');
+      assertThrows(() => parseSaveText(EXPORT_PREFIX + '%%%'), 'beschädigt');
+    });
+
+    test('Speichern und Laden stellt den Zustand wieder her', () => {
+      const storage = memoryStorage();
+      const a = makeManager(storage);
+      a.state.gold = 42; a.state.name = 'Zauberin Jürgen';
+      assert(a.sm.save());
+      const b = makeManager(storage);
+      assert(b.sm.load().status === 'loaded');
+      assert(b.state.gold === 42 && b.state.name === 'Zauberin Jürgen');
+      const stored = JSON.parse(storage.getItem('save'));
+      assert(stored.version === G.saveMigrations.CURRENT_VERSION && stored.game === 'magierballerung');
+    });
+
+    test('Kein Spielstand → neuer Spielstand', () => {
+      const { sm } = makeManager(memoryStorage());
+      assert(sm.load().status === 'new');
+    });
+
+    test('Beschädigter Spielstand → Sicherung + Neustart', () => {
+      const storage = memoryStorage();
+      storage.setItem('save', '{kaputt');
+      const { sm, state } = makeManager(storage);
+      const errors = [];
+      sm.on('error', (e) => errors.push(e.message));
+      assert(sm.load().status === 'corrupt');
+      assert(storage.getItem('backup') === '{kaputt', 'Sicherung fehlt');
+      assert(state.gold === 0 && errors.length === 1);
+    });
+
+    test('Alter Spielstand wird beim Laden migriert und gespeichert', () => {
+      const storage = memoryStorage();
+      const old = JSON.stringify({ game: 'magierballerung', version: 1, data: { test: { gold: 7, name: 'x' } } });
+      storage.setItem('save', old);
+      const migrations = { CURRENT_VERSION: 2, steps: { 1: (s) => { s.data.test.gold *= 10; return s; } } };
+      const { sm, state } = makeManager(storage, migrations);
+      const r = sm.load();
+      assert(r.status === 'migrated' && r.fromVersion === 1);
+      assert(state.gold === 70);
+      assert(JSON.parse(storage.getItem('save')).version === 2, 'nicht neu gespeichert');
+      assert(storage.getItem('backup') === old, 'Original nicht gesichert');
+    });
+
+    test('Fehlende Daten eines Systems → dieses System auf Standard', () => {
+      const storage = memoryStorage();
+      storage.setItem('save', JSON.stringify({ game: 'magierballerung', version: G.saveMigrations.CURRENT_VERSION, data: {} }));
+      const { sm, state } = makeManager(storage);
+      state.gold = 99;
+      assert(sm.load().status === 'loaded' && state.gold === 0);
+    });
+
+    test('Kaputte Daten eines Systems → nur dieses System zurückgesetzt', () => {
+      const storage = memoryStorage();
+      storage.setItem('save', JSON.stringify({ game: 'magierballerung', version: G.saveMigrations.CURRENT_VERSION, data: { test: { gold: 'viel' } } }));
+      const { sm, state } = makeManager(storage);
+      const errors = [];
+      sm.on('error', (e) => errors.push(e.message));
+      sm.load();
+      assert(state.gold === 0 && errors.length === 1 && errors[0].includes('test'));
+    });
+
+    test('Export → Import Rundreise', () => {
+      const a = makeManager(memoryStorage());
+      a.state.gold = 1234; a.state.name = 'Glüglü-Händler';
+      const code = a.sm.exportString();
+      assert(code.startsWith(EXPORT_PREFIX));
+      const storageB = memoryStorage();
+      const b = makeManager(storageB);
+      b.state.gold = 5;
+      assert(b.sm.importString(code).status === 'imported');
+      assert(b.state.gold === 1234 && b.state.name === 'Glüglü-Händler');
+      assert(JSON.parse(storageB.getItem('backup')).data.test.gold === 5, 'alter Stand nicht gesichert');
+      assert(JSON.parse(storageB.getItem('save')).data.test.gold === 1234, 'Import nicht gespeichert');
+    });
+
+    test('Ungültiger Import ändert nichts', () => {
+      const storage = memoryStorage();
+      const { sm, state } = makeManager(storage);
+      state.gold = 77;
+      sm.save();
+      const before = storage.getItem('save');
+      assertThrows(() => sm.importString('{"game":"anderes","version":1,"data":{}}'));
+      assert(state.gold === 77 && storage.getItem('save') === before && storage.getItem('backup') === null);
+    });
+
+    test('Zurücksetzen sichert alten Stand, Wiederherstellen tauscht zurück', () => {
+      const storage = memoryStorage();
+      const { sm, state } = makeManager(storage);
+      state.gold = 500;
+      sm.save();
+      assert(sm.resetAll().status === 'reset' && state.gold === 0);
+      assert(JSON.parse(storage.getItem('save')).data.test.gold === 0);
+      assert(sm.hasBackup());
+      sm.restoreBackup();
+      assert(state.gold === 500, 'Wiederherstellung fehlgeschlagen');
+      sm.restoreBackup();
+      assert(state.gold === 0, 'Rücktausch fehlgeschlagen');
+    });
+
+    test('Doppelte Registrierung wird verhindert', () => {
+      const { sm } = makeManager(memoryStorage());
+      assertThrows(() => sm.register('test', { serialize() {}, deserialize() {}, reset() {} }), 'bereits');
+    });
+
+    test('Kein localStorage verfügbar → Spiel läuft trotzdem', () => {
+      const { sm } = makeManager(null);
+      assert(sm.load().status === 'unavailable');
+      assert(sm.save() === false);
+    });
+
+    // ----- Echte Migrationsschritte des Spiels -----
+
+    test('Migration 1 → 2: Spieler ohne Klasse, Position bleibt erhalten', () => {
+      const v1 = { game: 'magierballerung', version: 1, data: { meta: { playTime: 50 }, player: { x: 100, y: 200 } } };
+      const r = migrateSave(v1, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.version === G.saveMigrations.CURRENT_VERSION);
+      assert(r.save.data.player.classId === null && r.save.data.player.x === 100 && r.save.data.player.y === 200);
+      assert(r.save.data.meta.playTime === 50);
+    });
+
+    test('Migration 1 → 2 verträgt Spielstand ohne Spielerdaten', () => {
+      const r = migrateSave({ game: 'magierballerung', version: 1, data: {} }, G.saveMigrations.CURRENT_VERSION, G.saveMigrations.steps);
+      assert(r.save.data.player === undefined);
+    });
+
+    // Ausgabe
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? '' : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>
