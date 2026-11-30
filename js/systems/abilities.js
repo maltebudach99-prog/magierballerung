@@ -41,7 +41,7 @@
         64
       );
 
-      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1 };
+      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'ability' };
       this._point = { x: 0, y: 0 };
       this._chainHits = [];
       this.onMessage = null; // (text) => void, z. B. "Kein Ziel"
@@ -79,7 +79,15 @@
       o.executeMultiplier = stats.executeMultiplier || 1;
       o.element = stats.element || null;
       o.knockback = stats.knockback || 0; // Herrscherhand, Kriegshorn …
+      o.source = 'ability';               // für Talente („Fähigkeitsschaden“)
       return o;
+    }
+
+    // Alle laufenden Abklingzeiten verkürzen (z. B. Talent „Siegeszug“)
+    reduceCooldowns(seconds) {
+      for (const id in this.cooldowns) {
+        if (this.cooldowns[id] > 0) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - seconds);
+      }
     }
 
     // Partikel/Klang für ein Element (nur Anzeige; ohne angeschlossene Effekte passiert nichts)

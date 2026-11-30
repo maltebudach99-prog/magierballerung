@@ -189,8 +189,8 @@
       ctx.fillText(SLOT_KEYS[i], x + size / 2, y0 + size + 3);
     }
 
-    // Hinweis auf freie Fähigkeitspunkte
-    const points = skillTree.availablePoints();
+    // Hinweis auf freie Talentpunkte (nur wenn die Klasse Talentbäume hat)
+    const points = player.talents && player.talents.trees().length ? player.talents.availablePoints() : 0;
     if (points > 0) {
       const pulse = 0.6 + 0.4 * Math.sin(pulseTime * 5);
       ctx.font = 'bold 14px system-ui, sans-serif';
@@ -199,7 +199,7 @@
       ctx.globalAlpha = pulse;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      const txt = `${points} Fähigkeitspunkt${points > 1 ? 'e' : ''} frei – [K] Fähigkeiten`;
+      const txt = `${points} Talentpunkt${points > 1 ? 'e' : ''} frei – [K] Talente`;
       ctx.strokeText(txt, viewW / 2, y0 - 8);
       ctx.fillStyle = '#ffd23f';
       ctx.fillText(txt, viewW / 2, y0 - 8);

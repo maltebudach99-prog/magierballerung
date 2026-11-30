@@ -11,12 +11,13 @@
 </head>
 <body>
   <h1>Tests: Release-Prüfung</h1>
-  <p class="note">Lädt das echte Spiel, importiert einen Spielstand aus der Live-Version 0.0 und prüft, ob alles erhalten bleibt.
+  <p class="note">Lädt das echte Spiel, importiert echte Spielstände aus den Live-Versionen 0.0 und 0.1 und prüft, ob alles erhalten bleibt.
     Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
   <div id="summary">läuft …</div>
   <ul id="results"></ul>
 
   <script src="fixtures/save-v0.0.js"></script>
+  <script src="fixtures/save-v0.1.js"></script>
   <script>
   (async () => {
     'use strict';
@@ -64,7 +65,8 @@
       assert(g.progression.glueglue === 3456, 'Glüglü ' + g.progression.glueglue);
       assert(g.stats.playerName === 'Testheld', 'Name ' + g.stats.playerName);
       assert(g.waves.wave === 7, 'Welle ' + g.waves.wave);
-      assert(g.skillTree.rank('fireball') === 2 && g.skillTree.rank('iceNova') === 1, 'Fähigkeiten');
+      // Ab 0.2 steigen Ränge automatisch – sie dürfen nie unter den alten Stand fallen (0.0: Feuerball 2, Eisnova 1)
+      assert(g.skillTree.rank('fireball') >= 2 && g.skillTree.rank('iceNova') >= 1, 'Fähigkeiten');
     });
 
     await test('Items bleiben erhalten (Legendär, MIMO, Verbesserung, Sperre, Welt, Transmog)', () => {
@@ -104,6 +106,33 @@
       g.progression.glueglue = 1;
       g.saveManager.importString(text);
       assert(g.progression.glueglue === 3456 && g.inventory.count === 6, 'Rundreise fehlgeschlagen');
+    });
+
+    // ----- Spielstand aus Version 0.1 (Nekromant mit verteilten Fähigkeitspunkten) -----
+    await test('Spielstand aus Version 0.1 lässt sich importieren (Fortschritt, Items)', () => {
+      assert(typeof window.SAVE_V0_1 === 'string' && window.SAVE_V0_1.length > 100, 'Prüfdatei fehlt');
+      g.saveManager.importString(window.SAVE_V0_1);
+      assert(g.player.classId === 'necromancer', 'Klasse ' + g.player.classId);
+      // Beim Laden werden schon erreichte Herausforderungen gutgeschrieben (z. B. „Stufe 20“) → mindestens der gespeicherte Stand
+      assert(g.progression.level >= 20 && g.progression.glueglue >= 7777 && g.waves.wave === 14,
+        `Fortschritt: Stufe ${g.progression.level}, Glüglü ${g.progression.glueglue}, Welle ${g.waves.wave}`);
+      assert(g.stats.playerName === 'Schattenheld', 'Name ' + g.stats.playerName);
+      const leg = g.inventory.get(window.SAVE_V0_1_ITEMS.legendary);
+      const mimo = g.inventory.get(window.SAVE_V0_1_ITEMS.mimo);
+      assert(leg && leg.rarity === 'legendary' && mimo && mimo.rarity === 'mimo', 'Legendär/MIMO verloren');
+      assert(g.inventory.isEquipped(leg.id), 'legendäres Item nicht mehr angelegt');
+    });
+
+    await test('0.1 → 0.2: Fähigkeiten nie schwächer als vorher, Plätze bleiben, Talentpunkte frei', () => {
+      const t = g.skillTree;
+      const before = { shadowCall: 5, shadowStep: 3, shadowScythe: 2, rulersHand: 4, soulSpear: 2, shadowLegion: 1 };
+      for (const id of Object.keys(before)) assert(t.rank(id) >= before[id], `${id}: Rang ${t.rank(id)} < ${before[id]}`);
+      assert(t.basicRank >= 2, 'Normalangriff ' + t.basicRank);
+      assert(t.slots.join() === 'shadowCall,rulersHand,shadowStep,soulSpear', 'Plätze ' + t.slots.join());
+      const T = g.talents;
+      const expected = T.pointsFromLevel(g.progression.level) + 1; // Waldgeist besiegt = 1 Bonuspunkt
+      assert(T.totalPoints() === expected && T.availablePoints() === expected, `Talentpunkte ${T.availablePoints()} / ${T.totalPoints()} statt ${expected}`);
+      return `Schattenruf ${t.rank('shadowCall')}, Herrscherhand ${t.rank('rulersHand')}, ${expected} Talentpunkte`;
     });
 
     // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern

@@ -8,11 +8,12 @@
 //                 command: Klassenbestie springt aufs Ziel (damage, radius, range)
 //   knockback     (nova/zone/…) Stärke des Rückstoßes, sonst Standard
 //   branch        Richtung im Fähigkeitenbaum (nur Klassen mit branches, siehe unten)
-//   unlockLevel   ab dieser Stufe lernbar
+//   unlockLevel   ab dieser Stufe verfügbar (Rang 1); danach alle RANK_EVERY_LEVELS Stufen ein Rang mehr
 //   cooldown, manaCost (nur Klassen mit Mana)
 //   params        Werte auf Rang 1 (Felder je nach type, s. js/systems/abilities.js)
 //   perRank       pro weiterem Rang: damage/cooldown relativ (0.15 = +15 %), alles andere additiv
 //   milestones    zusätzliche Verbesserungen ab Rang 3 und 5 (Zahlen additiv, Objekte ersetzen)
+// Talente (js/data/talents.js) verändern diese Werte zusätzlich über abilityMods.
 // Effekte: burn/poison/bleed { dps, duration }, slow { factor, duration }, stun { duration }
 (function () {
   'use strict';
@@ -558,6 +559,9 @@
     MAX_RANK,
     SLOT_COUNT: 4,
     BASIC_MAX_RANK: MAX_RANK,
+    // Ab Patch 0.2 steigen Ränge automatisch: Rang 1 bei Freischaltung, dann alle 6 Stufen +1
+    RANK_EVERY_LEVELS: 6,
+    BASIC_UNLOCK_LEVEL: 5, // Normalangriff verbessert sich wie eine Fähigkeit mit Freischaltung auf Stufe 5
     byClass,
     byId,
     basicUpgrades,

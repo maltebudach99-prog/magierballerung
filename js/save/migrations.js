@@ -18,7 +18,7 @@
   const G = (window.G = window.G || {});
 
   G.saveMigrations = Object.freeze({
-    CURRENT_VERSION: 11,
+    CURRENT_VERSION: 12,
     steps: Object.freeze({
       // 1 → 2: Klassenauswahl eingeführt. Alte Spielstände haben noch keine Klasse;
       // null bedeutet "Klasse muss gewählt werden" (Position und Spielzeit bleiben erhalten).
@@ -131,6 +131,22 @@
       // nach dem Update öffnen sich die Neuerungen deshalb einmal automatisch.
       10: function (save) {
         if (!save.data.patchnotes) save.data.patchnotes = { lastSeen: '0.0' };
+        return save;
+      },
+      // 11 → 12 (Spielversion 0.2): Fähigkeiten-Ränge steigen automatisch mit der Stufe, Punkte fließen
+      // in Talente. Bisher verteilte Ränge bleiben als Bestandsschutz erhalten (gelten, bis die Stufe sie
+      // einholt; verfallen beim Prestige). Talente starten leer – alle Talentpunkte sind sofort frei.
+      11: function (save) {
+        const s = save.data.skills;
+        if (s && typeof s === 'object') {
+          const ranks = s.ranks && typeof s.ranks === 'object' ? s.ranks : {};
+          s.legacyRanks = Object.assign({}, ranks);
+          s.legacyBasicRank = Number.isInteger(s.basicRank) ? s.basicRank : 0;
+          s.autoSlotted = Object.keys(ranks).filter((id) => ranks[id] > 0);
+          delete s.ranks;
+          delete s.basicRank;
+        }
+        if (!save.data.talents) save.data.talents = { byClass: {} };
         return save;
       },
     }),

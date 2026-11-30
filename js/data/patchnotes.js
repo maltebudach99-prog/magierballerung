@@ -7,6 +7,23 @@
 
   const versions = [
     {
+      version: '0.2',
+      date: null,
+      title: 'Talente',
+      sections: {
+        Neu: [
+          'Fähigkeiten werden jetzt automatisch stärker: Jede Fähigkeit startet bei ihrer Freischaltung auf Rang 1 und steigt alle 6 Stufen einen Rang auf – bis Rang 5. Auch dein Normalangriff verbessert sich so.',
+          'Talente: Mit Talentpunkten (1 alle 3 Stufen und 1 für den ersten Sieg über jeden Welt-Endboss, bis zu 30) wählst du in Talentbäumen Werte, Wahl-Talente und einen Schlüsselstein, der eine Spielregel verändert.',
+          'Erster Talentbaum: „Waffen“ für den Krieger – mit Blutungen, Paraden, Klingenwellen und mehr.',
+          'Zwei Talentseiten pro Klasse. Seite wechseln und Punkte umverteilen geht zwischen den Wellen jederzeit kostenlos.',
+          'Das Menü „Fähigkeiten und Talente“ (Taste K) hat zwei Reiter (wechseln mit T). Auf dem Handy hat jeder Talentbaum einen eigenen Reiter.',
+        ],
+        Verbesserungen: [
+          'Deine bisher verteilten Fähigkeitspunkte gehen nicht verloren: Ränge aus deinem alten Spielstand bleiben erhalten, bis die Stufe sie einholt (bis zum nächsten Prestige). Alle Talentpunkte sind sofort frei.',
+        ],
+      },
+    },
+    {
       version: '0.1',
       date: '30.11.2026',
       title: 'Patch 0.1',

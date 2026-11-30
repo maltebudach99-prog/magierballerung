@@ -85,8 +85,9 @@
     const weak = { hpMult: 1, damageMult: 0, rewardMult: 1, itemLevel: 10 };
     function spawn(id, dx, dy, sc) { return g.enemySystem.spawnEnemy(id, 2048 + dx, 2048 + dy, sc || tough); }
     function learnAll(classId) {
-      g.progression.level = 60;
-      for (const def of G.abilityData.byClass[classId]) while (g.skillTree.rank(def.id) < def.maxRank && g.skillTree.learn(def.id));
+      g.progression.level = 60; // Ränge steigen automatisch: Stufe 60 = alles auf Rang 5
+      g.skillTree.sync();
+      for (const def of G.abilityData.byClass[classId]) if (g.skillTree.rank(def.id) < def.maxRank) throw new Error(def.id + ' nicht auf Rang 5');
     }
     function cast(id) {
       g.skillTree.slots.fill(null);

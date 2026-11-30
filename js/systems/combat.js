@@ -35,7 +35,8 @@
       );
       this.damageNumbers = new G.DamageNumbers(cfg.maxDamageNumbers);
       // Wiederverwendetes Optionsobjekt für Normalangriffe (keine Allokation pro Angriff)
-      this._basicOpts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1 };
+      this._basicOpts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
+      this.talentFx = null; // optional: G.TalentEffectSystem (Talent-Schaden und -Auslöser)
       // Schaden aus passiven Item-Effekten löst selbst keine weiteren Effekte aus (noProc)
       this._procOpts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true };
       // Optionale Anzeige-Helfer (Partikel, Klang, Bildschirmwackeln) – ohne sie läuft alles gleich
@@ -108,6 +109,7 @@
           }
         }
       }
+      if (this.talentFx) this.talentFx.onBasicAttack(); // z. B. „jeder 3. Normalangriff“
     }
 
     // Fächer aus count Geschossen um angle; Startpunkt auf der Linie Spieler → Ziel
@@ -131,6 +133,9 @@
     dealDamage(target, baseDamage, opts) {
       const crit = !!opts.guaranteedCrit || Math.random() < opts.critChance;
       let mult = crit ? opts.critMultiplier + (opts.extraCritMult || 0) : 1;
+      // Talente: bedingter Schaden (z. B. gegen Elite, Fähigkeitsschaden, Stapel) – nur eigene Treffer
+      const talentHit = !opts.noProc && this.talentFx;
+      if (talentHit) mult *= this.talentFx.damageFactor(target, opts);
       const executing = opts.executeThreshold > 0 && target.maxHp > 0 && target.hp / target.maxHp <= opts.executeThreshold;
       if (executing) mult *= opts.executeMultiplier;
       const amount = Math.round(baseDamage * mult);
@@ -156,6 +161,7 @@
         if (ls > 0) pl.heal(amount * ls);
         if (!opts.noProc && pl.equipment) this._itemProcs(target, amount, crit, wasAlive && !target.isAlive());
       }
+      if (talentHit) this.talentFx.onHit(target, amount, crit, wasAlive && !target.isAlive(), opts);
       return amount;
     }
 

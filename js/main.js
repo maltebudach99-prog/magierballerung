@@ -20,6 +20,9 @@
   const progression = new G.Progression(G.progressionData);
   const upgrades = new G.UpgradeSystem(G.upgradeData);
   const skillTree = new G.SkillTree({ data: G.abilityData, progression });
+  // Talente (Patch 0.2): Punkte aus Stufe + Welt-Endbossen, verändern Spielerwerte und Fähigkeiten
+  const talents = new G.TalentSystem({ data: G.talentData, progression, classProvider: () => player.classId });
+  skillTree.mods = talents;
   const combat = new G.CombatSystem(cfg.combat, world);
   const waveHud = new G.WaveHud();
   const levelUpFx = new G.LevelUpFx();
@@ -38,6 +41,7 @@
   player.bonusSource = progression;
   player.upgrades = upgrades;
   player.skillTree = skillTree;
+  player.talents = talents;
   combat.setPlayer(player);
 
   // Ereignis-Bus, Statistik, Rangliste (Quests weiter unten, sie brauchen Inventar & Shop)
@@ -166,6 +170,11 @@
           }
           waveHud.showBanner(`Erstsieg in ${worlds.current().name}!`, `+${fb.glueglue.toLocaleString('de-DE')} Glüglü und ein besonderes Item`, '#5ee08a');
         }
+        // Erster Sieg über einen Welt-Endboss: +1 Talentpunkt (bleibt auch nach Prestige)
+        if (G.talentData.points.bossIds.includes(e.def.id) && progression.bossKills[e.def.id] === 1) {
+          waveHud.showBanner('+1 Talentpunkt!', `Erster Sieg über ${e.def.name} – verteilen mit [K]`, '#ffd23f');
+          saveManager.save('talents');
+        }
         companions.checkUnlocks(companionUnlockContext());
         crafting.checkDiscoveries({ bossKills: progression.bossKills, worldId: worlds.currentId });
       },
@@ -203,6 +212,12 @@
   abilities.audio = audio;
   abilities.camera = camera;
   abilities.summons = summons;
+
+  // Kampfwirkung der Talente (Auslöser, Stapel, bedingter Schaden)
+  const talentFx = new G.TalentEffectSystem({ talents, player, combat, abilities });
+  talentFx.onText = (text) => combat.showText(player.x, player.y - player.radius - 18, text, 'info');
+  combat.talentFx = talentFx;
+  player.talentFx = talentFx;
 
   // Einstellungen anwenden (beim Start, nach dem Laden und bei jeder Änderung)
   function applySettings() {
@@ -288,6 +303,7 @@
     companions.update(dt);
     summons.update(dt);
     abilities.update(dt, aim);
+    talentFx.update(dt);
     enemySystem.update(dt);
     combat.update(dt);
     particles.update(dt);
@@ -398,6 +414,7 @@
         pickups.clear();
         combat.clearTransient();
         abilities.clear();
+        talentFx.clear();
         summons.clear();
         levelUpFx.clear();
         waveHud.clearBanners();
@@ -445,8 +462,16 @@
     },
   });
 
+  // Talente umverteilen (Punkte entfernen, Seite wechseln, zurücksetzen) nur zwischen den Wellen
+  talents.canRespec = () => waves.state !== 'active';
+  talents.onChanged = () => {
+    player.refreshBonuses(false); // Leben/Mana aus Talenten
+    saveManager.save('talents');
+  };
+
   const skillMenu = new G.SkillTreeMenu({
     skillTree,
+    talents,
     loop,
     input,
     canOpen: canOpenMenu,
@@ -542,6 +567,7 @@
     pickups.clear(); // Legendär/MIMO vom Boden ins Inventar
     combat.clearTransient();
     abilities.clear();
+    talentFx.clear();
     summons.clear();
     waveHud.clearBanners();
     applyWorldTheme();
@@ -587,6 +613,7 @@
     pickups.clear();
     combat.clearTransient();
     abilities.clear();
+    talentFx.clear();
     summons.clear();
     levelUpFx.clear();
     waveHud.clearBanners();
@@ -596,7 +623,8 @@
     progression.trophies = 0; // Boss-Siege (bossKills) bleiben für Begleiter/Rezepte gespeichert
     progression.glueglue = prestige.startGold();
     upgrades.reset();
-    skillTree.respec();
+    skillTree.resetForPrestige(); // Ränge folgen der Stufe, Bestandsschutz verfällt
+    talents.resetForPrestige();   // Verteilung zurück; Bonuspunkte aus Endbossen bleiben (bossKills)
     inventory.removeUnprotectedForPrestige(); // Legendär und MIMO bleiben IMMER
     crafting.resetForPrestige();
     worlds.reset();
@@ -656,10 +684,21 @@
     audio.play('levelUp');
     particles.burst('star', player.x, player.y, 24);
     const d = G.progressionData.perLevel;
-    waveHud.showBanner(`Stufe ${level}!`, `+${Math.round(d.hpBonus * 100)} % Leben, +${Math.round(d.damageBonus * 100)} % Schaden, +1 Fähigkeitspunkt`, '#ffd23f');
-    for (const def of skillTree.abilities()) {
-      if (def.unlockLevel === level) waveHud.showBanner('Neue Fähigkeit!', `${def.icon} ${def.name} – lernen mit [K]`, def.color);
+    const newTalentPoints = talents.pointsFromLevel(level) - talents.pointsFromLevel(level - gained);
+    waveHud.showBanner(
+      `Stufe ${level}!`,
+      `+${Math.round(d.hpBonus * 100)} % Leben, +${Math.round(d.damageBonus * 100)} % Schaden${newTalentPoints > 0 ? `, +${newTalentPoints} Talentpunkt${newTalentPoints > 1 ? 'e' : ''}` : ''}`,
+      '#ffd23f'
+    );
+    // Ränge steigen automatisch: neue Fähigkeiten und Rangaufstiege melden (bei mehreren Stufen auf einmal alle)
+    for (let l = level - gained + 1; l <= level; l++) {
+      for (const { def, rank } of skillTree.rankUpsAt(l)) {
+        if (rank === 1) waveHud.showBanner('Neue Fähigkeit!', `${def.icon} ${def.name} – Plätze mit [K]`, def.color);
+        else waveHud.showBanner(`${def.icon} ${def.name}: Rang ${rank}`, def.milestones[rank] ? def.milestones[rank].text : 'Stärker geworden', def.color);
+      }
     }
+    skillTree.sync(); // neue Fähigkeiten auf freie Plätze legen
+    saveManager.save('skills');
     if (upgrades.onLevelUp(level)) upgradeChoice.openIfPending();
   };
 
@@ -670,6 +709,7 @@
   saveManager.register('prestige', prestige); // vor dem Spieler: Prestige-Boni beeinflussen max. Leben
   saveManager.register('upgrades', upgrades);
   saveManager.register('skills', skillTree);
+  saveManager.register('talents', talents); // vor dem Spieler: Talente beeinflussen max. Leben/Mana
   saveManager.register('inventory', inventory);
   saveManager.register('shop', shop);
   saveManager.register('player', player);
@@ -709,6 +749,7 @@
     particles.clear();
     applySettings();
     abilities.clear();
+    talentFx.clear();
     summons.clear();
     levelUpFx.clear();
     waveHud.clearBanners();
@@ -732,6 +773,8 @@
     // Fähigkeitenbaum gehört zur Klasse (alter Spielstand ohne Baum → leerer Baum für diese Klasse)
     if (player.classId && skillTree.classId !== player.classId) skillTree.setClass(player.classId);
     if (!player.classId) skillTree.reset();
+    skillTree.sync();    // Fähigkeiten, die mit der Stufe freigeschaltet sind, auf freie Plätze
+    talents.validate();  // Verteilung passt nicht (mehr) zu den Punkten → Seite leeren
     if (player.classDef) {
       player.refreshBonuses(true);
       player.revive(); // angefangene Welle startet neu → volle Lebenspunkte
@@ -813,5 +856,5 @@
   loop.start();
 
   // Für Tests in der Browser-Konsole
-  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons };
+  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons, talents, talentFx };
 })();

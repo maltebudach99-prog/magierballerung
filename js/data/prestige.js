@@ -39,7 +39,7 @@
     ]),
     resets: Object.freeze([
       'Stufe und XP (zurück auf Stufe 1)',
-      'Verbesserungen vom Stufenaufstieg und Fähigkeitspunkte',
+      'Verbesserungen vom Stufenaufstieg und Talentverteilung (Bonuspunkte aus Endbossen bleiben)',
       'Normale und epische Items sowie normale und epische Materialien',
       'Glüglü und Boss-Trophäen',
       'Wellenfortschritt aller Welten (Welten werden neu freigeschaltet)',

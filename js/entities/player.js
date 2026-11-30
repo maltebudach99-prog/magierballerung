@@ -47,6 +47,8 @@
       this.equipment = null;       // Inventar: totals() mit Werten und passiven Effekten der Ausrüstung
       this.companion = null;       // Begleiter: damageMult(), moveSpeedMult(), critChanceAdd(), armorAdd()
       this.prestige = null;        // Prestige-Boni: damageMult(), hpMult(), moveSpeedMult(), critChanceAdd(), cooldownMult()
+      this.talents = null;         // Talente: stat(name) – damage, attackSpeed, critChance, critDamage, armor, hp, …
+      this.talentFx = null;        // Talent-Kampfwirkung: beforeDamaged(betrag) → true = abgewehrt
       this.onPassive = null;       // (text) => void, Hinweis bei ausgelösten passiven Effekten
       this.shieldCooldown = 0;     // Kosmischer Schild
       this.lastStandCooldown = 0;  // Letzter Widerstand
@@ -99,13 +101,19 @@
       }
       if (this.companion) m *= this.companion.damageMult();
       if (this.prestige) m *= this.prestige.damageMult();
+      if (this.talents) m *= 1 + this.talents.stat('damage');
       if (G.balance) m *= G.balance.playerDamage; // globaler Balance-Faktor (js/data/balance.js)
       return m * this.buffs.damageMult;
     }
 
+    // Wert aus den Talenten (0 ohne Talentsystem)
+    _talent(name) {
+      return this.talents ? this.talents.stat(name) : 0;
+    }
+
     getAttackSpeedMultiplier() {
       const g = this._gear();
-      return (this.upgrades ? this.upgrades.attackSpeedMult() : 1) * (g ? 1 + g.attackSpeed / 100 : 1) * this.buffs.attackSpeedMult;
+      return (this.upgrades ? this.upgrades.attackSpeedMult() : 1) * (g ? 1 + g.attackSpeed / 100 : 1) * (1 + this._talent('attackSpeed')) * this.buffs.attackSpeedMult;
     }
 
     getCritChance() {
@@ -113,13 +121,13 @@
       const g = this._gear();
       const comp = this.companion ? this.companion.critChanceAdd() : 0;
       const pres = this.prestige ? this.prestige.critChanceAdd() : 0;
-      return Math.min(0.95, base + (this.upgrades ? this.upgrades.critChanceAdd() : 0) + (g ? g.critChance / 100 : 0) + comp + pres);
+      return Math.min(0.95, base + (this.upgrades ? this.upgrades.critChanceAdd() : 0) + (g ? g.critChance / 100 : 0) + comp + pres + this._talent('critChance'));
     }
 
     getCritMultiplier() {
       const base = this.classDef ? this.classDef.stats.critMultiplier : 1;
       const g = this._gear();
-      return base + (this.upgrades ? this.upgrades.critMultAdd() : 0) + (g ? g.critDamage / 100 : 0);
+      return base + (this.upgrades ? this.upgrades.critMultAdd() : 0) + (g ? g.critDamage / 100 : 0) + this._talent('critDamage');
     }
 
     getMoveSpeed() {
@@ -129,32 +137,33 @@
       if (g && g.passives.has('phase')) gear += G.itemData.passives.phase.moveSpeed;
       const comp = this.companion ? this.companion.moveSpeedMult() : 1;
       const pres = this.prestige ? this.prestige.moveSpeedMult() : 1;
-      return base * (this.upgrades ? this.upgrades.moveSpeedMult() : 1) * gear * comp * pres * this.buffs.moveSpeedMult * this.slowFactor;
+      return base * (this.upgrades ? this.upgrades.moveSpeedMult() : 1) * gear * comp * pres * (1 + this._talent('moveSpeed')) * this.buffs.moveSpeedMult * this.slowFactor;
     }
 
     getArmor() {
       const base = this.classDef ? this.classDef.stats.armor : 0;
       const level = this.bonusSource && this.bonusSource.armorBonus ? this.bonusSource.armorBonus() : 0;
       const g = this._gear();
-      return base + level + (this.upgrades ? this.upgrades.armorAdd() : 0) + (g ? g.armor : 0) + (this.companion ? this.companion.armorAdd() : 0);
+      return base + level + (this.upgrades ? this.upgrades.armorAdd() : 0) + (g ? g.armor : 0) + (this.companion ? this.companion.armorAdd() : 0) + this._talent('armor');
     }
 
     getCooldownMultiplier() {
-      const m = (this.upgrades ? this.upgrades.cooldownMult() : 1) * (this.prestige ? this.prestige.cooldownMult() : 1);
+      const m = (this.upgrades ? this.upgrades.cooldownMult() : 1) * (this.prestige ? this.prestige.cooldownMult() : 1) * Math.max(0.3, 1 - this._talent('cooldown'));
       return this.hasPassive('cooldownSurge') ? m * G.itemData.passives.cooldownSurge.cooldownMult : m;
     }
 
     getManaCostMultiplier() {
-      return this.hasPassive('infinity') ? G.itemData.passives.infinity.manaCostMult : 1;
+      const m = Math.max(0.2, 1 - this._talent('manaCost'));
+      return this.hasPassive('infinity') ? m * G.itemData.passives.infinity.manaCostMult : m;
     }
 
     getManaRegen() {
       const base = this.classDef ? this.classDef.stats.manaRegen : 0;
-      return base * (this.upgrades ? this.upgrades.manaRegenMult() : 1);
+      return base * (this.upgrades ? this.upgrades.manaRegenMult() : 1) * (1 + this._talent('manaRegen'));
     }
 
     getLifesteal() {
-      return (this.upgrades ? this.upgrades.lifesteal() : 0) + this.buffs.lifesteal;
+      return (this.upgrades ? this.upgrades.lifesteal() : 0) + this.buffs.lifesteal + this._talent('lifesteal');
     }
 
     // Normalangriff inkl. Verbesserungen aus dem Fähigkeitenbaum
@@ -214,7 +223,7 @@
     }
 
     _computeMaxHp() {
-      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (G.balance ? G.balance.playerHp : 1);
+      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
       return Math.round(this.classDef.stats.maxHp * mult) + (this.upgrades ? this.upgrades.hpFlat() : 0) + (g ? Math.round(g.hp) : 0);
     }
@@ -223,7 +232,8 @@
       const base = this.classDef.stats.maxMana;
       if (base <= 0) return 0;
       const g = this._gear();
-      return base + (this.bonusSource && this.bonusSource.manaBonus ? this.bonusSource.manaBonus() : 0) + (g ? Math.round(g.mana) : 0);
+      const own = (base + (this.bonusSource && this.bonusSource.manaBonus ? this.bonusSource.manaBonus() : 0)) * (1 + this._talent('mana'));
+      return Math.round(own) + (g ? Math.round(g.mana) : 0);
     }
 
     // Nach Stufenaufstieg/Trophäe/Verbesserung: max. Leben und Mana neu berechnen
@@ -251,6 +261,7 @@
         if (this.onPassive) this.onPassive('Abgewehrt!', 'cosmicShield');
         return 0;
       }
+      if (this.talentFx && this.talentFx.beforeDamaged(amount)) return 0; // z. B. Talent „Parade“
       const armor = this.getArmor();
       const dealt = amount * (1 - armor / (armor + this.cfg.armorConstant)) * this.buffs.damageTakenMult;
       this.hp -= dealt;

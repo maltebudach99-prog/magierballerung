@@ -1,4 +1,6 @@
-// Fähigkeitenbaum-Menü (Taste K): Punkte verteilen, Fähigkeiten auf Plätze 1–4 legen.
+// Menü „Fähigkeiten und Talente“ (Taste K, Reiter mit T):
+//   Fähigkeiten – Ränge steigen automatisch mit der Stufe, Fähigkeiten auf Plätze 1–4 legen
+//   Talente     – Talentpunkte verteilen (3 Bäume, Seiten, Zurücksetzen); Desktop 3 Spalten, Handy Reiter je Baum
 // DOM wird nur beim Öffnen und nach Änderungen neu aufgebaut, nie im Game Loop.
 (function () {
   'use strict';
@@ -90,9 +92,18 @@
     return n;
   }
 
+  // Talenttext mit aktuellem Wert ({v} = Wert pro Punkt × Punkte, mindestens 1 Punkt für die Vorschau)
+  function talentText(t, points) {
+    if (!t.valuePerPoint) return t.text;
+    return t.text.replace('{v}', fmt(t.valuePerPoint * Math.max(1, points)));
+  }
+
+  const NARROW = 640; // ab hier ein Baum pro Reiter (Handy)
+
   class SkillTreeMenu {
-    constructor({ skillTree, loop, input, canOpen, onChanged }) {
+    constructor({ skillTree, talents, loop, input, canOpen, onChanged }) {
       this.tree = skillTree;
+      this.talents = talents || null;
       this.loop = loop;
       this.input = input;
       this.canOpen = canOpen;
@@ -100,13 +111,20 @@
       this.root = document.getElementById('skill-tree');
       this.content = document.getElementById('skill-content');
       this.isOpen = false;
+      this.tab = 'abilities'; // 'abilities' | 'talents'
+      this.treeTab = 0;       // Handy: angezeigter Baum
+      this.selected = null;   // gewähltes Talent (Detailfeld)
+      this._narrow = false;
 
       document.getElementById('skills-button').addEventListener('click', () => this.toggle());
-      // Erfassungsphase: K und Esc hier behandeln, bevor das Pausenmenü reagiert
+      // Erfassungsphase: K, T und Esc hier behandeln, bevor das Pausenmenü reagiert
       window.addEventListener('keydown', (e) => {
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
         if (e.code === 'KeyK') {
           if (this.isOpen || (!this.loop.paused && this.canOpen())) this.toggle();
+          e.preventDefault();
+        } else if (e.code === 'KeyT' && this.isOpen && this.talents && !G.confirmDialog.isOpen()) {
+          this.setTab(this.tab === 'abilities' ? 'talents' : 'abilities');
           e.preventDefault();
         } else if (e.code === 'Escape' && this.isOpen && !G.confirmDialog.isOpen()) {
           this.close();
@@ -114,6 +132,16 @@
           e.preventDefault();
         }
       }, true);
+      // Wechsel zwischen Handy- und Desktop-Ansicht (nur Ereignis, nicht im Game Loop)
+      window.addEventListener('resize', () => {
+        if (this.isOpen && (window.innerWidth < NARROW) !== this._narrow) this.render();
+      });
+    }
+
+    setTab(tab) {
+      this.tab = tab;
+      this.selected = null;
+      this.render();
     }
 
     toggle() {
@@ -121,9 +149,12 @@
       else this.open();
     }
 
-    open() {
+    open(tab) {
       if (this.isOpen || !this.canOpen()) return;
       this.isOpen = true;
+      if (tab) this.tab = tab;
+      // Freie Talentpunkte → direkt die Talente zeigen
+      else if (this.talents && this.talents.trees().length && this.talents.availablePoints() > 0) this.tab = 'talents';
       this.render();
       this.root.classList.remove('hidden');
       this.input.clear();
@@ -146,29 +177,38 @@
       const t = this.tree;
       const c = this.content;
       c.textContent = '';
+      this._narrow = window.innerWidth < NARROW;
       if (!t.classId) return;
 
+      // Kopf mit Reitern
       const head = el('div', 'skill-head');
-      head.append(
-        el('h1', null, `Fähigkeiten – ${G.classes[t.classId].name}`),
-        el('p', 'skill-points', `Freie Punkte: ${t.availablePoints()} · Stufe ${t.level()} (1 Punkt pro Stufe)`)
-      );
-      const respec = el('button', 'small-button', 'Punkte zurücksetzen');
-      respec.type = 'button';
-      respec.disabled = t.spentPoints() === 0;
-      respec.addEventListener('click', async () => {
-        const ok = await G.confirmDialog({
-          title: 'Fähigkeitspunkte zurücksetzen?',
-          text: 'Alle verteilten Punkte werden zurückerstattet und die Plätze geleert.',
-          confirmLabel: 'Zurücksetzen',
-        });
-        if (ok) {
-          t.respec();
-          this._changed();
+      head.appendChild(el('h1', null, G.classes[t.classId].name));
+      if (this.talents) {
+        const tabs = el('div', 'skill-tabs');
+        tabs.setAttribute('role', 'tablist');
+        const free = this.talents.trees().length ? this.talents.availablePoints() : 0;
+        for (const [id, label] of [['abilities', '✦ Fähigkeiten'], ['talents', `🌟 Talente${free > 0 ? ` (${free} frei)` : ''}`]]) {
+          const b = el('button', `skill-tab${this.tab === id ? ' active' : ''}`, label);
+          b.type = 'button';
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', String(this.tab === id));
+          b.addEventListener('click', () => this.setTab(id));
+          tabs.appendChild(b);
         }
-      });
-      head.appendChild(respec);
+        head.appendChild(tabs);
+      }
       c.appendChild(head);
+
+      if (this.talents && this.tab === 'talents') this._renderTalents(c);
+      else this._renderAbilities(c);
+    }
+
+    // ---------- Reiter „Fähigkeiten“ ----------
+
+    _renderAbilities(c) {
+      const t = this.tree;
+      const every = G.abilityData.RANK_EVERY_LEVELS;
+      c.appendChild(el('p', 'skill-points', `Stufe ${t.level()} · Ränge steigen automatisch (alle ${every} Stufen ein Rang mehr)`));
 
       // Belegte Plätze
       const slots = el('div', 'skill-slots');
@@ -195,14 +235,9 @@
       bCard.style.setProperty('--skill-color', basic.color);
       bCard.append(this._cardHeader(basic.icon, `Normalangriff: ${basic.name}`, t.basicRank, G.abilityData.BASIC_MAX_RANK));
       bCard.appendChild(el('p', 'skill-desc', `Pro Rang: ${perRankText(basic.perRank)}`));
+      const bNext = t.basicNextRankLevel();
+      bCard.appendChild(el('p', bNext ? 'skill-next' : 'skill-stats', bNext ? `Rang ${t.basicRank + 1} ab Stufe ${bNext}` : 'Höchster Rang erreicht'));
       bCard.appendChild(this._milestones(basic.milestones, t.basicRank));
-      const bBtn = el('button', null, t.basicRank >= G.abilityData.BASIC_MAX_RANK ? 'Maximal' : 'Verbessern (1 Punkt)');
-      bBtn.type = 'button';
-      bBtn.disabled = !t.canUpgradeBasic();
-      bBtn.addEventListener('click', () => {
-        if (t.upgradeBasic()) this._changed();
-      });
-      bCard.appendChild(bBtn);
       c.appendChild(bCard);
 
       // Fähigkeiten – bei Klassen mit Richtungen (z. B. Armee/Schattenkrieger/Herrscher) gruppiert
@@ -223,6 +258,167 @@
         for (const def of t.abilities()) grid.appendChild(this._abilityCard(def));
         c.appendChild(grid);
       }
+    }
+
+    // ---------- Reiter „Talente“ ----------
+
+    _renderTalents(c) {
+      const T = this.talents;
+      const P = G.talentData.points;
+      const trees = T.trees();
+      const canRespec = T.canRespec();
+
+      // Punkte, Seiten, Zurücksetzen
+      const bar = el('div', 'talent-bar');
+      bar.appendChild(el('p', 'skill-points',
+        `${T.availablePoints()} Talentpunkt${T.availablePoints() === 1 ? '' : 'e'} frei · ${T.spentPoints()} / ${T.totalPoints()} verteilt`));
+      bar.appendChild(el('p', 'muted small talent-sources',
+        `Aus Stufen: ${T.pointsFromLevel()} / ${P.maxFromLevel} (1 pro ${P.perLevels} Stufen) · Erster Sieg über Welt-Endbosse: ${T.bossPoints()} / ${P.bossIds.length}`));
+      c.appendChild(bar);
+      if (!trees.length) {
+        c.appendChild(el('p', 'skill-lock', 'Für diese Klasse gibt es noch keine Talentbäume. Deine Punkte bleiben gespeichert.'));
+        return;
+      }
+
+      const tools = el('div', 'talent-tools');
+      T.pages().forEach((p, i) => {
+        const b = el('button', `slot-btn talent-page${i === T.activePageIndex() ? ' active' : ''}`, p.name);
+        b.type = 'button';
+        b.disabled = !canRespec && i !== T.activePageIndex();
+        b.addEventListener('click', () => {
+          if (T.setActivePage(i)) this._changed();
+        });
+        tools.appendChild(b);
+      });
+      const reset = el('button', 'small-button', 'Seite zurücksetzen');
+      reset.type = 'button';
+      reset.disabled = !canRespec || T.spentPoints() === 0;
+      reset.addEventListener('click', async () => {
+        const ok = await G.confirmDialog({
+          title: 'Talente zurücksetzen?',
+          text: 'Alle Punkte dieser Seite werden zurückerstattet.',
+          confirmLabel: 'Zurücksetzen',
+        });
+        if (ok && T.resetPage()) {
+          this.selected = null;
+          this._changed();
+        }
+      });
+      tools.appendChild(reset);
+      if (!canRespec) tools.appendChild(el('span', 'muted small', 'Umverteilen und Seite wechseln nur zwischen den Wellen'));
+      c.appendChild(tools);
+
+      // Handy: ein Baum pro Reiter
+      if (this._narrow) {
+        if (this.treeTab >= trees.length) this.treeTab = 0;
+        const tabs = el('div', 'talent-tree-tabs');
+        trees.forEach((tree, i) => {
+          const b = el('button', `skill-tab${i === this.treeTab ? ' active' : ''}`, `${tree.icon} ${tree.name} (${T.treePoints(tree)})`);
+          b.type = 'button';
+          b.addEventListener('click', () => {
+            this.treeTab = i;
+            this.render();
+          });
+          tabs.appendChild(b);
+        });
+        c.appendChild(tabs);
+      }
+
+      const wrap = el('div', `talent-trees${this._narrow ? ' narrow' : ''}`);
+      trees.forEach((tree, i) => {
+        if (!this._narrow || i === this.treeTab) wrap.appendChild(this._treeColumn(tree));
+      });
+      c.appendChild(wrap);
+
+      // Detailfeld (Touch: Tippen wählt, Knöpfe ändern)
+      c.appendChild(this._talentDetail());
+    }
+
+    _treeColumn(tree) {
+      const T = this.talents;
+      const col = el('div', 'talent-tree');
+      col.style.setProperty('--skill-color', tree.color || '#ffd23f');
+      const h = el('div', 'talent-tree-head');
+      const maxPoints = G.talentData.tiers.reduce((n, tier) => n + (tier.kind === 'split' ? tier.points : 1), 0);
+      h.append(el('strong', null, `${tree.icon} ${tree.name}`), el('span', 'talent-count', `${T.treePoints(tree)} / ${maxPoints}`));
+      col.appendChild(h);
+      col.appendChild(el('p', 'muted small', tree.description));
+      tree.tiers.forEach((list, ti) => {
+        const tier = G.talentData.tiers[ti];
+        const unlocked = T.tierUnlocked(tree, ti);
+        const row = el('div', `talent-tier tier-${tier.kind}${unlocked ? '' : ' locked'}`);
+        const label = el('div', 'talent-tier-label', `E${ti + 1}`);
+        label.title = tier.kind === 'split' ? `Bis zu ${tier.points} Punkte frei verteilbar` : tier.kind === 'keystone' ? 'Schlüsselstein: genau einer' : 'Genau eines wählen';
+        row.appendChild(label);
+        const items = el('div', 'talent-items');
+        for (const t of list) {
+          const pts = T.points(t.id);
+          const cls = ['talent'];
+          if (pts > 0) cls.push('picked');
+          else if (T.canAdd(t.id)) cls.push('can');
+          if (tier.kind === 'keystone') cls.push('keystone');
+          if (this.selected === t.id) cls.push('selected');
+          const b = el('button', cls.join(' '));
+          b.type = 'button';
+          b.append(el('span', 'talent-icon', t.icon || '•'), el('span', 'talent-name', t.name));
+          if (tier.kind === 'split') b.appendChild(el('span', 'talent-pts', `${pts}/${tier.points}`));
+          b.title = talentText(t, pts);
+          b.addEventListener('click', () => {
+            this.selected = t.id;
+            this.render();
+          });
+          items.appendChild(b);
+        }
+        row.appendChild(items);
+        if (!unlocked) row.appendChild(el('div', 'talent-lock muted small', `🔒 ab ${tier.requires} Punkten in ${tree.name}`));
+        col.appendChild(row);
+      });
+      return col;
+    }
+
+    _talentDetail() {
+      const T = this.talents;
+      const box = el('div', 'talent-detail');
+      const info = this.selected ? T.info(this.selected) : null;
+      if (!info) {
+        box.appendChild(el('p', 'muted', 'Tippe oder klicke auf ein Talent, um es anzusehen und Punkte zu verteilen.'));
+        return box;
+      }
+      const t = info.talent;
+      const tier = G.talentData.tiers[info.tierIndex];
+      const pts = T.points(t.id);
+      box.style.setProperty('--skill-color', info.tree.color || '#ffd23f');
+      const head = el('div', 'skill-card-head');
+      head.append(el('span', 'skill-icon', t.icon || '•'), el('strong', null, t.name));
+      const kind = tier.kind === 'split' ? `${pts} / ${tier.points} Punkte (mit dem Nachbartalent geteilt)` : tier.kind === 'keystone' ? 'Schlüsselstein' : 'Wahl (genau eines)';
+      head.appendChild(el('span', 'muted small', `${info.tree.name} · E${info.tierIndex + 1} · ${kind}`));
+      box.appendChild(head);
+      box.appendChild(el('p', 'skill-desc', talentText(t, pts)));
+      if (tier.kind === 'split' && t.valuePerPoint) box.appendChild(el('p', 'skill-stats', `Pro Punkt: ${t.text.replace('{v}', fmt(t.valuePerPoint))}`));
+      if (!T.tierUnlocked(info.tree, info.tierIndex)) box.appendChild(el('p', 'skill-lock', `🔒 Braucht ${tier.requires} Punkte in den Ebenen darunter.`));
+
+      const actions = el('div', 'skill-actions');
+      const btn = (label, enabled, fn) => {
+        const b = el('button', null, label);
+        b.type = 'button';
+        b.disabled = !enabled;
+        b.addEventListener('click', () => {
+          if (fn()) this._changed();
+        });
+        actions.appendChild(b);
+      };
+      if (tier.kind === 'split') {
+        btn('−', T.canRemove(t.id), () => T.remove(t.id));
+        btn('+', T.canAdd(t.id), () => T.add(t.id));
+      } else if (pts > 0) {
+        btn('Gewählt – entfernen', T.canRemove(t.id), () => T.remove(t.id));
+      } else if (T.canSwitchTo(t.id)) {
+        btn('Stattdessen wählen', true, () => T.switchTo(t.id));
+      } else {
+        btn('Wählen (1 Punkt)', T.canAdd(t.id), () => T.add(t.id));
+      }
+      box.appendChild(actions);
+      return box;
     }
 
     _cardHeader(icon, name, rank, max) {
@@ -255,21 +451,16 @@
       }
       const stats = rank > 0 ? t.getAbilityStats(def.id) : t.previewStats(def.id, 1);
       card.appendChild(el('p', 'skill-stats', (rank > 0 ? 'Aktuell: ' : 'Rang 1: ') + summarize(def, stats)));
-      if (rank > 0 && rank < def.maxRank) {
+      const nextLevel = t.nextRankLevel(def.id);
+      if (rank > 0 && nextLevel) {
         const next = rank + 1;
         const extra = def.milestones[next] ? ` + ${def.milestones[next].text}` : '';
-        card.appendChild(el('p', 'skill-next', `Nächster Rang: ${perRankText(def.perRank)}${extra}`));
+        card.appendChild(el('p', 'skill-next', `Rang ${next} ab Stufe ${nextLevel}: ${perRankText(def.perRank)}${extra}`));
       }
+      if (rank > t.autoRank(def.id)) card.appendChild(el('p', 'skill-stats', 'Rang aus deinem alten Spielstand – bleibt bis zum nächsten Prestige erhalten.'));
       card.appendChild(this._milestones(def.milestones, rank));
 
       const actions = el('div', 'skill-actions');
-      const learn = el('button', null, rank === 0 ? 'Lernen (1 Punkt)' : rank >= def.maxRank ? 'Maximal' : 'Verbessern (1 Punkt)');
-      learn.type = 'button';
-      learn.disabled = !t.canLearn(def.id);
-      learn.addEventListener('click', () => {
-        if (t.learn(def.id)) this._changed();
-      });
-      actions.appendChild(learn);
       if (rank > 0) {
         const equip = el('div', 'skill-equip');
         equip.appendChild(el('span', 'muted', 'Platz:'));
@@ -290,5 +481,5 @@
   }
 
   G.SkillTreeMenu = SkillTreeMenu;
-  G.skillText = Object.freeze({ summarize, perRankText });
+  G.skillText = Object.freeze({ summarize, perRankText, talentText });
 })();
