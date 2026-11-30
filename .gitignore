@@ -1,0 +1,16 @@
+# Lokale Einstellungen von Editor/Claude Code
+.claude/
+.vscode/
+.idea/
+
+# Betriebssystem
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Sonstiges
+*.log
+node_modules/
+
+# Leere Hilfsdatei im Hauptordner (gehört nicht zum Spiel)
+/Magierballerung
