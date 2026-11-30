@@ -143,6 +143,7 @@
         // Selbst gesprengte Gegner und mit dem Boss verschwundene Diener zählen nicht
         if (!e.noReward) events.emit('enemyKilled', { id: e.def.id, category: e.def.category, summoned: e.summoned });
         summons.onEnemyKilled(e); // Schattenseele (nur Nekromant)
+        talentFx.onEnemyDeath(e); // Talente: z. B. brennende Gegner explodieren
       },
       onBossEnrage(e) {
         waveHud.showBanner(`${e.def.name} ist wütend!`, 'Neue Angriffe – pass auf!', '#ff5a3a');
@@ -214,10 +215,14 @@
   abilities.summons = summons;
 
   // Kampfwirkung der Talente (Auslöser, Stapel, bedingter Schaden)
-  const talentFx = new G.TalentEffectSystem({ talents, player, combat, abilities });
+  const talentFx = new G.TalentEffectSystem({ talents, player, combat, abilities, enemySystem, summons });
   talentFx.onText = (text) => combat.showText(player.x, player.y - player.radius - 18, text, 'info');
   combat.talentFx = talentFx;
+  combat.onTrail = (trail, x, y) => talentFx.spawnZone(trail.zone, x, y);
+  combat.onImpact = (imp) => talentFx.onImpact(imp);
   player.talentFx = talentFx;
+  abilities.talentFx = talentFx;
+  summons.talentFx = talentFx;
 
   // Einstellungen anwenden (beim Start, nach dem Laden und bei jeder Änderung)
   function applySettings() {
@@ -329,6 +334,7 @@
     world.render(ctx, camera.renderX, camera.renderY, viewWidth, viewHeight, weather.time);
     pickups.render(ctx);
     abilities.renderGround(ctx);
+    talentFx.renderGround(ctx); // Talent-Auren und Fallen
     combat.renderTargets(ctx);
     enemySystem.render(ctx, alpha, camera.renderX, camera.renderY, viewWidth, viewHeight);
     summons.render(ctx, alpha);
@@ -360,6 +366,7 @@
     if (hudScale !== 1) ctx.setTransform(pixelRatio * hudScale, 0, 0, pixelRatio * hudScale, 0, 0);
     G.renderHud(ctx, player, hudW, hudH, progression, prestige.level);
     G.renderAbilityBar(ctx, hudW, hudH, player, skillTree, abilities, playStats.playTime);
+    G.renderTalentHud(ctx, hudW, hudH, player);
     G.renderEquipmentBar(ctx, hudW, hudH, player, inventory, playStats.playTime);
     // Questliste nur, wenn Platz ist (sonst über J / 📜 erreichbar)
     if (player.classDef && viewWidth >= 700 && viewHeight >= 520) G.renderQuestTracker(ctx, hudW, quests);
@@ -400,11 +407,13 @@
         else if (info.miniboss) waveHud.showBanner(`Welle ${wave}`, `Mini-Boss: ${info.miniboss.name}`, '#ffb07a');
         else waveHud.showBanner(`Welle ${wave}`, wave === 1 ? 'Überlebe!' : `${info.count} Gegner`, '#ffffff');
         events.emit('waveStarted', { wave });
+        talentFx.onWaveStart(); // „1× pro Welle“-Talente wieder bereit
         updateRun();
       },
       onWaveComplete(wave) {
         waveHud.showBanner(`Welle ${wave} geschafft!`, `+${Math.round(G.waveConfig.waveClearHeal * 100)} % Leben`, '#5ee08a');
         events.emit('waveCompleted', { wave });
+        talentFx.onWaveEnd();
         worlds.checkUnlocks();
         saveManager.save('wave');
       },
@@ -466,7 +475,8 @@
   talents.canRespec = () => waves.state !== 'active';
   talents.onChanged = () => {
     player.refreshBonuses(false); // Leben/Mana aus Talenten
-    saveManager.save('talents');
+    skillTree.sync();             // durch Talente freigeschaltete Fähigkeiten auf Plätze / wieder entfernen
+    saveManager.save('talents'); // speichert den ganzen Stand (inkl. Plätze)
   };
 
   const skillMenu = new G.SkillTreeMenu({

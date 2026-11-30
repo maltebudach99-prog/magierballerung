@@ -171,6 +171,20 @@
           ctx.fillStyle = noMana ? '#ff7b72' : '#8fc8ff';
           ctx.fillText(String(Math.round(manaCost)), x + size - 4, y0 + size - 2);
         }
+        // Aufladungen (Talente): Anzahl links oben
+        if (stats.charges > 1) {
+          ctx.font = 'bold 12px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = '#ffd23f';
+          ctx.fillText(String(abilities.chargesFor(id)), x + 4, y0 + 3);
+        }
+        // Umschalt-Fähigkeit eingeschaltet: leuchtender Rahmen
+        if (abilities.isToggled && abilities.isToggled(id)) {
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeRect(x - 1, y0 - 1, size + 2, size + 2);
+        }
       } else {
         ctx.font = '18px system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -310,6 +324,54 @@
 
   G.renderHud = renderHud;
   G.renderAbilityBar = renderAbilityBar;
+
+  // Talent-Stapel und Ladeanzeigen über der Fähigkeitenleiste (nur aktive; reines Zeichnen, keine Allokation)
+  function renderTalentHud(ctx, viewW, viewH, player) {
+    const fx = player.talentFx;
+    if (!fx || !player.classDef) return;
+    const items = fx.hudItems();
+    const size = 52;
+    const total = 4 * size + 3 * 8;
+    let x = Math.max((viewW - total) / 2, Math.min(252, viewW - total - 8));
+    const y = viewH - size - 22 - 50;
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (let i = 0; i < items.stacks.length; i++) {
+      const s = items.stacks[i];
+      if (s.count <= 0 || s.def.hidden) continue;
+      const label = `${s.def.label || talentName(s.talentId)} ×${s.count}`;
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.8)';
+      ctx.fillRect(x, y - 9, w, 18);
+      ctx.strokeStyle = s.def.color || '#ffd23f';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y - 8.5, w - 1, 17);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, x + 6, y);
+      x += w + 6;
+    }
+    for (let i = 0; i < items.meters.length; i++) {
+      const m = items.meters[i];
+      if (m.def.hidden) continue;
+      const w = 90;
+      const k = Math.min(1, m.value / m.def.max);
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.8)';
+      ctx.fillRect(x, y - 9, w, 18);
+      ctx.fillStyle = m.def.color || '#7fe3ff';
+      ctx.fillRect(x + 1, y - 8, (w - 2) * k, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(m.def.label || talentName(m.talentId), x + 5, y);
+      x += w + 6;
+    }
+  }
+
+  function talentName(id) {
+    const e = G.talentData && G.talentData.byId[id];
+    return e ? e.talent.name : '';
+  }
+
+  G.renderTalentHud = renderTalentHud;
   G.renderEquipmentBar = renderEquipmentBar;
   G.renderPlayerName = renderPlayerName;
   G.renderQuestTracker = renderQuestTracker;

@@ -2,7 +2,11 @@
 // Logik: js/systems/skillTree.js (Ränge/Werte), js/systems/abilities.js (Ausführung)
 //
 // Jede Fähigkeit:
-//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff | summon | command
+//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff | summon | command | toggle
+//                 dash:    toAim (Teleport zur Maus), nextAttackCrit, nextAttackCritBonus, resetAttack
+//                 toggle:  Dauer-Aura um den Spieler (radius, interval, damage, effects, manaPerSecond), an/aus
+//                 buff:    zusätzlich basicOverride (Normalangriff ersetzen) + transformScale (Verwandlung)
+//   charges       (über Talente) mehrere Aufladungen; pullIn: Nova zieht an statt zu stoßen
 //                 summon:  mode 'raise' (Seelen erwecken: radius, maxMinions, duration, power) oder
 //                          'conjure' (feste Gestalt aus js/data/summons.js: conjure, count, range, duration, power)
 //                 command: Klassenbestie springt aufs Ziel (damage, radius, range)
@@ -545,12 +549,49 @@
     ],
   };
 
+  // Fähigkeiten, die nur ein Talent freischaltet (talents.js: grants). Rang steigt wie bei allen anderen
+  // ab unlockLevel automatisch. Erscheinen im Menü unter „Durch Talente“.
+  const talentAbilities = {
+    mage: [
+      {
+        id: 'phaseJump', name: 'Phasensprung', icon: '💫', color: '#d18bff', unlockLevel: 1,
+        description: 'Teleportiert dich zur Mausposition (höchstens 220 weit). Unverwundbar während des Sprungs.',
+        type: 'dash', cooldown: 8, manaCost: 15,
+        params: { distance: 220, duration: 0.08, invulnerable: true, toAim: true },
+        perRank: { cooldown: -0.04, distance: 10 },
+        milestones: {
+          3: { text: 'Nächster Angriff kritisch', changes: { nextAttackCrit: true } },
+          5: { text: 'Abklingzeit −1,5 s', changes: { cooldown: -1.5 } },
+        },
+      },
+      {
+        id: 'winterStorm', name: 'Wintersturm', icon: '🌨️', color: '#9fe0ff', unlockLevel: 1,
+        description: 'Ein Frostwirbel umgibt dich, schadet und verlangsamt Gegner in der Nähe. Ein-/ausschalten, kostet Mana pro Sekunde.',
+        type: 'toggle', cooldown: 1, manaCost: 0,
+        params: { radius: 120, interval: 0.5, damage: 10, manaPerSecond: 3, effects: { slow: { factor: 0.6, duration: 1 } } },
+        perRank: { damage: 0.12, radius: 5 },
+        milestones: {
+          3: { text: 'Größerer Wirbel (+20 Radius)', changes: { radius: 20 } },
+          5: { text: 'Stärkere Verlangsamung (−55 %)', changes: { effects: { slow: { factor: 0.45, duration: 1 } } } },
+        },
+      },
+    ],
+  };
+
   const byClass = { mage, warrior, ranger, necromancer, beastmaster };
   const byId = {};
   for (const classId of Object.keys(byClass)) {
     for (const a of byClass[classId]) {
       a.classId = classId;
       a.maxRank = MAX_RANK;
+      byId[a.id] = a;
+    }
+  }
+  for (const classId of Object.keys(talentAbilities)) {
+    for (const a of talentAbilities[classId]) {
+      a.classId = classId;
+      a.maxRank = MAX_RANK;
+      a.talentOnly = true;
       byId[a.id] = a;
     }
   }
@@ -564,6 +605,7 @@
     BASIC_UNLOCK_LEVEL: 5, // Normalangriff verbessert sich wie eine Fähigkeit mit Freischaltung auf Stufe 5
     byClass,
     byId,
+    talentAbilities,
     basicUpgrades,
     branches,
   });

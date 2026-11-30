@@ -45,6 +45,9 @@
     if (s.knockback) lines.push('Schleudert Gegner weg');
     if (def.type === 'summon' && s.mode === 'raise') lines.push(`Bis zu ${s.maxMinions} Diener · ${fmt(s.duration)} s`);
     if (def.type === 'summon' && s.mode === 'conjure') lines.push(`${s.count} Verbündete · ${fmt(s.duration)} s`);
+    if (def.type === 'toggle') lines.push(`Ein/aus · Treffer alle ${fmt(s.interval)} s · ${fmt(s.manaPerSecond)} Mana/s`);
+    if (s.charges > 1) lines.push(`${Math.floor(s.charges)} Aufladungen`);
+    if (s.toAim) lines.push('Teleport zur Maus');
     if (s.power && s.power !== 1) lines.push(`Stärke der Diener ${pct(s.power)}`);
     if (s.minionDamageMult) lines.push(`Diener +${pct(s.minionDamageMult - 1)} Schaden`);
     if (s.minionSpeedMult) lines.push(`Diener +${pct(s.minionSpeedMult - 1)} Tempo`);
@@ -255,7 +258,17 @@
         }
       } else {
         const grid = el('div', 'skill-grid');
-        for (const def of t.abilities()) grid.appendChild(this._abilityCard(def));
+        for (const def of t.abilities()) if (!def.talentOnly) grid.appendChild(this._abilityCard(def));
+        c.appendChild(grid);
+      }
+      // Durch Talente freigeschaltete Fähigkeiten
+      const granted = t.grantedAbilities();
+      if (granted.length) {
+        const head3 = el('div', 'skill-branch');
+        head3.append(el('h2', null, '🌟 Durch Talente'), el('p', 'muted', 'Diese Fähigkeiten schaltet ein gewähltes Talent frei. Ohne das Talent verschwinden sie wieder vom Platz.'));
+        c.appendChild(head3);
+        const grid = el('div', 'skill-grid');
+        for (const def of granted) grid.appendChild(this._abilityCard(def));
         c.appendChild(grid);
       }
     }

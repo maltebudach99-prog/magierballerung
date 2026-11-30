@@ -13,6 +13,8 @@
   const G = (window.G = window.G || {});
   const TAU = Math.PI * 2;
   const DEG = Math.PI / 180;
+  // Diese Bausteine werden nicht wiederholt/verstärkt kopiert (Bewegung, Stärkung, Beschwörung, Umschalten)
+  const REPEAT_EXCLUDED = { summon: true, buff: true, dash: true, leap: true, command: true, toggle: true };
 
   class AbilitySystem {
     constructor({ player, combat, enemySystem, world, skillTree, data }) {
@@ -50,6 +52,11 @@
       this.audio = null;     // G.AudioSystem (optional)
       this.camera = null;    // für Bildschirmwackeln (optional)
       this.summons = null;   // G.SummonSystem: Diener, Bestie (Bausteine summon/command)
+      this.talentFx = null;  // optional: G.TalentEffectSystem (Auslöser „Wirken“)
+      this.charges = {};     // Fähigkeits-id → verfügbare Aufladungen (nur Fähigkeiten mit charges > 1)
+      this.toggles = {};     // Fähigkeits-id → { stats, timer } solange eine Umschalt-Fähigkeit an ist
+      this.empower = null;   // { damageMult, free } – nächster Zauber verstärkt (Talente)
+      this._castCtx = { def: null, stats: null, fromX: 0, fromY: 0, toX: 0, toY: 0, aimX: 0, aimY: 0 };
     }
 
     // ---------- Wirken ----------
@@ -60,6 +67,37 @@
 
     cooldownFor(id) {
       return this.cooldowns[id] || 0;
+    }
+
+    maxCharges(id) {
+      const s = this.skillTree.getAbilityStats(id);
+      return s.charges > 1 ? Math.floor(s.charges) : 1;
+    }
+
+    // Verfügbare Aufladungen (1 Aufladung = normale Fähigkeit ohne Abklingzeit)
+    chargesFor(id) {
+      const max = this.maxCharges(id);
+      if (max <= 1) return this.cooldownFor(id) > 0 ? 0 : 1;
+      if (this.charges[id] === undefined) this.charges[id] = max;
+      return this.charges[id];
+    }
+
+    isToggled(id) {
+      return !!this.toggles[id];
+    }
+
+    // Kopie der Werte mit verstärktem Schaden (für verstärkte/wiederholte Zauber)
+    _scaled(stats, mult) {
+      const s = Object.assign({}, stats);
+      if (s.damage) s.damage *= mult;
+      if (s.finalDamage) s.finalDamage *= mult;
+      return s;
+    }
+
+    // Talent „Arkanes Echo“: Fähigkeit kostenlos mit Schadensfaktor wiederholen (nur Schadensfähigkeiten)
+    recast(def, stats, aim, mult) {
+      if (!def || REPEAT_EXCLUDED[def.type] || this.player.dead) return false;
+      return this._execute(def, this._scaled(stats, mult), aim) === true;
     }
 
     // Volle Abklingzeit (für die Anzeige)
@@ -78,9 +116,20 @@
       o.executeThreshold = stats.executeThreshold || 0;
       o.executeMultiplier = stats.executeMultiplier || 1;
       o.element = stats.element || null;
-      o.knockback = stats.knockback || 0; // Herrscherhand, Kriegshorn …
-      o.source = 'ability';               // für Talente („Fähigkeitsschaden“)
+      o.knockback = stats.pullIn ? -(stats.knockback || 300) : stats.knockback || 0; // Herrscherhand, Kriegshorn … (pullIn: zieht an)
+      o.source = stats.source || 'ability'; // für Talente („Fähigkeitsschaden“); Talent-Zonen: 'talent'
+      // Jedes Mal neu setzen: „Fass!“ setzt noProc auf dieses Objekt (Fehler bis 0.1: danach lösten
+      // Fähigkeiten keine MIMO-Effekte mehr aus). Talent-Zonen lösen keine weiteren Talente aus.
+      o.noProc = !!stats.noProc;
+      o.abilityId = stats.abilityId || null; // für Talent-Bedingungen („nur Feuerball“)
+      o.allyKind = '';
+      o.splash = false;
       return o;
+    }
+
+    // Bodenfeld aus Talenten (brennender Boden, Eisfläche, Giftwolke …) – nutzt die vorhandenen Zonen
+    spawnTalentZone(stats, x, y, color) {
+      this._spawnZone('talent', stats, x, y, stats.delay || 0, color);
     }
 
     // Alle laufenden Abklingzeiten verkürzen (z. B. Talent „Siegeszug“)
@@ -141,23 +190,50 @@
       const id = this.skillTree.slots[slot];
       if (!id) return 'empty';
       if (this.motion) return 'busy';
-      if (this.cooldownFor(id) > 0) return 'cooldown';
       const def = this.data.byId[id];
+      // Umschalt-Fähigkeit ausschalten: kostenlos, kurze Sperre gegen Doppeldruck
+      if (def.type === 'toggle' && this.toggles[id]) {
+        this.toggles[id] = null;
+        this.cooldowns[id] = 0.5;
+        return 'ok';
+      }
+      const max = this.maxCharges(id);
+      if (max > 1 ? this.chargesFor(id) <= 0 : this.cooldownFor(id) > 0) return 'cooldown';
       const stats = this.skillTree.getAbilityStats(id);
-      const manaCost = stats.manaCost * p.getManaCostMultiplier();
+      const emp = this.empower && !REPEAT_EXCLUDED[def.type] ? this.empower : null;
+      const manaCost = emp && emp.free ? 0 : stats.manaCost * p.getManaCostMultiplier();
       if (manaCost > p.mana) {
         this.combat.showText(p.x, p.y - p.radius - 14, 'Kein Mana!', 'info');
         return 'mana';
       }
-      const result = this._execute(def, stats, aim);
+      const ctx = this._castCtx;
+      ctx.fromX = p.x;
+      ctx.fromY = p.y;
+      const result = this._execute(def, emp && emp.damageMult !== 1 ? this._scaled(stats, emp.damageMult) : stats, aim);
       if (result !== true) {
         // false = kein Ziel; Text = eigener Hinweis (z. B. "Keine Seelen in der Nähe")
         if (this.onMessage) this.onMessage(typeof result === 'string' ? result : 'Kein Ziel in Reichweite');
         return 'notarget';
       }
+      if (emp) this.empower = null;
       p.mana -= manaCost;
-      this.cooldowns[id] = stats.cooldown * p.getCooldownMultiplier();
+      const cd = stats.cooldown * p.getCooldownMultiplier();
+      if (max > 1) {
+        this.charges[id] = this.chargesFor(id) - 1;
+        if (this.cooldownFor(id) <= 0) this.cooldowns[id] = cd; // lädt eine Aufladung nach der anderen
+      } else {
+        this.cooldowns[id] = cd;
+      }
       if (this.onCast) this.onCast(id);
+      if (this.talentFx) {
+        ctx.def = def;
+        ctx.stats = stats;
+        ctx.toX = this.motion ? this.motion.toX : p.x;
+        ctx.toY = this.motion ? this.motion.toY : p.y;
+        ctx.aimX = aim.x;
+        ctx.aimY = aim.y;
+        this.talentFx.onCast(ctx);
+      }
       return 'ok';
     }
 
@@ -220,13 +296,20 @@
         case 'dash': {
           let dx = p.moveDirX || 0;
           let dy = p.moveDirY || 0;
+          let distance = stats.distance;
+          if (stats.toAim) {
+            // Teleport/Sprung zur Maus (höchstens distance weit), z. B. Talent „Phasensprung“
+            dx = aim.x - p.x;
+            dy = aim.y - p.y;
+            distance = Math.min(distance, Math.sqrt(dx * dx + dy * dy));
+          }
           if (dx === 0 && dy === 0) {
             dx = Math.cos(p.aimAngle);
             dy = Math.sin(p.aimAngle);
           }
           const len = Math.sqrt(dx * dx + dy * dy);
-          const tx = Math.max(p.radius, Math.min(this.world.width - p.radius, p.x + (dx / len) * stats.distance));
-          const ty = Math.max(p.radius, Math.min(this.world.height - p.radius, p.y + (dy / len) * stats.distance));
+          const tx = Math.max(p.radius, Math.min(this.world.width - p.radius, p.x + (dx / len) * distance));
+          const ty = Math.max(p.radius, Math.min(this.world.height - p.radius, p.y + (dy / len) * distance));
           this._startMotion('dash', tx, ty, stats);
           // Ausweich-/Teleport-Effekt: Rauch am Start, Staub entlang des Weges
           if (this.particles) {
@@ -235,9 +318,15 @@
           }
           this._sound('dash');
           if (stats.nextAttackCrit) p.nextAttackCrit = true;
+          if (stats.nextAttackCritBonus) p.nextAttackCritBonus = stats.nextAttackCritBonus; // Talent „Hinterhalt“
           if (stats.resetAttack) p.attackCooldown = 0;
           break;
         }
+        case 'toggle':
+          // Dauer-Aura um den Spieler, kostet Mana pro Sekunde (z. B. Talent „Wintersturm“)
+          this.toggles[def.id] = { stats, timer: 0, color };
+          this._spawnFx('ring', p.x, p.y, stats.radius, 0.4, color);
+          break;
         case 'summon':
           return this._castSummon(stats, aim);
         case 'command': {
@@ -370,9 +459,20 @@
 
     update(dt, aim) {
       const p = this.player;
+      // Talente können Abklingzeiten schneller laufen lassen (z. B. „Zeitkrümmung“)
+      const cdDt = dt * (1 + (p._talent ? p._talent('cooldownRate') : 0));
       for (const id in this.cooldowns) {
-        if (this.cooldowns[id] > 0) this.cooldowns[id] = Math.max(0, this.cooldowns[id] - dt);
+        if (this.cooldowns[id] > 0) {
+          this.cooldowns[id] = Math.max(0, this.cooldowns[id] - cdDt);
+          // Aufladungen: fertig → +1, und weiter laden, solange nicht voll
+          if (this.cooldowns[id] === 0 && this.charges[id] !== undefined) {
+            const max = this.maxCharges(id);
+            this.charges[id] = Math.min(max, this.charges[id] + 1);
+            if (this.charges[id] < max) this.cooldowns[id] = this.skillTree.getAbilityStats(id).cooldown * p.getCooldownMultiplier();
+          }
+        }
       }
+      this._updateToggles(dt);
       while (this.castQueue.length > 0) this.tryCast(this.castQueue.shift(), aim);
       if (p.dead) {
         this.clear();
@@ -404,6 +504,27 @@
       for (let i = fx.length - 1; i >= 0; i--) {
         fx[i].time += dt;
         if (fx[i].time >= fx[i].duration) this.fx.releaseAt(i);
+      }
+    }
+
+    _updateToggles(dt) {
+      const p = this.player;
+      for (const id in this.toggles) {
+        const t = this.toggles[id];
+        if (!t) continue;
+        const s = t.stats;
+        // abgewählt (z. B. Talent entfernt) oder kein Mana mehr → aus
+        const cost = (s.manaPerSecond || 0) * p.getManaCostMultiplier() * dt;
+        if (p.dead || !this.skillTree.slots.includes(id) || p.mana < cost) {
+          this.toggles[id] = null;
+          continue;
+        }
+        p.mana -= cost;
+        t.timer -= dt;
+        if (t.timer <= 0) {
+          t.timer += s.interval;
+          this.combat.hitArea(p.x, p.y, s.radius, this._damage(s), this._fillOpts(s));
+        }
       }
     }
 
@@ -520,9 +641,13 @@
       out.beastSpeedMult = 1;
       out.beastScale = 1;
       out.aura = null;          // Leuchtfarbe um den Spieler (z. B. Schattenmonarch)
+      out.basicOverride = null; // Verwandlung: Normalangriff ersetzt (z. B. Talent „Bestienform“)
+      out.transformScale = 1;
       let bossSouls = 0;
       for (let i = 0; i < this.buffs.length; i++) {
         const s = this.buffs[i].stats;
+        if (s.basicOverride) out.basicOverride = s.basicOverride;
+        if (s.transformScale) out.transformScale = Math.max(out.transformScale, s.transformScale);
         if (s.minionDamageMult) out.minionDamageMult *= s.minionDamageMult;
         if (s.minionSpeedMult) out.minionSpeedMult *= s.minionSpeedMult;
         if (s.beastDamageMult) out.beastDamageMult *= s.beastDamageMult;
@@ -543,6 +668,9 @@
     // Nach Tod, Laden, Neustart
     clear() {
       for (const id in this.cooldowns) delete this.cooldowns[id];
+      for (const id in this.charges) delete this.charges[id];
+      for (const id in this.toggles) delete this.toggles[id];
+      this.empower = null;
       this.castQueue.length = 0;
       this.zones.releaseAll();
       this.strikes.releaseAll();
@@ -560,6 +688,24 @@
     renderGround(ctx) {
       const list = this.zones.active;
       const t = performance.now() / 1000;
+      // Umschalt-Auren (z. B. Frostwirbel): kreisende Bögen um den Spieler
+      for (const id in this.toggles) {
+        const tg = this.toggles[id];
+        if (!tg) continue;
+        const p = this.player;
+        const ha = G.enemyVisuals.hexAlpha;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, tg.stats.radius, 0, TAU);
+        ctx.fillStyle = ha(tg.color, 0.1);
+        ctx.fill();
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, tg.stats.radius * (0.6 + k * 0.17), t * 3 + k * 2, t * 3 + k * 2 + 1.4);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = ha(tg.color, 0.7 - k * 0.15);
+          ctx.stroke();
+        }
+      }
       for (let i = 0; i < list.length; i++) {
         const z = list[i];
         const s = z.stats;

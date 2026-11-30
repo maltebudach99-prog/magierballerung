@@ -5,7 +5,8 @@
   'use strict';
   const G = (window.G = window.G || {});
 
-  const EMPTY = Object.freeze({ stats: Object.freeze({}), abilityMods: Object.freeze([]), damageMods: Object.freeze([]), effects: Object.freeze([]), stacks: Object.freeze([]) });
+  const NONE = Object.freeze([]);
+  const EMPTY = Object.freeze({ stats: Object.freeze({}), abilityMods: NONE, damageMods: NONE, critMods: NONE, effects: NONE, stacks: NONE, meters: NONE, auras: NONE, conditional: NONE, grants: NONE });
 
   class TalentSystem {
     // classProvider: () => aktuelle Klassen-id; canRespec: () => bool (Umverteilen nur zwischen den Wellen)
@@ -16,6 +17,7 @@
       this.canRespec = () => true;
       this.onChanged = null; // () => void, nach jeder Änderung der Verteilung
       this.version = 0;      // steigt bei jeder Änderung (Caches in SkillTree/TalentEffects)
+      this.dynamic = null;   // laufende Werte (vom TalentEffectSystem gesetzt)
       this._agg = null;
       this._aggKey = '';
       this.reset();
@@ -249,7 +251,7 @@
       this._aggClass = cls;
       this._aggPage = page;
       this._aggVersion = this.version;
-      const out = { stats: {}, abilityMods: [], damageMods: [], effects: [], stacks: [] };
+      const out = { stats: {}, abilityMods: [], damageMods: [], critMods: [], effects: [], stacks: [], meters: [], auras: [], conditional: [], grants: [] };
       for (const id of Object.keys(page.points)) {
         const e = this.info(id);
         if (!e) continue;
@@ -276,21 +278,45 @@
       if (src.damageMods) for (const m of src.damageMods) out.damageMods.push(m);
       if (src.effects) for (const fx of src.effects) out.effects.push({ talentId: talent.id, def: fx });
       if (src.stacks) out.stacks.push({ talentId: talent.id, def: src.stacks });
+      if (src.meters) for (const m of src.meters) out.meters.push({ talentId: talent.id, def: m });
+      if (src.auras) for (const a of src.auras) out.auras.push({ talentId: talent.id, def: a });
+      if (src.conditional) for (const c of src.conditional) out.conditional.push({ talentId: talent.id, def: c, n });
+      if (src.critMods) for (const m of src.critMods) out.critMods.push(m);
+      if (src.grants && !out.grants.includes(src.grants)) out.grants.push(src.grants);
     }
 
+    // Durch Talente freigeschaltete Fähigkeiten (ids)
+    grants() {
+      return this.aggregate().grants;
+    }
+
+    // Laufende Werte aus bedingten Talenten/Stärkungen (setzt das TalentEffectSystem)
+    setDynamic(stats) {
+      this.dynamic = stats;
+    }
+
+    // Fester Wert aus der Verteilung + laufender Wert (bedingte Talente, Stärkungen, Stapel)
     stat(name) {
-      return this.aggregate().stats[name] || 0;
+      const v = this.aggregate().stats[name] || 0;
+      const d = this.dynamic;
+      return d && d[name] ? v + d[name] : v;
     }
 
-    // Änderungen für eine Fähigkeit (def) bzw. den Normalangriff (def = null, attack = Angriffswerte)
+    // Änderungen für eine Fähigkeit (def) bzw. den Normalangriff (def = null, attack = Angriffswerte).
+    // Ziele: Fähigkeits-id | '@all' | '@basic' | '@melee' | '@projectile' (Fähigkeiten dieses Typs + passender
+    // Normalangriff) | '@type:<typ>' | '@element:<element>' (z. B. '@element:fire')
     abilityModsFor(def, attack) {
       const list = this.aggregate().abilityMods;
       const out = [];
+      const type = def ? def.type : attack && attack.type;
       for (const m of list) {
-        if (m.target === '@all') out.push(m);
-        else if (def && m.target === def.id) out.push(m);
-        else if (!def && m.target === '@basic') out.push(m);
-        else if (m.target === '@melee' && (def ? def.type === 'melee' : attack && attack.type === 'melee')) out.push(m);
+        const t = m.target;
+        if (t === '@all') out.push(m);
+        else if (def && t === def.id) out.push(m);
+        else if (!def && t === '@basic') out.push(m);
+        else if ((t === '@melee' && type === 'melee') || (t === '@projectile' && type === 'projectile')) out.push(m);
+        else if (def && t.startsWith('@type:') && t.slice(6) === def.type) out.push(m);
+        else if (def && t.startsWith('@element:') && G.effectData && G.effectData.abilityElements[def.id] === t.slice(9)) out.push(m);
       }
       return out;
     }

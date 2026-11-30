@@ -494,6 +494,36 @@
   function drawStatuses(ctx, e, x, y, r) {
     const t = e.animTime;
     if (e.slowTime > 0) circle(ctx, x, y, r + 3, 'rgba(111, 195, 255, 0.22)', 'rgba(159, 224, 255, 0.8)', 2);
+    // Eingefroren (Talente): Eisschicht über dem Gegner
+    if (e.frozenTime > 0 && e.stunTime > 0) circle(ctx, x, y, r + 1, 'rgba(190, 235, 255, 0.55)', '#e6f7ff', 2);
+    // Markierungen/Flüche: Raute in der Farbe der Markierung über dem Kopf
+    if (e.markCount > 0 && e.marks) {
+      let k = 0;
+      for (const id in e.marks) {
+        const m = e.marks[id];
+        if (m.time <= 0) continue;
+        const mx = x - 6 + k * 12;
+        const my = y - r - 14;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 5);
+        ctx.lineTo(mx + 4, my);
+        ctx.lineTo(mx, my + 5);
+        ctx.lineTo(mx - 4, my);
+        ctx.closePath();
+        ctx.fillStyle = m.color;
+        ctx.fill();
+        k++;
+      }
+    }
+    // Gestapelte Zustände: Anzahl neben dem Gegner
+    const stacks = Math.max(e.burnTime > 0 ? e.burnStacks : 0, e.bleedTime > 0 ? e.bleedStacks : 0, e.poisonTime > 0 ? e.poisonStacks : 0);
+    if (stacks > 1) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×' + stacks, x + r + 3, y - r * 0.4);
+    }
     if (e.burnTime > 0) {
       for (let k = 0; k < 3; k++) {
         const a = t * 3 + k * 2.1;

@@ -53,9 +53,14 @@
       this.shieldCooldown = 0;     // Kosmischer Schild
       this.lastStandCooldown = 0;  // Letzter Widerstand
       this.passiveInvuln = 0;
-      this.buffs = { damageMult: 1, attackSpeedMult: 1, damageTakenMult: 1, moveSpeedMult: 1, lifesteal: 0, invulnerable: false, minionDamageMult: 1, minionSpeedMult: 1, beastDamageMult: 1, beastSpeedMult: 1, beastScale: 1, aura: null };
+      this.buffs = { damageMult: 1, attackSpeedMult: 1, damageTakenMult: 1, moveSpeedMult: 1, lifesteal: 0, invulnerable: false, minionDamageMult: 1, minionSpeedMult: 1, beastDamageMult: 1, beastSpeedMult: 1, beastScale: 1, aura: null, basicOverride: null, transformScale: 1 };
       this.movementLocked = false; // Sprung/Rolle bewegt den Spieler selbst
       this.nextAttackCrit = false;
+      this.nextAttackCritBonus = 0; // Talent: zusätzlicher Krit-Schaden für den garantierten Krit
+      this.shield = 0;             // Talent-Schild (fängt Schaden ab), läuft nach shieldTime ab
+      this.shieldTime = 0;
+      this.invisibleTime = 0;      // Talent: Gegner verlieren dich
+      this.undyingTime = 0;        // Talent: kann in dieser Zeit nicht unter 1 Leben fallen
       this.renderLift = 0;         // Höhe beim Sprung (nur Darstellung)
       this.onDamaged = null;    // (betrag) => void, z. B. Schadenszahl anzeigen
 
@@ -166,8 +171,9 @@
       return (this.upgrades ? this.upgrades.lifesteal() : 0) + this.buffs.lifesteal + this._talent('lifesteal');
     }
 
-    // Normalangriff inkl. Verbesserungen aus dem Fähigkeitenbaum
+    // Normalangriff inkl. Verbesserungen aus dem Fähigkeitenbaum (Verwandlung ersetzt ihn für die Dauer)
     getBasicAttack() {
+      if (this.buffs.basicOverride) return this.buffs.basicOverride;
       if (this.skillTree && this.skillTree.classId === this.classId) return this.skillTree.getBasicAttack();
       return this.classDef.attack;
     }
@@ -222,6 +228,18 @@
       return v;
     }
 
+    consumeNextAttackCritBonus() {
+      const v = this.nextAttackCritBonus;
+      this.nextAttackCritBonus = 0;
+      return v;
+    }
+
+    // Schild aus Talenten (Betrag, Dauer); ein neuer Schild ersetzt einen schwächeren
+    addShield(amount, duration) {
+      if (amount > this.shield) this.shield = amount;
+      this.shieldTime = Math.max(this.shieldTime, duration);
+    }
+
     _computeMaxHp() {
       const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
@@ -248,7 +266,8 @@
     }
 
     // Schaden nach Rüstung und Stärkungen. Gibt den tatsächlich erlittenen Schaden zurück.
-    takeDamage(amount, effect) {
+    // attacker: angreifender Gegner bei Nahkampf/Ansturm (für Talente wie „Dornenpanzer“), sonst leer
+    takeDamage(amount, effect, attacker) {
       if (this.dead || !this.classDef || this.buffs.invulnerable || this.passiveInvuln > 0) return 0;
       const P = G.itemData ? G.itemData.passives : null;
       // Passive Effekte der Ausrüstung (MIMO)
@@ -263,17 +282,32 @@
       }
       if (this.talentFx && this.talentFx.beforeDamaged(amount)) return 0; // z. B. Talent „Parade“
       const armor = this.getArmor();
-      const dealt = amount * (1 - armor / (armor + this.cfg.armorConstant)) * this.buffs.damageTakenMult;
+      let dealt = amount * (1 - armor / (armor + this.cfg.armorConstant)) * this.buffs.damageTakenMult * Math.max(0.1, 1 + this._talent('damageTaken'));
+      // Talente: Teil des Schadens vom Mana abziehen, dann Schild
+      const ms = this._talent('manaShield');
+      if (ms > 0 && this.mana > 0) {
+        const fromMana = Math.min(this.mana, dealt * ms);
+        this.mana -= fromMana;
+        dealt -= fromMana;
+      }
+      if (this.shield > 0) {
+        const absorbed = Math.min(this.shield, dealt);
+        this.shield -= absorbed;
+        dealt -= absorbed;
+      }
       this.hp -= dealt;
+      if (this.undyingTime > 0 && this.hp < 1) this.hp = 1;
       this.hurtFlash = 0.15;
       if (effect) this.applyEffect(effect);
       if (this.onDamaged) this.onDamaged(dealt);
+      if (this.talentFx) this.talentFx.onHurt(dealt, attacker || null);
       if (this.hp <= 0) this._lethal();
       return dealt;
     }
 
-    // Tödlicher Schaden: "Letzter Widerstand" rettet einmal alle 90 s
+    // Tödlicher Schaden: Talente (z. B. „Phönixfeder“), dann "Letzter Widerstand" (einmal alle 90 s)
     _lethal() {
+      if (this.talentFx && this.talentFx.onLethal()) return;
       if (this.hasPassive('lastStand') && this.lastStandCooldown <= 0) {
         const p = G.itemData.passives.lastStand;
         this.hp = 1;
@@ -292,7 +326,7 @@
         this.poisonDps = this.poisonTime > 0 ? Math.max(this.poisonDps, effect.poison.dps) : effect.poison.dps;
         this.poisonTime = Math.max(this.poisonTime, effect.poison.duration);
       }
-      if (effect.slow) {
+      if (effect.slow && this._talent('slowImmune') <= 0) {
         this.slowFactor = this.slowTime > 0 ? Math.min(this.slowFactor, effect.slow.factor) : effect.slow.factor;
         this.slowTime = Math.max(this.slowTime, effect.slow.duration);
       }
@@ -301,7 +335,7 @@
     heal(amount) {
       if (this.dead || !this.classDef) return 0;
       const before = this.hp;
-      this.hp = Math.min(this.maxHp, this.hp + amount);
+      this.hp = Math.min(this.maxHp, this.hp + amount * (1 + this._talent('healingReceived')));
       return this.hp - before;
     }
 
@@ -333,6 +367,10 @@
       this.shieldCooldown = 0;
       this.lastStandCooldown = 0;
       this.passiveInvuln = 0;
+      this.nextAttackCritBonus = 0;
+      this.shield = this.shieldTime = 0;
+      this.invisibleTime = 0;
+      this.undyingTime = 0;
     }
 
     clearClass() {
@@ -383,6 +421,15 @@
       if (this.lastStandCooldown > 0) this.lastStandCooldown -= dt;
       if (this.passiveInvuln > 0) this.passiveInvuln -= dt;
       if (this.hasPassive('infinity')) this.heal(this.maxHp * G.itemData.passives.infinity.regen * dt);
+      // Talente: Regeneration (Anteil max. Leben pro Sekunde), Schild, Unsichtbarkeit, Unbeugsam
+      const regen = this._talent('hpRegen');
+      if (regen > 0 && !this.dead) this.heal(this.maxHp * regen * dt);
+      if (this.shieldTime > 0) {
+        this.shieldTime -= dt;
+        if (this.shieldTime <= 0) this.shield = 0;
+      }
+      if (this.invisibleTime > 0) this.invisibleTime -= dt;
+      if (this.undyingTime > 0) this.undyingTime -= dt;
       if (this.poisonTime > 0) {
         this.poisonTime -= dt;
         this.hp -= this.poisonDps * dt;
@@ -488,7 +535,16 @@
       }
 
       if (this.dead) ctx.globalAlpha = 0.4;
+      else if (this.invisibleTime > 0) ctx.globalAlpha = 0.3; // Talent: unsichtbar
       else if (this.buffs.invulnerable) ctx.globalAlpha = 0.6;
+      // Talent-Schild: heller Ring, Dicke nach verbleibendem Schild
+      if (this.shield > 0) {
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius + 8, 0, Math.PI * 2);
+        ctx.lineWidth = 2 + Math.min(4, (this.shield / Math.max(1, this.maxHp)) * 20);
+        ctx.strokeStyle = 'rgba(200, 230, 255, 0.85)';
+        ctx.stroke();
+      }
       // Zustandsringe: grün = vergiftet, blau = verlangsamt
       if (this.poisonTime > 0 || this.slowTime > 0) {
         ctx.beginPath();
@@ -510,6 +566,14 @@
       }
       // Leichtes Wippen beim Laufen
       const bob = this.moving ? Math.abs(Math.sin(this.walkPhase)) * 1.5 : 0;
+      // Verwandlung (Talente): Figur größer zeichnen
+      const tScale = this.buffs.transformScale || 1;
+      if (tScale !== 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(tScale, tScale);
+        ctx.translate(-x, -y);
+      }
       // Ausrüstung auch bei pausiertem Spiel sofort zeigen (nur Versionsvergleich, baut nur bei Änderung neu)
       this.refreshLook();
       if (this.look && G.equipmentLook) {
@@ -523,6 +587,7 @@
         if (G.equipmentLook) G.equipmentLook.drawPlainFeet(ctx, this.classDef, x, y, this.radius, this.aimAngle, this.walkPhase);
         G.classVisuals.draw(ctx, this.classDef, x, y - bob, this.radius, this.aimAngle, this.attackAngle, this.attackProgress());
       }
+      if (tScale !== 1) ctx.restore();
       if (this.hurtFlash > 0) {
         ctx.beginPath();
         ctx.arc(x, y, this.radius, 0, Math.PI * 2);

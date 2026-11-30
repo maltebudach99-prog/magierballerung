@@ -16,12 +16,14 @@
       this.particles = null; // optional: G.ParticleSystem
       this.onMessage = null; // (text) => void
       this.pool = new G.Pool(
-        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0 }),
+        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0, category: '' }),
         8,
         data.servants.maxHard + 8
       );
       this.souls = new G.Pool(() => ({ x: 0, y: 0, life: 0, enemyId: '', category: '', age: 0 }), 8, data.souls.max);
-      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true };
+      // Treffer der Verbündeten: noProc (keine Item-Effekte/Lebensraub), Quelle 'ally' für Talente
+      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true, source: 'ally', allyKind: '' };
+      this.talentFx = null; // optional: Talent-Ereignisse (Diener erweckt/verschwunden)
       this._env = {
         player, combat, opts: this._opts, homeX: 0, homeY: 0, damageMult: 1, speedMult: 1, focus: null,
         snap: (e) => this._snap(e),
@@ -90,7 +92,12 @@
         if (dx * dx + dy * dy > radius * radius) continue;
         const def = this._servantDef(s.enemyId);
         const boss = s.category === 'boss' || s.category === 'miniboss';
-        if (this._spawn('servant', def, s.x, s.y, boss ? Math.min(duration, 8) : duration, power)) raised++;
+        const servant = this._spawn('servant', def, s.x, s.y, boss ? Math.min(duration, 8) : duration, power);
+        if (servant) {
+          raised++;
+          servant.category = s.category;
+          if (this.talentFx) this.talentFx.event('servantRaised', servant);
+        }
         this.souls.releaseAt(i);
       }
       return raised;
@@ -143,7 +150,10 @@
       s.anim = Math.random() * 5;
       s.cooldown = 0.4 + Math.random() * 0.3;
       s.lunge = 0;
-      s.life = s.maxLife = duration;
+      // Talent: Diener/gerufene Wesen halten länger
+      const t = this.player._talent ? this.player._talent('minionDuration') : 0;
+      s.life = s.maxLife = kind === 'beast' ? duration : duration * (1 + t);
+      s.category = '';
       s.power = power || 1;
       s.focus = null;
       s.fade = 0;
@@ -165,7 +175,9 @@
       b.lunge = 0.35;
       b.focus = target;
       b.cooldown = 0.3;
-      opts.noProc = true;
+      opts.noProc = true;    // Biss der Bestie: wie alle Verbündeten-Treffer (opts wird von _fillOpts neu gesetzt)
+      opts.source = 'ally';
+      opts.allyKind = 'beast';
       this.combat.hitArea(target.x, target.y, radius, damage, opts);
       this.combat.spawnEffect('explosion', target.x, target.y, radius, 0.3, '#ffb36b');
       return true;
@@ -233,6 +245,7 @@
         s.life -= dt;
         if (s.life <= 0) {
           if (this.particles) this.particles.burst('shadowSmoke', s.x, s.y, 8);
+          if (this.talentFx) this.talentFx.event('allyExpired', s); // z. B. Talent „Knochenbersten“
           this.pool.releaseAt(i);
           continue;
         }
@@ -243,9 +256,14 @@
         env.homeX = p.x + Math.cos(slot) * dist;
         env.homeY = p.y + Math.sin(slot) * dist;
         env.focus = s.focus;
-        const minionBuff = s.kind === 'beast' ? (b.beastDamageMult || 1) : (b.minionDamageMult || 1);
-        env.damageMult = s.power * minionBuff;
-        env.speedMult = s.kind === 'beast' ? (b.beastSpeedMult || 1) : (b.minionSpeedMult || 1);
+        const beast = s.kind === 'beast';
+        const minionBuff = beast ? (b.beastDamageMult || 1) : (b.minionDamageMult || 1);
+        // Talente: Diener-/Bestienschaden und -tempo
+        const tDmg = p._talent ? p._talent(beast ? 'beastDamage' : 'minionDamage') : 0;
+        const tSpd = p._talent ? p._talent(beast ? 'beastSpeed' : 'minionSpeed') : 0;
+        env.damageMult = s.power * minionBuff * (1 + tDmg);
+        env.speedMult = (beast ? (b.beastSpeedMult || 1) : (b.minionSpeedMult || 1)) * (1 + tSpd);
+        env.opts.allyKind = s.kind;
         G.allyAI.update(s, s.def, dt, env);
         // Schattenaura der Diener (Partikel zählen zum Qualitäts-Limit)
         if (this.particles && s.kind !== 'beast' && s.visual.glow === this.data.servants.palette.glow) {

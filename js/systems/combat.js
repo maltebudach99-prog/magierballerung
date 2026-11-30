@@ -9,6 +9,14 @@
   const TAU = Math.PI * 2;
   const DEG = Math.PI / 180;
 
+  const DOT_KINDS = ['burn', 'poison', 'bleed'];
+  // Talentwerte je Zustand (vorberechnet, keine Zeichenketten pro Treffer)
+  const DOT_KEYS = {
+    burn: { damage: 'burnDamage', duration: 'burnDuration', stacks: 'burnStacks' },
+    poison: { damage: 'poisonDamage', duration: 'poisonDuration', stacks: 'poisonStacks' },
+    bleed: { damage: 'bleedDamage', duration: 'bleedDuration', stacks: 'bleedStacks' },
+  };
+
   const EXPLOSION_COLORS = {
     magicBolt: '#7fe3ff',
     fireball: '#ff9a3a',
@@ -37,6 +45,8 @@
       // Wiederverwendetes Optionsobjekt für Normalangriffe (keine Allokation pro Angriff)
       this._basicOpts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
       this.talentFx = null; // optional: G.TalentEffectSystem (Talent-Schaden und -Auslöser)
+      this.onTrail = null;  // (trailSpec, x, y) – Bodenspur von Geschossen (Talente)
+      this.onImpact = null; // ({ spec, x, y, damage, dirX, dirY, target }) – Wirkung beim Aufprall (Talente)
       // Schaden aus passiven Item-Effekten löst selbst keine weiteren Effekte aus (noProc)
       this._procOpts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true };
       // Optionale Anzeige-Helfer (Partikel, Klang, Bildschirmwackeln) – ohne sie läuft alles gleich
@@ -91,6 +101,8 @@
       opts.critChance = player.getCritChance() + (attack.critBonus || 0);
       opts.critMultiplier = player.getCritMultiplier();
       opts.guaranteedCrit = player.consumeNextAttackCrit();
+      // Talent „Hinterhalt“: der garantierte Krit nach einem Ausweichschritt trifft stärker
+      opts.extraCritMult = opts.guaranteedCrit ? player.consumeNextAttackCritBonus() : 0;
       opts.effects = attack.effects || null;
       // Element der angelegten Waffe färbt den Normalangriff (z. B. Vulkan-Stab → Feuer)
       opts.element = player.getWeaponElement ? player.getWeaponElement() : null;
@@ -131,17 +143,20 @@
     // opts: { critChance, critMultiplier, guaranteedCrit?, extraCritMult?, effects?,
     //         executeThreshold?, executeMultiplier? }. Gibt den Schaden zurück.
     dealDamage(target, baseDamage, opts) {
-      const crit = !!opts.guaranteedCrit || Math.random() < opts.critChance;
-      let mult = crit ? opts.critMultiplier + (opts.extraCritMult || 0) : 1;
-      // Talente: bedingter Schaden (z. B. gegen Elite, Fähigkeitsschaden, Stapel) – nur eigene Treffer
+      // Talente: bedingter Schaden/Krit (z. B. gegen Elite, Fähigkeitsschaden, Stapel) – nur eigene Treffer
       const talentHit = !opts.noProc && this.talentFx;
+      const critBonus = talentHit ? this.talentFx.critBonus(target, opts) : 0;
+      const crit = !!opts.guaranteedCrit || Math.random() < opts.critChance + critBonus;
+      let mult = crit ? opts.critMultiplier + (opts.extraCritMult || 0) : 1;
       if (talentHit) mult *= this.talentFx.damageFactor(target, opts);
+      if (target.markTaken !== undefined && target.markTaken !== 1) mult *= target.markTaken; // Markierungen (alle Quellen)
       const executing = opts.executeThreshold > 0 && target.maxHp > 0 && target.hp / target.maxHp <= opts.executeThreshold;
       if (executing) mult *= opts.executeMultiplier;
       const amount = Math.round(baseDamage * mult);
       const wasAlive = target.isAlive();
+      target.lastHitSplash = !!opts.splash;
       target.takeDamage(amount);
-      if (opts.effects && target.applyStatus && target.isAlive()) target.applyStatus(opts.effects);
+      if (opts.effects && target.applyStatus && target.isAlive()) this.applyStatusFromPlayer(target, opts.effects, opts);
       this.damageNumbers.spawn(target.x, target.y - target.radius - 6, crit || executing ? `${amount}!` : String(amount), crit || executing ? 'crit' : 'normal');
       const pl = this.player;
       // Treffer-Feedback: Aufblitzen (takeDamage), leichter Rückschlag, Partikel, Klang
@@ -156,13 +171,58 @@
         this.audio.play(crit ? 'crit' : 'hit');
       }
       if (crit && this.camera && amount >= (target.maxHp || Infinity) * 0.25) this.camera.shake(0.12);
-      if (pl) {
+      const killed = wasAlive && !target.isAlive();
+      if (pl && !opts.noProc) {
+        // Lebensraub nur aus eigenen Treffern (Patch 0.2: nicht mehr aus Schaden von Verbündeten/Folgeeffekten)
         const ls = pl.getLifesteal();
         if (ls > 0) pl.heal(amount * ls);
-        if (!opts.noProc && pl.equipment) this._itemProcs(target, amount, crit, wasAlive && !target.isAlive());
+        if (pl.equipment) this._itemProcs(target, amount, crit, killed);
       }
-      if (talentHit) this.talentFx.onHit(target, amount, crit, wasAlive && !target.isAlive(), opts);
+      if (talentHit) this.talentFx.onHit(target, amount, crit, killed, opts);
+      else if (this.talentFx && opts.source === 'ally') this.talentFx.onAllyHit(target, amount, crit, killed, opts);
       return amount;
+    }
+
+    // Zustände aus Angriffen des Spielers und seiner Verbündeten: Schaden über Zeit wächst mit dem
+    // Spielerschaden (Patch 0.2) und mit Talenten; Dauer ebenfalls über Talente. Keine Allokation (Zwischenspeicher).
+    applyStatusFromPlayer(target, effects, opts) {
+      const pl = this.player;
+      if (!pl || !pl.classDef) {
+        target.applyStatus(effects, opts && opts.element);
+        return;
+      }
+      const s = this._statusScratch || (this._statusScratch = {
+        burn: { dps: 0, duration: 0, stacks: 0 }, poison: { dps: 0, duration: 0, stacks: 0 }, bleed: { dps: 0, duration: 0, stacks: 0 },
+        slow: { factor: 1, duration: 0 }, stun: { duration: 0, freeze: false }, mark: null,
+      });
+      const out = this._statusOut || (this._statusOut = {});
+      for (const k in out) out[k] = undefined;
+      const dmg = pl.getDamageMultiplier();
+      const dot = pl._talent('dotDamage');
+      for (let i = 0; i < DOT_KINDS.length; i++) {
+        const k = DOT_KINDS[i];
+        const e = effects[k];
+        if (!e) continue;
+        const keys = DOT_KEYS[k];
+        const o = s[k];
+        o.dps = e.dps * dmg * (1 + dot + pl._talent(keys.damage));
+        o.duration = e.duration * (1 + pl._talent(keys.duration));
+        o.stacks = Math.max(e.stacks || 0, pl._talent(keys.stacks));
+        out[k] = o;
+      }
+      if (effects.slow) {
+        s.slow.factor = Math.max(0.05, effects.slow.factor * (1 - pl._talent('slowStrength')));
+        s.slow.duration = effects.slow.duration * (1 + pl._talent('slowDuration'));
+        out.slow = s.slow;
+      }
+      if (effects.stun) {
+        s.stun.duration = effects.stun.duration * (1 + pl._talent('stunDuration'));
+        s.stun.freeze = !!effects.stun.freeze;
+        out.stun = s.stun;
+      }
+      if (effects.mark) out.mark = effects.mark;
+      target.applyStatus(out, opts && opts.element);
+      if (this.talentFx && target.isAlive()) this.talentFx.onStatusApplied(target, out, opts);
     }
 
     // Passive Effekte der MIMO-Items
@@ -303,6 +363,20 @@
       }
     }
 
+    // Zielsuchende Geschosse (Talente): drehen sich zum nächsten Ziel in der Nähe (homing = Drehrate in rad/s)
+    _steer(p, dt) {
+      const t = this.nearestTarget(p.x, p.y, 450, p.hitList.length ? p.hitList : null);
+      if (!t) return;
+      const want = Math.atan2(t.y - p.y, t.x - p.x);
+      const cur = Math.atan2(p.dirY, p.dirX);
+      let diff = want - cur;
+      while (diff > Math.PI) diff -= TAU;
+      while (diff < -Math.PI) diff += TAU;
+      const step = Math.max(-p.homing * dt, Math.min(p.homing * dt, diff));
+      p.dirX = Math.cos(cur + step);
+      p.dirY = Math.sin(cur + step);
+    }
+
     // Erstes noch nicht getroffene Ziel auf dem Weg des Projektils in diesem Tick (Strecken-Test,
     // damit schnelle Pfeile nicht durch kleine Ziele "durchtunneln").
     _findProjectileHit(p) {
@@ -330,9 +404,19 @@
       this._hitSoundsThisTick = 0;
       const list = this.projectiles.active;
       const P = this.particles;
+      const impacts = this._impactQueue || (this._impactQueue = []);
       for (let i = list.length - 1; i >= 0; i--) {
         const p = list[i];
+        if (p.homing > 0) this._steer(p, dt);
         const alive = p.update(dt);
+        // Talente: Bodenspur (z. B. brennender Boden hinter dem Feuerball)
+        if (p.trail && this.onTrail) {
+          p.trailDist += p.speed * dt;
+          if (p.trailDist >= p.trail.every) {
+            p.trailDist = 0;
+            this.onTrail(p.trail, p.x, p.y);
+          }
+        }
         // Flugspur je Element (Glut, Frost, Funken, Regenbogen …)
         if (P && p.element) {
           p.trailTimer -= dt;
@@ -352,6 +436,11 @@
             this.spawnEffect('spark', p.x, p.y, 10, 0.15, p.element && G.effectData && G.effectData.elements[p.element] && p.element !== 'rainbow' ? G.effectData.elements[p.element].color : undefined);
           }
           p.hitList.push(target);
+          // Talente: Wirkung beim ersten Aufprall (Splitter, Giftwolke …) – nach der Schleife ausführen
+          if (p.onImpact && this.onImpact) {
+            impacts.push({ spec: p.onImpact, x: p.x, y: p.y, damage: p.damage, dirX: p.dirX, dirY: p.dirY, target });
+            p.onImpact = null;
+          }
           if (p.pierce === 0) {
             this.projectiles.releaseAt(i);
             continue;
@@ -364,6 +453,8 @@
           this.projectiles.releaseAt(i);
         }
       }
+      for (let k = 0; k < impacts.length; k++) this.onImpact(impacts[k]);
+      impacts.length = 0;
 
       const effects = this.effects.active;
       for (let i = effects.length - 1; i >= 0; i--) {

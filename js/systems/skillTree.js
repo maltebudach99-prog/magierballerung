@@ -7,6 +7,8 @@
   'use strict';
   const G = (window.G = window.G || {});
 
+  const EMPTY_LIST = Object.freeze([]);
+
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
   }
@@ -29,15 +31,26 @@
     }
   }
 
-  // Talent-Änderungen: add wie Meilensteine, mult als Anteil auf vorhandene Zahlen (0.04 = +4 %)
+  // Talent-Änderungen: add wie Meilensteine (pierce −1 = „durchbohrt alle“ bleibt erhalten),
+  // mult als Anteil auf vorhandene Zahlen (0.04 = +4 %); Schlüssel mit Punkt für verschachtelte Werte
+  // (z. B. 'projectile.range' beim Normalangriff des Magiers)
   function applyMods(target, mods) {
     if (!mods) return;
     for (let i = 0; i < mods.length; i++) {
       const m = mods[i];
-      if (m.add) applyChanges(target, m.add);
+      if (m.add) {
+        const allPierce = target.pierce === -1;
+        const allPierceProj = !!target.projectile && target.projectile.pierce === -1;
+        applyChanges(target, m.add);
+        if (allPierce) target.pierce = -1;
+        if (allPierceProj) target.projectile.pierce = -1;
+      }
       if (m.mult) {
         for (const key of Object.keys(m.mult)) {
-          if (typeof target[key] === 'number') target[key] *= 1 + m.mult[key];
+          const dot = key.indexOf('.');
+          const obj = dot > 0 ? target[key.slice(0, dot)] : target;
+          const k = dot > 0 ? key.slice(dot + 1) : key;
+          if (obj && typeof obj[k] === 'number') obj[k] *= 1 + m.mult[key];
         }
       }
     }
@@ -57,6 +70,7 @@
 
   function computeAbilityStats(def, rank, mods) {
     const s = clone(def.params);
+    s.abilityId = def.id;
     s.cooldown = def.cooldown;
     s.manaCost = def.manaCost || 0;
     if (G.effectData) s.element = G.effectData.abilityElements[def.id] || 'physical'; // Farbe/Partikel
@@ -140,13 +154,25 @@
       return this.progression ? this.progression.level : 1;
     }
 
+    // Fähigkeiten der Klasse + durch Talente freigeschaltete (talentOnly)
     abilities() {
-      return this.classId ? this.data.byClass[this.classId] : [];
+      if (!this.classId) return [];
+      const base = this.data.byClass[this.classId];
+      const granted = this.grantedAbilities();
+      return granted.length ? base.concat(granted) : base;
+    }
+
+    grantedAbilities() {
+      const list = this.data.talentAbilities && this.data.talentAbilities[this.classId];
+      if (!list || !this.mods || !this.mods.grants) return EMPTY_LIST;
+      const g = this.mods.grants();
+      return g.length ? list.filter((d) => g.includes(d.id)) : EMPTY_LIST;
     }
 
     isUnlocked(id) {
       const def = this.data.byId[id];
-      return !!def && def.classId === this.classId && def.unlockLevel <= this.level();
+      if (!def || def.classId !== this.classId || def.unlockLevel > this.level()) return false;
+      return !def.talentOnly || (!!this.mods && !!this.mods.grants && this.mods.grants().includes(id));
     }
 
     autoRank(id, level = this.level()) {
@@ -293,13 +319,15 @@
       } else {
         for (const id of Object.keys(this.legacyRanks)) this.autoSlotted.push(id);
       }
+      // Plätze: jede Fähigkeit dieser Klasse übernehmen. Ob sie freigeschaltet ist (Stufe, Talent), prüft sync() –
+      // main.js ruft es nach dem Laden auf, wenn auch Talente und Klasse feststehen.
       if (Array.isArray(d.slots)) {
         for (let i = 0; i < this.slots.length; i++) {
           const id = d.slots[i];
-          if (id && this.rank(id) > 0 && !this.slots.includes(id)) this.slots[i] = id;
+          const def = id && this.data.byId[id];
+          if (def && def.classId === d.classId && !this.slots.includes(id)) this.slots[i] = id;
         }
       }
-      this.sync();
       this._invalidate();
     }
   }

@@ -52,7 +52,8 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 ### 0.2 – Talente (in Arbeit)
 - ✔ Fähigkeiten steigen automatisch mit der Stufe, Punkte fließen in Talente (Etappe A)
 - ✔ Talentsystem: Punkte aus Stufe + Welt-Endbossen (max. 30), 2 Seiten pro Klasse, Speichern/Migration, Menü für Desktop/Handy (Etappe A)
-- Talentbaum: 3 Bäume pro Klasse, 6 Ebenen, Schlüsselsteine – für alle 5 Klassen (Etappen B–D, erster Baum Krieger „Waffen“ fertig)
+- ✔ Talent-Bausteine (Etappe B): Auslöser, Bedingungen, ~25 Wirkungen, Stapel, Ladeanzeigen, Auren, Fallen, Markierungen/Flüche, eingefroren, Aufladungen, Talent-Fähigkeiten, Verwandlung, Unsichtbarkeit; Schaden über Zeit skaliert mit dem Spielerschaden, Boss-Vorwarnungen nicht mehr abbrechbar
+- Talentbäume: 3 Bäume pro Klasse, 6 Ebenen, Schlüsselsteine – für alle 5 Klassen (Etappen C–D, erster Baum Krieger „Waffen“ fertig)
 - Balance-Durchgang (Etappe F)
 - Details: `docs/talentkatalog-0.2.md`, `docs/patch-0.2-plan.md`
 - Verschoben nach 0.3 (Beschluss 30.11.2026): Klassen-Meisterschaft, Verbündete mit Leben, 3. Talentseite

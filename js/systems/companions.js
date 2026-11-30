@@ -16,7 +16,7 @@
       this.world = world;
       this.onUnlock = null; // (def, quelle) => void
       this.entity = { x: 0, y: 0, prevX: 0, prevY: 0, radius: data.radius, facing: 0, anim: 0, cooldown: 0, lunge: 0 };
-      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true };
+      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true, source: 'ally', allyKind: 'companion' };
       this._collector = { x: 0, y: 0, radius: 0, magnet: 0, types: null };
       this._env = {
         player, combat, opts: this._opts, homeX: 0, homeY: 0, damageMult: 1, speedMult: 1, focus: null,
@@ -141,6 +141,7 @@
       const back = p.aimAngle + Math.PI + 0.7; // Platz schräg hinter dem Spieler
       env.homeX = p.x + Math.cos(back) * 46;
       env.homeY = p.y + Math.sin(back) * 46;
+      env.damageMult = 1 + (p._talent ? p._talent('companionDamage') : 0); // Talent z. B. „Wildes Herz“
       G.allyAI.update(e, def, dt, env);
       // Passive Heilung
       const regen = this._passive('hpRegen');

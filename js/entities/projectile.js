@@ -26,6 +26,13 @@
       this.hitList = [];        // bereits getroffene Ziele (für durchbohrende Geschosse)
       this.effects = null;
       this.source = null;
+      this.abilityId = null;
+      this.allyKind = '';
+      this.homing = 0;
+      this.trail = null;
+      this.trailDist = 0;
+      this.onImpact = null;
+      this.splash = false;
       this.guaranteedCrit = false;
       this.extraCritMult = 0;
       this.executeThreshold = 0;
@@ -38,6 +45,14 @@
     launch(spec, x, y, dirX, dirY, damage, damageType, stats) {
       this.noProc = !!stats.noProc; // z. B. Begleiter: lösen keine Item-Effekte aus
       this.source = stats.source || null; // basic | ability | talent (für Talente)
+      this.abilityId = stats.abilityId || null;
+      this.allyKind = stats.allyKind || '';
+      // Talente: zielsuchend (Drehrate rad/s), Bodenspur, Wirkung beim Aufprall, Explosion zählt als „splash“
+      this.homing = spec.homing || 0;
+      this.trail = spec.trail || null;
+      this.trailDist = 0;
+      this.onImpact = spec.onImpact || null;
+      this.splash = (spec.splashRadius || 0) > 0 || !!stats.splash;
       // Element (Farbe, Spur- und Einschlagpartikel): Fähigkeit oder angelegte Waffe
       this.element = stats.element || spec.element || null;
       this.trailTimer = 0;

@@ -12,9 +12,19 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 - Erster Talentbaum: „Waffen“ für den Krieger – mit Blutungen, Paraden, Klingenwellen und mehr.
 - Zwei Talentseiten pro Klasse. Seite wechseln und Punkte umverteilen geht zwischen den Wellen jederzeit kostenlos.
 - Das Menü „Fähigkeiten und Talente“ (Taste K) hat zwei Reiter (wechseln mit T). Auf dem Handy hat jeder Talentbaum einen eigenen Reiter.
+- Talente mit Stapeln oder Ladeanzeigen zeigen ihren Stand direkt über deiner Fähigkeitenleiste.
+- Neue Zustände an Gegnern: eingefroren (Eisschicht), Markierungen und Flüche (Raute über dem Kopf) und gestapelte Effekte (×-Zahl).
+
+### Balance
+- Brennen, Gift und Blutung werden jetzt mit deinem Schaden stärker – sie lohnen sich auch im späteren Spiel.
+- Bosse und Mini-Bosse lassen sich durch Betäubungen nicht mehr aus ihren angekündigten Angriffen reißen. Betäubungen wirken bei ihnen weiterhin kürzer.
+- Lebensraub heilt nur noch durch deine eigenen Treffer, nicht mehr durch den Schaden von Begleitern, Dienern oder der Bestie.
 
 ### Verbesserungen
 - Deine bisher verteilten Fähigkeitspunkte gehen nicht verloren: Ränge aus deinem alten Spielstand bleiben erhalten, bis die Stufe sie einholt (bis zum nächsten Prestige). Alle Talentpunkte sind sofort frei.
+
+### Fehlerbehebungen
+- Bestienzähmer: Nach dem Befehl „Fass!“ lösten deine Fähigkeiten keine MIMO-Effekte und keinen Lebensraub mehr aus. Behoben.
 
 ## 0.1 (30.11.2026) – Patch 0.1
 

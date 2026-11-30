@@ -11,15 +11,24 @@
 // `requires` = Punkte, die in den Ebenen darunter im selben Baum liegen müssen.
 //
 // Ein Talent kann enthalten (bei split-Talenten unter `perPoint`, Werte × Punkte):
-//   stats        Spielerwerte für die Getter des Players: damage, attackSpeed, critChance, critDamage,
-//                armor, hp, moveSpeed, cooldown, manaCost, manaRegen, mana, lifesteal, abilityDamage
-//   abilityMods  [{ target, add?, mult? }] – target: Fähigkeits-id, '@basic' (Normalangriff),
-//                '@melee' (Nahkampf-Fähigkeiten + Nahkampf-Normalangriff), '@all'.
-//                add wird wie Meilensteine eingemischt, mult als Anteil (0.04 = +4 %).
-//   damageMods   [{ if: { categories?, source? }, mult }] – Schaden gegen bestimmte Ziele
-//   effects      [{ on, every?, cooldown?, capPerSecond?, do }] – on: hit | crit | kill | basicAttack | damaged;
-//                do: status | nova | projectile | reduceCooldowns | block (einzeln oder als Liste)
-//   stacks       { on: 'hit', max, decay, perStack: { damage } } – Stapel am Spieler, verfallen nach `decay` s
+//   stats        Spielerwerte (Getter des Players / Kampf), siehe STAT_KEYS in tests/talents.test.html:
+//                damage, attackSpeed, critChance, critDamage, armor, hp, moveSpeed, cooldown, cooldownRate,
+//                manaCost, manaRegen, mana, manaShield, lifesteal, hpRegen, healingReceived, damageTaken,
+//                slowImmune, abilityDamage, explosionDamage, trapDamage, <element>Damage (fireDamage …),
+//                dotDamage, burn|poison|bleed + Damage/Duration/Stacks, slowDuration, slowStrength,
+//                stunDuration, pickupHeal, pickupRadius, minionDamage/Speed/Duration, beastDamage/Speed,
+//                companionDamage
+//   abilityMods  [{ target, add?, mult? }] – target: Fähigkeits-id, '@basic', '@melee', '@projectile',
+//                '@type:<typ>', '@element:<element>', '@all'. add wie Meilensteine (auch onImpact, trail,
+//                charges, pullIn, homing …), mult als Anteil (0.04 = +4 %; 'projectile.range' für Verschachteltes).
+//   damageMods   [{ if, mult }] / critMods [{ if, add }] – bedingter Schaden bzw. Krit-Chance
+//   effects      [{ on, if?, every?, cooldown?, capPerSecond?, oncePerWave?, threshold?, perTarget?, do }]
+//                Auslöser, Bedingungen und Wirkungen: siehe Kopf von js/systems/talentEffects.js
+//   stacks       { id?, on, if?, max, decay?, perStack: { damage, …Werte }, resetOn?, onMax?, consumeOnMax? }
+//   meters       [{ id?, label?, color?, max, gain: { on, amount?, ofDamage?, if? }, onFull, consume?, timeout?, onTimeout }]
+//   auras        [{ radius, interval, damage?, effects?, if?, color? }] – Dauer-Fläche um den Spieler
+//   conditional  [{ if, stats, scale?: { by: missingHp|manaFill|enemiesWith|enemiesNear|stack, per, max, … } }]
+//   grants       Fähigkeits-id aus abilities.js talentAbilities, die das Talent freischaltet
 // Texte: `{v}` wird durch den aktuellen Wert ersetzt (valuePerPoint × Punkte).
 (function () {
   'use strict';
@@ -47,7 +56,7 @@
           {
             id: 'wa_deepWounds', name: 'Tiefe Wunden', icon: '🩸',
             text: 'Kritische Treffer verursachen Blutung (10/s für 3 s, wächst mit deinem Schaden).',
-            effects: [{ on: 'crit', do: { type: 'status', scale: true, effects: { bleed: { dps: 10, duration: 3 } } } }],
+            effects: [{ on: 'crit', do: { type: 'status', effects: { bleed: { dps: 10, duration: 3 } } } }],
           },
           {
             id: 'wa_parry', name: 'Parade', icon: '🛡️',

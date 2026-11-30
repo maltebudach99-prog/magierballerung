@@ -124,7 +124,7 @@
   }
 
   function actionDamage(e, a) {
-    return e.damage * (a.damageMult || 1);
+    return e.damage * (a.damageMult || 1) * e.markDealt; // Flüche (Talente) senken den Schaden
   }
 
   function fire(e, sys, angle, a) {
@@ -150,7 +150,7 @@
       case 'melee': {
         const reach = (a.aoe || a.range) + e.radius + p.radius;
         if (dist <= reach) {
-          const dealt = p.takeDamage(actionDamage(e, a), a.effect || null);
+          const dealt = p.takeDamage(actionDamage(e, a), a.effect || null, e); // e = Nahkampf-Angreifer (Talente)
           if (a.lifesteal && dealt > 0) e.heal(dealt * a.lifesteal);
         }
         sys.spawnEffect(a.aoe ? 'slam' : 'slash', a.aoe ? e.x : e.x + Math.cos(toPlayer) * e.radius, a.aoe ? e.y : e.y + Math.sin(toPlayer) * e.radius, a.aoe ? a.aoe + e.radius : a.range + 10, 0.25, '#ffffff');
@@ -283,7 +283,7 @@
       const dy = p.y - e.y;
       const reach = e.radius + p.radius + 4;
       if (dx * dx + dy * dy <= reach * reach) {
-        p.takeDamage(actionDamage(e, a), a.effect || null);
+        p.takeDamage(actionDamage(e, a), a.effect || null, e); // Ansturm = Nahkampf
         e.chargeHit = true;
       }
     }
@@ -338,6 +338,19 @@
       e.slowTime -= dt;
       if (e.slowTime <= 0) e.slowFactor = 1;
     }
+    if (e.frozenTime > 0) e.frozenTime -= dt;
+    // Markierungen/Flüche aus Talenten laufen ab
+    if (e.markCount > 0) {
+      let changed = false;
+      for (const id in e.marks) {
+        const m = e.marks[id];
+        if (m.time > 0) {
+          m.time -= dt;
+          if (m.time <= 0) changed = true;
+        }
+      }
+      if (changed) e._recomputeMarks();
+    }
     if (dps > 0) {
       const dmg = dps * dt;
       e.hp -= dmg;
@@ -374,6 +387,13 @@
     if (e.stunTime > 0) {
       e.stunTime -= dt;
       if (e.state === 'charge' || e.state === 'channel') enterRecover(e, e.action);
+      clampToWorld(e, sys.world);
+      return;
+    }
+
+    // Unsichtbarer Spieler (Talente): normale Gegner verlieren ihn – keine neuen Angriffe, sie bleiben stehen.
+    // Bosse und Mini-Bosse sehen weiter (faire Bosskämpfe); laufende Aktionen enden normal.
+    if (p.invisibleTime > 0 && e.state === 'move' && def.category !== 'boss' && def.category !== 'miniboss') {
       clampToWorld(e, sys.world);
       return;
     }

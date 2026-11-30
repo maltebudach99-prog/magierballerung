@@ -58,9 +58,16 @@
     const TD = G.talentData;
     const AD = G.abilityData;
     const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
-    const STAT_KEYS = ['damage', 'attackSpeed', 'critChance', 'critDamage', 'armor', 'hp', 'moveSpeed', 'cooldown', 'manaCost', 'manaRegen', 'mana', 'lifesteal', 'abilityDamage'];
-    const TRIGGERS = ['hit', 'crit', 'kill', 'basicAttack', 'damaged'];
-    const ACTIONS = ['status', 'nova', 'projectile', 'reduceCooldowns', 'block'];
+    // Erlaubte Werte (müssen von Gettern/Kampf/Verbündeten ausgewertet werden – siehe Kopf von js/data/talents.js)
+    const ELEMENTS = ['fire', 'ice', 'arcane', 'shadow', 'lightning', 'nature', 'poison', 'physical', 'crystal'];
+    const STAT_KEYS = ['damage', 'attackSpeed', 'critChance', 'critDamage', 'armor', 'hp', 'moveSpeed', 'cooldown', 'cooldownRate',
+      'manaCost', 'manaRegen', 'mana', 'manaShield', 'lifesteal', 'hpRegen', 'healingReceived', 'damageTaken', 'slowImmune',
+      'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration',
+      'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage']
+      .concat(['burn', 'poison', 'bleed'].flatMap((k) => [k + 'Damage', k + 'Duration', k + 'Stacks']))
+      .concat(ELEMENTS.map((e) => e + 'Damage'));
+    const TRIGGERS = G.talentTriggers;
+    const ACTIONS = G.talentActions;
     const CATEGORIES = ['normal', 'fast', 'strong', 'ranged', 'magic', 'elite', 'miniboss', 'boss'];
 
     // Spielumgebung ohne Spielfeld/Menüs (wie in abilities.test), mit Talenten

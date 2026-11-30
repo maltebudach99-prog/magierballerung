@@ -12,6 +12,8 @@
       this.cooldowns = new Float32Array(MAX_ACTIONS); // pro Aktion (attack = 0, abilities = 1…)
       this.def = null;
       this.alive = false;
+      this.markTaken = 1;
+      this.markDealt = 1;
     }
 
     // scaling: { hpMult, damageMult, rewardMult }
@@ -68,6 +70,20 @@
       this.stunTime = 0;
       this.dotAccum = 0;
       this.dotTextTimer = 0;
+      // Talente (Patch 0.2): Stapel, eingefroren, Markierungen/Flüche, Zähler pro Ziel
+      this.burnStacks = 0;
+      this.poisonStacks = 0;
+      this.bleedStacks = 0;
+      this.burnBase = 0;
+      this.poisonBase = 0;
+      this.bleedBase = 0;
+      this.frozenTime = 0;       // Betäubung durch Eis = eingefroren
+      this.marks = null;         // { id: { time, taken, dealt, color } } – nur angelegt, wenn markiert
+      this.markCount = 0;
+      this.markTaken = 1;        // Faktor auf erlittenen Schaden (Markierungen)
+      this.markDealt = 1;        // Faktor auf verursachten Schaden (Flüche)
+      this.lastHitSplash = false; // letzter Treffer war eine Explosion (Talent „Kettenreaktion“)
+      this.talentCounters = null; // Zähler einzelner Talente pro Ziel (z. B. „3× verlangsamt in 4 s“)
 
       this.patternList = def.patterns || null;
       this.patternIndex = 0;
@@ -112,23 +128,78 @@
       if (this.alive) this.hp = Math.min(this.maxHp, this.hp + amount);
     }
 
-    // effects: { burn|poison|bleed: { dps, duration }, slow: { factor, duration }, stun: { duration } }
-    // Bosse/Mini-Bosse: Betäubung 30 %, Verlangsamung halb so stark.
-    applyStatus(effects) {
+    // Schaden über Zeit: stärkster Wert zählt; mit `stacks: N` stapelt er bis N-mal (dps × Stapel)
+    _dot(kind, e) {
+      const timeKey = kind + 'Time';
+      const baseKey = kind + 'Base';
+      const stackKey = kind + 'Stacks';
+      const active = this[timeKey] > 0;
+      this[baseKey] = active ? Math.max(this[baseKey], e.dps) : e.dps; // stärkster Grundwert
+      if (e.stacks > 1) this[stackKey] = active ? Math.min(e.stacks, this[stackKey] + 1) : 1;
+      else if (!active) this[stackKey] = 1;
+      this[kind + 'Dps'] = this[baseKey] * this[stackKey];
+      this[timeKey] = Math.max(this[timeKey], e.duration);
+    }
+
+    // Markierung/Fluch: { id, duration, taken?, dealt?, color? } – erhöht erlittenen bzw. senkt verursachten Schaden
+    applyMark(m) {
+      if (!this.alive) return;
+      if (!this.marks) this.marks = {};
+      let cur = this.marks[m.id];
+      if (!cur) {
+        cur = this.marks[m.id] = { time: 0, taken: 1, dealt: 1, color: '#ffd23f' };
+        this.markCount++;
+      }
+      cur.time = Math.max(cur.time, m.duration);
+      cur.taken = m.taken || 1;
+      cur.dealt = m.dealt || 1;
+      if (m.color) cur.color = m.color;
+      this._recomputeMarks();
+    }
+
+    _recomputeMarks() {
+      let t = 1;
+      let d = 1;
+      if (this.marks) {
+        for (const id in this.marks) {
+          const m = this.marks[id];
+          if (m.time > 0) {
+            t *= m.taken;
+            d *= m.dealt;
+          }
+        }
+      }
+      this.markTaken = t;
+      this.markDealt = d;
+    }
+
+    hasMark(id) {
+      return !!(this.marks && this.marks[id] && this.marks[id].time > 0);
+    }
+
+    // Zustand prüfen (für Talente): burn | poison | bleed | slow | stun | frozen | marked | <Markierungs-id>
+    hasStatus(name) {
+      switch (name) {
+        case 'burn': return this.burnTime > 0;
+        case 'poison': return this.poisonTime > 0;
+        case 'bleed': return this.bleedTime > 0;
+        case 'slow': return this.slowTime > 0;
+        case 'stun': return this.stunTime > 0;
+        case 'frozen': return this.frozenTime > 0 && this.stunTime > 0;
+        case 'marked': return this.markCount > 0 && (this.markTaken !== 1 || this.markDealt !== 1);
+        default: return this.hasMark(name);
+      }
+    }
+
+    // effects: { burn|poison|bleed: { dps, duration, stacks? }, slow: { factor, duration }, stun: { duration, freeze? },
+    //            mark: { id, duration, taken?, dealt? } }; element 'ice' + Betäubung = eingefroren.
+    // Bosse/Mini-Bosse: Betäubung 30 %, Verlangsamung halb so stark, angekündigte Angriffe werden nicht abgebrochen.
+    applyStatus(effects, element) {
       if (!this.alive) return;
       const resistant = this.def.category === 'boss' || this.def.category === 'miniboss';
-      if (effects.burn) {
-        this.burnDps = this.burnTime > 0 ? Math.max(this.burnDps, effects.burn.dps) : effects.burn.dps;
-        this.burnTime = Math.max(this.burnTime, effects.burn.duration);
-      }
-      if (effects.poison) {
-        this.poisonDps = this.poisonTime > 0 ? Math.max(this.poisonDps, effects.poison.dps) : effects.poison.dps;
-        this.poisonTime = Math.max(this.poisonTime, effects.poison.duration);
-      }
-      if (effects.bleed) {
-        this.bleedDps = this.bleedTime > 0 ? Math.max(this.bleedDps, effects.bleed.dps) : effects.bleed.dps;
-        this.bleedTime = Math.max(this.bleedTime, effects.bleed.duration);
-      }
+      if (effects.burn) this._dot('burn', effects.burn);
+      if (effects.poison) this._dot('poison', effects.poison);
+      if (effects.bleed) this._dot('bleed', effects.bleed);
       if (effects.slow) {
         const f = resistant ? 1 - (1 - effects.slow.factor) * 0.5 : effects.slow.factor;
         this.slowFactor = this.slowTime > 0 ? Math.min(this.slowFactor, f) : f;
@@ -137,12 +208,15 @@
       if (effects.stun) {
         const d = effects.stun.duration * (resistant ? 0.3 : 1);
         if (d > this.stunTime) this.stunTime = d;
-        // Betäubung bricht eine angekündigte Aktion ab (Ansturm/Kanal laufen aus)
-        if (this.state === 'windup') {
+        if (effects.stun.freeze || element === 'ice') this.frozenTime = Math.max(this.frozenTime, d);
+        // Betäubung bricht eine angekündigte Aktion ab (Ansturm/Kanal laufen aus) – nicht bei Bossen/Mini-Bossen,
+        // sonst ließen sie sich mit häufigen kurzen Betäubungen dauerhaft unterbrechen (Patch 0.2)
+        if (this.state === 'windup' && !resistant) {
           this.state = 'move';
           this.action = null;
         }
       }
+      if (effects.mark) this.applyMark(effects.mark);
     }
   }
 
