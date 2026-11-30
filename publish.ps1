@@ -20,7 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = 'maltebudach99-prog/magierballerung'
 $liveBranch = 'main'
-$devBranch = 'patch/0.1'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
+$devBranch = 'patch/0.2'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 if (-not (Test-Path $gh)) { $gh = 'gh' }
 $root = $PSScriptRoot
