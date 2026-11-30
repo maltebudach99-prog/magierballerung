@@ -1,6 +1,6 @@
 # Klassenentwurf: Die Neunschweif (Arbeitstitel)
 
-Status: **gesetzt** – kommt sicher ins Spiel. Patch noch offen (Vorschlag: 0.5 als erste Klasse im neuen Art-Stil oder 0.8 als Abschluss-Highlight).
+Status: **gesetzt** – Klasse 6 von 8, kommt in **Patch 0.5** als Stilprobe der Art-Direction (erste Klasse im neuen Stil).
 
 Halb Mensch, halb Fuchs – ein neunschwänziges Fabelwesen aus ostasiatischen Sagen (Kitsune/Kumiho/Huli Jing, gemeinfrei).
 
@@ -21,6 +21,14 @@ Wendige Fernkampf-Zauberin und Täuscherin, die innerhalb einer Welle immer mäc
 - Akzente in Gold und Karmesinrot (Schreinstil), fließende Gewänder.
 - **Fuchsfeuer eisblau/türkis** – klar getrennt vom Violett des Nekromanten und vom Orange des Magiers.
 - Erwachen: größere Fuchsgestalt, alle Schweife lodern blau, goldene Zeichen am Boden.
+
+## Im Spiel (Draufsicht, siehe `docs/art-direction.md`)
+- Von oben gut lesbar: Fuchsohren + weißes Haar, karmesinrote Schultern mit Goldborte, eisblaues Feuer in den Händen.
+- **Die Schweife fächern sich hinter ihr auf** – die Anzahl ist direkt an der Figur ablesbar (kein extra HUD-Zähler nötig).
+- Schweife schwingen beim Laufen nach; ein neuer Schweif fächert sich mit kleiner Animation auf.
+- Ab ca. 7 Schweifen kreisende Fuchsfeuer, bei 9 ein goldener Zeichenkreis am Boden (Erwachen bereit).
+- Blauer Lichtschein am Boden – in dunklen Welten ist sie Lichtquelle.
+- Beim Erwachen: Anime-Porträt-Einblendung (ca. 0,5 s, abschaltbar).
 
 ## Fähigkeiten (8, wie die anderen Klassen)
 | Fähigkeit | Wirkung |

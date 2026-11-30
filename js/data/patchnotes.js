@@ -14,7 +14,7 @@
         Neu: [
           'Fähigkeiten werden jetzt automatisch stärker: Jede Fähigkeit startet bei ihrer Freischaltung auf Rang 1 und steigt alle 6 Stufen einen Rang auf – bis Rang 5. Auch dein Normalangriff verbessert sich so.',
           'Talente: Mit Talentpunkten (1 alle 3 Stufen und 1 für den ersten Sieg über jeden Welt-Endboss, bis zu 30) wählst du in Talentbäumen Werte, Wahl-Talente und einen Schlüsselstein, der eine Spielregel verändert.',
-          'Erster Talentbaum: „Waffen“ für den Krieger – mit Blutungen, Paraden, Klingenwellen und mehr.',
+          'Je drei Talentbäume für Magier (Feuer, Frost, Arkan), Krieger (Waffen, Schutz, Berserker) und Waldläufer (Treffsicherheit, Fallensteller, Wildnis) – 135 Talente, darunter neue Fähigkeiten wie Phasensprung und Wintersturm.',
           'Zwei Talentseiten pro Klasse. Seite wechseln und Punkte umverteilen geht zwischen den Wellen jederzeit kostenlos.',
           'Das Menü „Fähigkeiten und Talente“ (Taste K) hat zwei Reiter (wechseln mit T). Auf dem Handy hat jeder Talentbaum einen eigenen Reiter.',
           'Talente mit Stapeln oder Ladeanzeigen zeigen ihren Stand direkt über deiner Fähigkeitenleiste.',

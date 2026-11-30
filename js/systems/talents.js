@@ -275,13 +275,14 @@
           out.abilityMods.push({ target: m.target, add, mult });
         }
       }
-      if (src.damageMods) for (const m of src.damageMods) out.damageMods.push(m);
+      // Bedingter Schaden/Krit: bei Punkte-Talenten mit den Punkten skaliert (mult 1.03 × 3 Punkte → 1.09)
+      if (src.damageMods) for (const m of src.damageMods) out.damageMods.push(n === 1 ? m : { if: m.if, mult: 1 + (m.mult - 1) * n });
       if (src.effects) for (const fx of src.effects) out.effects.push({ talentId: talent.id, def: fx });
       if (src.stacks) out.stacks.push({ talentId: talent.id, def: src.stacks });
       if (src.meters) for (const m of src.meters) out.meters.push({ talentId: talent.id, def: m });
       if (src.auras) for (const a of src.auras) out.auras.push({ talentId: talent.id, def: a });
       if (src.conditional) for (const c of src.conditional) out.conditional.push({ talentId: talent.id, def: c, n });
-      if (src.critMods) for (const m of src.critMods) out.critMods.push(m);
+      if (src.critMods) for (const m of src.critMods) out.critMods.push(n === 1 ? m : { if: m.if, add: m.add * n });
       if (src.grants && !out.grants.includes(src.grants)) out.grants.push(src.grants);
     }
 

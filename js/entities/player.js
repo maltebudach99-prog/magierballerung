@@ -322,7 +322,7 @@
 
     applyEffect(effect) {
       // Gleiche Effekte stapeln nicht, sondern werden aufgefrischt (stärkster Wert zählt)
-      if (effect.poison) {
+      if (effect.poison && this._talent('poisonImmune') <= 0) {
         this.poisonDps = this.poisonTime > 0 ? Math.max(this.poisonDps, effect.poison.dps) : effect.poison.dps;
         this.poisonTime = Math.max(this.poisonTime, effect.poison.duration);
       }

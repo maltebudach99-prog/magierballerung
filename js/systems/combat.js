@@ -215,6 +215,13 @@
         s.slow.duration = effects.slow.duration * (1 + pl._talent('slowDuration'));
         out.slow = s.slow;
       }
+      // Talent „Lähmgift“: Gift verlangsamt zusätzlich
+      const ps = out.poison ? pl._talent('poisonSlow') : 0;
+      if (ps > 0 && !out.slow) {
+        s.slow.factor = Math.max(0.05, 1 - ps);
+        s.slow.duration = out.poison.duration;
+        out.slow = s.slow;
+      }
       if (effects.stun) {
         s.stun.duration = effects.stun.duration * (1 + pl._talent('stunDuration'));
         s.stun.freeze = !!effects.stun.freeze;

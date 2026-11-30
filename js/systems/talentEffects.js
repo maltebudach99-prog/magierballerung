@@ -10,8 +10,9 @@
 //   nearPlayer (Abstand Ziel–Spieler), beastFocus, hpBelow, hpAbove, manaAbove, manaBelow, standing, moving,
 //   buff (Fähigkeits-/Stärkungs-id aktiv), toggle, enemiesNear { radius, min, status }, stackMin { id, min }
 // do: status | nova | explode | projectile | zone | trail | trap | statusAll | spreadStatus | clearStatus | mark
-//     | heal | mana | shield | buff | extendBuff | reduceCooldowns | empower | recast | conjure | meter
-//     | block | revive | undying | invisible | invulnerable | text
+//     | heal | mana | shield (stack: aufladend) | buff | removeBuff | extendBuff | reduceCooldowns | empower
+//     | recast | conjure | meter | damage (ein Ziel) | block | revive | undying | invisible | invulnerable | text
+// every + offset: „jeder N-te“ mit Versatz (mehrere Effekte wechseln sich ab); if zusätzlich: hurtWithin, killWithin
 // Dazu: stacks (Stapel am Spieler), meters (Ladeanzeigen), auras (Dauer-Flächen), conditional (laufende Werte),
 //       damageMods / critMods (bedingter Schaden/Krit). Nur Treffer des Spielers lösen Treffer-Auslöser aus;
 //       Folgeschaden der Talente ist noProc (keine Ketten über Treffer), Ketten über Gegnertode sind pro Tick begrenzt.
@@ -52,6 +53,8 @@
       this.buffs = [];       // laufende Stärkungen aus Talenten { id, stats, time, stacks }
       this.dynamic = {};     // laufende Werte → talents.stat()
       this.time = 0;
+      this.lastHurtTime = -1e9; // für Bedingungen „in den letzten X s getroffen worden / getötet“
+      this.lastKillTime = -1e9;
       this.standTime = 0;
       this.moveTime = 0;
       this._scanTimer = 0;
@@ -100,7 +103,7 @@
         if (!list) continue;
         const actions = Array.isArray(def.do) ? def.do : [def.do];
         list.push({
-          talentId, def, actions, counter: 0, cooldownLeft: 0, capUsed: 0, capTimer: 0,
+          talentId, def, actions, counter: def.offset || 0, cooldownLeft: 0, capUsed: 0, capTimer: 0,
           intervalTimer: def.on === 'interval' ? def.every || 1 : 0, usedWave: false, armed: true,
           blocks: actions.some((a) => a.type === 'block'),
           saves: actions.some((a) => a.type === 'revive' || a.type === 'undying'),
@@ -225,7 +228,7 @@
 
     // Nach Tod, Weltwechsel, Laden: Zähler, Stapel, Ladungen, Stärkungen, Fallen zurücksetzen
     clear() {
-      for (const k of TRIGGERS) for (const fx of this.buckets[k]) { fx.counter = 0; fx.cooldownLeft = 0; fx.capUsed = 0; fx.usedWave = false; fx.armed = true; }
+      for (const k of TRIGGERS) for (const fx of this.buckets[k]) { fx.counter = fx.def.offset || 0; fx.cooldownLeft = 0; fx.capUsed = 0; fx.usedWave = false; fx.armed = true; }
       for (const s of this.stacks) { s.count = 0; s.timer = 0; }
       for (const m of this.meters) { m.value = 0; m.idle = 0; }
       this.buffs.length = 0;
@@ -266,6 +269,7 @@
       switch (s.by) {
         case 'missingHp': v = p.maxHp > 0 ? 1 - p.hp / p.maxHp : 0; break;
         case 'manaFill': v = p.maxMana > 0 ? p.mana / p.maxMana : 0; break;
+        case 'armor': v = p.getArmor(); break;
         case 'enemiesWith': v = this._countNear(s.radius || 700, s.status || null); break;
         case 'enemiesNear': v = this._countNear(s.radius || 200, null); break;
         case 'stack': { const st = this.stacks.find((x) => x.id === s.id); v = st ? st.count : 0; break; }
@@ -334,6 +338,8 @@
       if (c.hpAbove !== undefined && !(p.maxHp > 0 && p.hp / p.maxHp >= c.hpAbove)) return false;
       if (c.manaAbove !== undefined && !(p.maxMana > 0 && p.mana / p.maxMana >= c.manaAbove)) return false;
       if (c.manaBelow !== undefined && !(p.maxMana > 0 && p.mana / p.maxMana <= c.manaBelow)) return false;
+      if (c.hurtWithin !== undefined && !(this.time - this.lastHurtTime <= c.hurtWithin)) return false;
+      if (c.killWithin !== undefined && !(this.time - this.lastKillTime <= c.killWithin)) return false;
       if (c.standing !== undefined && this.standTime < c.standing) return false;
       if (c.moving !== undefined && this.moveTime < c.moving) return false;
       if (c.buff && !this.hasBuff(c.buff)) return false;
@@ -409,7 +415,11 @@
       this._stackEvent('hit', c);
       if (crit) this._stackEvent('crit', c);
       else this._resetStacks('nonCrit');
-      if (killed) this._stackEvent('kill', c);
+      if (killed) {
+        this.lastKillTime = this.time;
+        if (this.conditional.length) this._dirty = true;
+        this._stackEvent('kill', c);
+      }
       this._meterEvent('hit', c, amount);
       if (killed) this._meterEvent('kill', c, 1);
       this._fire(this.buckets.hit, c);
@@ -475,6 +485,7 @@
       c.amount = dealt;
       c.attacker = attacker;
       c.target = attacker;
+      this.lastHurtTime = this.time;
       this._resetStacks('hurt');
       this._meterEvent('hurt', c, dealt);
       this._fire(this.buckets.hurt, c);
@@ -875,9 +886,29 @@
         case 'mana':
           p.restoreMana(a.amount || 0);
           break;
-        case 'shield':
-          p.addShield(a.fromValue ? c.value * a.fromValue : p.maxHp * (a.fraction || 0), a.duration || 5);
+        case 'shield': {
+          const amt = a.fromValue ? c.value * a.fromValue : a.ofHit ? c.amount * a.ofHit : p.maxHp * (a.fraction || 0);
+          if (a.stack) {
+            // aufladender Schild (z. B. Vergeltung): addiert sich, höchstens maxFraction × max. Leben
+            p.shield = Math.min(p.maxHp * (a.maxFraction || 0.5), p.shield + amt);
+            p.shieldTime = Math.max(p.shieldTime, a.duration || 5);
+          } else {
+            p.addShield(amt, a.duration || 5);
+          }
           break;
+        }
+        case 'damage':
+          // Schaden an genau ein Ziel (z. B. Dornen auf den Angreifer)
+          if (c.target && c.target.isAlive && c.target.isAlive()) cb.dealDamage(c.target, this._amount(a, c), this._opts(a, false));
+          break;
+        case 'removeBuff': {
+          const i = this.buffs.findIndex((b) => b.id === a.id);
+          if (i >= 0) {
+            this.buffs.splice(i, 1);
+            this._dirty = true;
+          }
+          break;
+        }
         case 'buff': {
           let b = this.buffs.find((x) => x.id === a.id);
           if (!b) {
@@ -1081,5 +1112,6 @@
   G.TalentEffectSystem = TalentEffectSystem;
   G.talentTriggers = Object.freeze(TRIGGERS.slice());
   G.talentActions = Object.freeze(['status', 'nova', 'explode', 'projectile', 'zone', 'trail', 'trap', 'statusAll', 'spreadStatus', 'clearStatus', 'mark',
-    'heal', 'mana', 'shield', 'buff', 'extendBuff', 'reduceCooldowns', 'empower', 'recast', 'conjure', 'meter', 'block', 'revive', 'undying', 'invisible', 'invulnerable', 'text']);
+    'heal', 'mana', 'shield', 'buff', 'extendBuff', 'reduceCooldowns', 'empower', 'recast', 'conjure', 'meter', 'block', 'revive', 'undying', 'invisible', 'invulnerable', 'text',
+    'damage', 'removeBuff']);
 })();

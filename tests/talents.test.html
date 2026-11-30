@@ -62,7 +62,7 @@
     const ELEMENTS = ['fire', 'ice', 'arcane', 'shadow', 'lightning', 'nature', 'poison', 'physical', 'crystal'];
     const STAT_KEYS = ['damage', 'attackSpeed', 'critChance', 'critDamage', 'armor', 'hp', 'moveSpeed', 'cooldown', 'cooldownRate',
       'manaCost', 'manaRegen', 'mana', 'manaShield', 'lifesteal', 'hpRegen', 'healingReceived', 'damageTaken', 'slowImmune',
-      'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration',
+      'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration', 'poisonImmune', 'poisonSlow',
       'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage']
       .concat(['burn', 'poison', 'bleed'].flatMap((k) => [k + 'Damage', k + 'Duration', k + 'Stacks']))
       .concat(ELEMENTS.map((e) => e + 'Damage'));
@@ -133,7 +133,7 @@
         assert(G.classes[classId], 'unbekannte Klasse ' + classId);
         const trees = TD.byClass[classId];
         assert(trees.length >= 1 && trees.length <= 3, classId + ': Anzahl Bäume');
-        const abilityIds = AD.byClass[classId].map((a) => a.id);
+        const abilityIds = AD.byClass[classId].map((a) => a.id).concat((AD.talentAbilities[classId] || []).map((a) => a.id));
         for (const tree of trees) {
           assert(tree.id && tree.name && tree.icon && tree.description, tree.id + ': Felder');
           assert(tree.tiers.length === 6, tree.id + ': 6 Ebenen');
@@ -149,14 +149,29 @@
                 assert(t.perPoint && t.valuePerPoint > 0 && t.text.includes('{v}'), t.id + ': Wert pro Punkt');
               }
               const parts = [t, t.perPoint || {}];
+              const checkStats = (s, where) => { for (const k of Object.keys(s || {})) assert(STAT_KEYS.includes(k), `${t.id}: unbekannter Wert ${k} (${where})`); };
+              const checkActions = (list, where) => {
+                for (const a of Array.isArray(list) ? list : list ? [list] : []) {
+                  assert(ACTIONS.includes(a.type), `${t.id}: Wirkung ${a.type} (${where})`);
+                  if (a.type === 'buff') checkStats(a.stats, 'Stärkung');
+                  if (a.type === 'extendBuff') assert(abilityIds.includes(a.ability), `${t.id}: Fähigkeit ${a.ability}`);
+                }
+              };
+              const targetOk = (tg) => ['@basic', '@melee', '@all', '@projectile'].includes(tg) || abilityIds.includes(tg) ||
+                (tg.startsWith('@element:') && ELEMENTS.includes(tg.slice(9))) || (tg.startsWith('@type:') && AD.byClass[classId].some((a) => a.type === tg.slice(6)));
               for (const p of parts) {
-                for (const k of Object.keys(p.stats || {})) assert(STAT_KEYS.includes(k), `${t.id}: unbekannter Wert ${k}`);
-                for (const m of p.abilityMods || []) assert(['@basic', '@melee', '@all'].includes(m.target) || abilityIds.includes(m.target), `${t.id}: Ziel ${m.target}`);
-                for (const m of p.damageMods || []) for (const c of m.if.categories || []) assert(CATEGORIES.includes(c), `${t.id}: Kategorie ${c}`);
+                checkStats(p.stats, 'stats');
+                for (const m of p.abilityMods || []) assert(targetOk(m.target), `${t.id}: Ziel ${m.target}`);
+                for (const m of (p.damageMods || []).concat(p.critMods || [])) for (const c of (m.if && m.if.categories) || []) assert(CATEGORIES.includes(c), `${t.id}: Kategorie ${c}`);
+                for (const c of p.conditional || []) checkStats(c.stats, 'conditional');
                 for (const e of p.effects || []) {
                   assert(TRIGGERS.includes(e.on), `${t.id}: Auslöser ${e.on}`);
-                  for (const a of Array.isArray(e.do) ? e.do : [e.do]) assert(ACTIONS.includes(a.type), `${t.id}: Wirkung ${a.type}`);
+                  if (e.if && e.if.ability) for (const id of [].concat(e.if.ability)) assert(abilityIds.includes(id), `${t.id}: Fähigkeit ${id}`);
+                  checkActions(e.do, e.on);
                 }
+                if (p.stacks) checkStats(Object.assign({}, p.stacks.perStack, { damage: 0 }), 'Stapel');
+                for (const m of p.meters || []) { checkActions(m.onFull, 'Ladeanzeige'); checkActions(m.onTimeout, 'Ladeanzeige'); }
+                if (p.grants) assert(AD.talentAbilities[classId] && AD.talentAbilities[classId].some((a) => a.id === p.grants), `${t.id}: Fähigkeit ${p.grants} fehlt`);
               }
               assert(TD.byId[t.id].tree === tree, t.id + ': Nachschlagetabelle');
             }
@@ -196,10 +211,21 @@
       return `Stufe 18 → ${Math.floor(18 / P.perLevels)} Punkte, alles: ${P.max}`;
     });
 
-    test('Klasse ohne Talentbäume: Punkte werden angezeigt, nichts lässt sich verteilen', () => {
+    test('Fremde Talente lassen sich nicht verteilen; Klassen ohne Bäume behalten ihre Punkte', () => {
       const env = makeEnv('mage', 30);
-      assert(env.talents.trees().length === 0 || TD.byClass.mage, 'Magier-Bäume (folgen in 0.2-C)');
-      if (!TD.byClass.mage) assert(env.talents.totalPoints() > 0 && !env.talents.canAdd('wa_swordArt'), 'fremdes Talent verteilbar');
+      assert(env.talents.totalPoints() > 0 && !env.talents.canAdd('wa_swordArt'), 'Krieger-Talent beim Magier verteilbar');
+      const noTrees = G.classOrder.find((c) => !TD.byClass[c]);
+      if (noTrees) {
+        const env2 = makeEnv(noTrees, 30);
+        assert(env2.talents.trees().length === 0 && env2.talents.totalPoints() > 0, 'Punkte ohne Bäume');
+      }
+    });
+
+    test('Talentbäume: Magier, Krieger und Waldläufer haben je 3 vollständige Bäume', () => {
+      for (const c of ['mage', 'warrior', 'ranger']) {
+        assert(TD.byClass[c] && TD.byClass[c].length === 3, c + ': ' + (TD.byClass[c] || []).length + ' Bäume');
+      }
+      return Object.keys(TD.byId).length + ' Talente insgesamt';
     });
 
     // =================== Regeln ===================
