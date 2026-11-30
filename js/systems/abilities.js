@@ -14,7 +14,7 @@
   const TAU = Math.PI * 2;
   const DEG = Math.PI / 180;
   // Diese Bausteine werden nicht wiederholt/verstärkt kopiert (Bewegung, Stärkung, Beschwörung, Umschalten)
-  const REPEAT_EXCLUDED = { summon: true, buff: true, dash: true, leap: true, command: true, toggle: true };
+  const REPEAT_EXCLUDED = { summon: true, buff: true, dash: true, leap: true, command: true, toggle: true, sacrifice: true };
 
   class AbilitySystem {
     constructor({ player, combat, enemySystem, world, skillTree, data }) {
@@ -322,6 +322,21 @@
           if (stats.resetAttack) p.attackCooldown = 0;
           break;
         }
+        case 'sacrifice': {
+          // Alle Diener sprengen: je Diener eine Explosion und Heilung (z. B. Talent-Fähigkeit „Opfergabe“)
+          if (!this.summons) return false;
+          const pos = this.summons.sacrifice();
+          if (pos.length === 0) return 'Keine Diener zum Opfern';
+          const dmg = this._damage(stats);
+          const o = this._fillOpts(stats);
+          for (let k = 0; k < pos.length; k += 2) {
+            this.combat.hitArea(pos[k], pos[k + 1], stats.radius, dmg, o);
+            this.combat.spawnEffect('explosion', pos[k], pos[k + 1], stats.radius, 0.35, color);
+            p.heal(p.maxHp * (stats.healPerMinion || 0));
+          }
+          this._sound('explosion', 0.8);
+          break;
+        }
         case 'toggle':
           // Dauer-Aura um den Spieler, kostet Mana pro Sekunde (z. B. Talent „Wintersturm“)
           this.toggles[def.id] = { stats, timer: 0, color };
@@ -395,6 +410,7 @@
       const s = this.summons;
       if (!s) return false;
       const p = this.player;
+      if (p._talent && p._talent('noServants') > 0) return 'Keine Diener (Einsamer Schatten)';
       if (stats.mode === 'raise') {
         const n = s.raiseSouls(p.x, p.y, stats.radius, stats.maxMinions, stats.duration, stats.power);
         if (n === 0) return s.count('servant') >= Math.min(stats.maxMinions, G.summonData.servants.maxHard) ? 'Schon alle Diener erweckt' : 'Keine Seelen in der Nähe';

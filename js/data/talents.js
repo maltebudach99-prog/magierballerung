@@ -16,8 +16,10 @@
 //                manaCost, manaRegen, mana, manaShield, lifesteal, hpRegen, healingReceived, damageTaken,
 //                slowImmune, poisonImmune, poisonSlow, abilityDamage, explosionDamage, trapDamage, <element>Damage (fireDamage …),
 //                dotDamage, burn|poison|bleed + Damage/Duration/Stacks, slowDuration, slowStrength,
-//                stunDuration, pickupHeal, pickupRadius, minionDamage/Speed/Duration, beastDamage/Speed,
-//                companionDamage
+//                stunDuration, pickupHeal, pickupRadius, minionDamage/Speed/Duration, beastDamage/Speed/
+//                AttackSpeed/CritDamage/Scale, extraBeast, companionDamage, soulDuration, soulHeal,
+//                noServants, markDuration, bleedLeech
+//   allyDamageMods [{ if, mult }] – Schaden der Verbündeten (if.allyKind, Zielbedingungen)
 //   abilityMods  [{ target, add?, mult? }] – target: Fähigkeits-id, '@basic', '@melee', '@projectile',
 //                '@type:<typ>', '@element:<element>', '@all'. add wie Meilensteine (auch onImpact, trail,
 //                charges, pullIn, homing …), mult als Anteil (0.04 = +4 %; 'projectile.range' für Verschachteltes).
@@ -597,6 +599,351 @@
     },
   ];
 
+  const CURSED = ['curse', 'weakness']; // Markierungen, die als „verflucht“ gelten (Fluchfeld, Schwächefluch)
+
+  const necromancer = [
+    {
+      id: 'army', name: 'Armee', icon: '💀', color: '#8f6bff',
+      description: 'Mehr, stärkere und länger lebende Schattendiener.',
+      tiers: [
+        [
+          P('na_bond', 'Dunkle Bindung', '🔗', '+{v} % Dienerschaden', 3, stat('minionDamage', 0.03)),
+          P('na_bones', 'Zähe Knochen', '🦴', '+{v} % Dienerdauer', 4, stat('minionDuration', 0.04)),
+        ],
+        [
+          {
+            id: 'na_harvest', name: 'Seelenernte', icon: '👻',
+            text: 'Seelen bleiben 2 s länger liegen, und Schattenruf erreicht Seelen in 40 % größerem Umkreis.',
+            stats: { soulDuration: 2 }, abilityMods: [{ target: 'shadowCall', mult: { radius: 0.4 } }],
+          },
+          {
+            id: 'na_boneBurst', name: 'Knochenbersten', icon: '💥',
+            text: 'Diener explodieren, wenn ihre Zeit abläuft (Radius 80, 40 Schaden).',
+            effects: [{ on: 'allyExpired', do: { type: 'explode', at: 'ally', radius: 80, damage: 40, element: 'shadow', color: '#8f6bff' } }],
+          },
+          { id: 'na_loyalty', name: 'Treue über den Tod', icon: '⏳', text: 'Schattenruf: Diener halten 30 % länger.', abilityMods: [{ target: 'shadowCall', mult: { duration: 0.3 } }] },
+        ],
+        [
+          P('na_legion', 'Legion', '♾️', '+{v} Diener-Maximum (abgerundet: +1 ab 3 Punkten, +2 bei 5)', 0.4, { abilityMods: [{ target: 'shadowCall', add: { maxMinions: 0.4 } }] }),
+          P('na_haste', 'Schattenhast', '💨', '+{v} % Dienertempo', 3, stat('minionSpeed', 0.03)),
+        ],
+        [
+          {
+            id: 'na_captain', name: 'Schattenhauptmann', icon: '🎖️',
+            text: 'Dein erster erweckter Diener wird ein Hauptmann: deutlich größer, doppelter Schaden, doppelte Dauer.',
+            effects: [{ on: 'servantRaised', do: { type: 'allyBuff', tag: 'captain', power: 2, lifeMult: 2, scale: 1.6 } }],
+          },
+          {
+            id: 'na_soulBond', name: 'Seelenband', icon: '💞',
+            text: '10 % des Schadens deiner Diener heilen dich.',
+            effects: [{ on: 'allyHit', if: { allyKind: ['servant', 'conjured'] }, do: { type: 'heal', ofHit: 0.1 } }],
+          },
+          { id: 'na_offering', name: 'Opfergabe', icon: '🩸', text: 'Neue Fähigkeit: Alle deine Diener explodieren, jeder heilt dich um 3 %.', grants: 'sacrifice' },
+        ],
+        [
+          P('na_power', 'Dunkle Macht', '🌑', '+{v} % Dienerschaden', 3, stat('minionDamage', 0.03)),
+          P('na_voice', 'Rufende Stimme', '📣', '−{v} % Abklingzeit von Schattenruf', 2, { abilityMods: [{ target: 'shadowCall', mult: { cooldown: -0.02 } }] }),
+        ],
+        [
+          {
+            id: 'na_endless', name: 'Endlose Armee', icon: '♾️',
+            text: 'Deine Schattendiener verschwinden nicht mehr mit der Zeit, aber das Diener-Maximum sinkt um 1.',
+            abilityMods: [{ target: 'shadowCall', set: { duration: 1e9 }, add: { maxMinions: -1 } }],
+          },
+          {
+            id: 'na_flood', name: 'Schattenflut', icon: '🌊',
+            text: 'Schattenruf erweckt alle Seelen im Umkreis von 600 – die Diener halten dafür nur 8 s.',
+            abilityMods: [{ target: 'shadowCall', set: { radius: 600, duration: 8 } }],
+          },
+          {
+            id: 'na_forge', name: 'Seelenschmiede', icon: '⚒️',
+            text: 'Jeder 10. erweckte Diener ruft zusätzlich einen Schattenkoloss mit Rundumschlag herbei (20 s).',
+            effects: [{ on: 'servantRaised', every: 10, do: { type: 'conjure', def: 'shadowColossus', count: 1, duration: 20, at: 'ally' } }],
+          },
+        ],
+      ],
+    },
+    {
+      id: 'shadowWarrior', name: 'Schattenkrieger', icon: '🗡️', color: '#5b2a9e',
+      description: 'Eigener Kampf mit Schattenklingen, Unsichtbarkeit und schnellen Schritten.',
+      tiers: [
+        [
+          P('nw_edge', 'Schattenschliff', '🔪', '+{v} % Schaden', 2, stat('damage', 0.02)),
+          P('nw_swift', 'Schattenschnelle', '⏩', '+{v} % Angriffsgeschwindigkeit', 2, stat('attackSpeed', 0.02)),
+        ],
+        [
+          { id: 'nw_veil', name: 'Nachtschleier', icon: '🌫️', text: 'Nach dem Schattenschritt bist du 1,5 s unsichtbar – normale Gegner verlieren dich.', effects: [{ on: 'cast', if: { ability: 'shadowStep' }, do: { type: 'invisible', duration: 1.5 } }] },
+          { id: 'nw_drain', name: 'Lebensentzug', icon: '🧛', text: '+4 % Lebensraub.', stats: { lifesteal: 0.04 } },
+          {
+            id: 'nw_trail', name: 'Schattenspur', icon: '🛤️',
+            text: 'Schattenschritt hinterlässt eine Spur aus Schattenrauch, die Gegner verletzt und verlangsamt.',
+            effects: [{ on: 'cast', if: { ability: 'shadowStep' }, do: { type: 'trail', count: 4, zone: { radius: 40, duration: 2, interval: 0.5, damage: 10, element: 'shadow', effects: { slow: { factor: 0.6, duration: 1 } }, visual: 'curse', color: '#5b2a9e' } } }],
+          },
+        ],
+        [
+          P('nw_deadly', 'Tödlicher Schatten', '💀', '+{v} % Krit-Chance', 2, stat('critChance', 0.02)),
+          P('nw_nimble', 'Flinke Schatten', '👟', '+{v} % Bewegung', 3, stat('moveSpeed', 0.03)),
+        ],
+        [
+          { id: 'nw_double', name: 'Doppelschritt', icon: '⏭️', text: 'Schattenschritt hat 2 Aufladungen.', abilityMods: [{ target: 'shadowStep', add: { charges: 2 } }] },
+          {
+            id: 'nw_ambush', name: 'Hinterhalt', icon: '🗡️',
+            text: 'Nach dem Schattenschritt ist dein nächster Normalangriff garantiert kritisch und richtet +100 % Krit-Schaden an.',
+            abilityMods: [{ target: 'shadowStep', add: { nextAttackCrit: true, nextAttackCritBonus: 1 } }],
+          },
+          {
+            id: 'nw_soulBlade', name: 'Seelenklinge', icon: '⚔️',
+            text: 'Tötest du einen Gegner mit dem Normalangriff, wird er sofort zum Schattendiener (15 s).',
+            effects: [{ on: 'kill', if: { source: 'basic' }, do: { type: 'raiseFrom', duration: 15 } }],
+          },
+        ],
+        [
+          P('nw_nightBlade', 'Nachtklinge', '🌙', '+{v} % Krit-Schaden', 4, stat('critDamage', 0.04)),
+          P('nw_armor', 'Schattenrüstung', '🛡️', '+{v} Rüstung', 1, stat('armor', 1)),
+        ],
+        [
+          {
+            id: 'nw_dance', name: 'Schattentanz', icon: '💃',
+            text: 'Kritische Treffer verkürzen die Abklingzeit des Schattenschritts um 1 s (höchstens 2 s pro Sekunde), und jeder Schattenschritt lässt 2 s einen kämpfenden Schattenklon zurück.',
+            effects: [
+              { on: 'crit', capPerSecond: 2, do: { type: 'reduceCooldowns', ability: 'shadowStep', seconds: 1 } },
+              { on: 'cast', if: { ability: 'shadowStep' }, do: { type: 'conjure', def: 'shadowClone', count: 1, duration: 2, at: 'player' } },
+            ],
+          },
+          {
+            id: 'nw_nightBlades', name: 'Klingen der Nacht', icon: '🌙',
+            text: 'Jeder 4. Normalangriff wirft zusätzlich 3 Schattenklingen im Fächer (je 80 % Angriffsschaden).',
+            effects: [{ on: 'basicAttack', every: 4, do: { type: 'projectile', count: 3, spread: 30, ofBasic: 0.8, element: 'shadow', spec: { kind: 'shadowBlade', speed: 700, radius: 6, range: 500, pierce: 1 } } }],
+          },
+          {
+            id: 'nw_lone', name: 'Einsamer Schatten', icon: '🌑',
+            text: 'Du erweckst keine Diener mehr. Dafür +4 % Schaden pro freiem Dienerplatz von Schattenruf, und Seelen heilen dich beim Darüberlaufen um 2 %.',
+            stats: { noServants: 1, soulHeal: 0.02 },
+            conditional: [{ stats: { damage: 0.04 }, scale: { by: 'freeServantSlots', per: 1, max: 12 } }],
+          },
+        ],
+      ],
+    },
+    {
+      id: 'ruler', name: 'Herrscher', icon: '👑', color: '#b98bff',
+      description: 'Flüche, Auren und Kontrolle über Leben und Tod.',
+      tiers: [
+        [
+          P('nr_lore', 'Dunkle Gelehrsamkeit', '📜', '+{v} % max. Mana', 3, stat('mana', 0.03)),
+          P('nr_curseLore', 'Fluchkunde', '🕸️', '+{v} % Fluchdauer', 4, stat('markDuration', 0.04)),
+        ],
+        [
+          {
+            id: 'nr_weakness', name: 'Schwächefluch', icon: '🥀',
+            text: 'Herrscherhand verflucht getroffene Gegner 4 s: Sie verursachen 15 % weniger Schaden.',
+            abilityMods: [{ target: 'rulersHand', add: { effects: { mark: { id: 'weakness', duration: 4, taken: 1, dealt: 0.85, color: '#b98bff' } } } }],
+          },
+          { id: 'nr_soulMana', name: 'Seelenmana', icon: '💧', text: 'Jeder erweckte Diener gibt dir 5 Mana.', effects: [{ on: 'servantRaised', do: { type: 'mana', amount: 5 } }] },
+          { id: 'nr_choke', name: 'Würgegriff', icon: '✊', text: 'Herrscherhand zieht Gegner zu dir heran, statt sie wegzustoßen.', abilityMods: [{ target: 'rulersHand', add: { pullIn: true } }] },
+        ],
+        [
+          P('nr_wellspring', 'Manaquelle', '⛲', '+{v} % Manaregeneration', 4, stat('manaRegen', 0.04)),
+          P('nr_deepCurse', 'Tiefe Flüche', '🔮', '+{v} % Schaden gegen verfluchte Gegner', 3, { damageMods: [{ if: { targetStatus: CURSED }, mult: 1.03 }] }),
+        ],
+        [
+          {
+            id: 'nr_dread', name: 'Grauen', icon: '😱',
+            text: 'Eine Aura des Grauens (Radius 200) verlangsamt Gegner um 15 %.',
+            auras: [{ radius: 200, interval: 0.5, effects: { slow: { factor: 0.85, duration: 0.8 } }, color: '#8f6bff' }],
+          },
+          {
+            id: 'nr_damnation', name: 'Verdammnis', icon: '⚰️',
+            text: 'Verfluchte Gegner hinterlassen beim Tod eine zusätzliche Seele.',
+            effects: [{ on: 'enemyDeath', if: { targetStatus: CURSED }, do: { type: 'souls', count: 1 } }],
+          },
+          {
+            id: 'nr_subjugate', name: 'Unterwerfung', icon: '⛓️',
+            text: 'Diener aus Elite-Seelen sind doppelt so stark und halten doppelt so lange.',
+            effects: [{ on: 'servantRaised', if: { allyCategory: 'elite' }, do: { type: 'allyBuff', power: 2, lifeMult: 2, scale: 1.2 } }],
+          },
+        ],
+        [
+          P('nr_dominion', 'Herrschaft', '⏳', '−{v} % Abklingzeiten', 2, stat('cooldown', 0.02)),
+          P('nr_darkPower', 'Dunkle Kraft', '✨', '+{v} % Magieschaden', 2, stat('damage', 0.02)),
+        ],
+        [
+          {
+            id: 'nr_eternal', name: 'Ewiger Monarch', icon: '👑',
+            text: 'Schattenmonarch: −40 % Abklingzeit, und jeder Kill während der Stärkung verlängert sie um 0,3 s (höchstens +6 s).',
+            abilityMods: [{ target: 'shadowMonarch', mult: { cooldown: -0.4 } }],
+            effects: [{ on: 'kill', if: { buff: 'shadowMonarch' }, do: { type: 'extendBuff', ability: 'shadowMonarch', seconds: 0.3, max: 6 } }],
+          },
+          {
+            id: 'nr_crown', name: 'Seelenkrone', icon: '💠',
+            text: 'Kills sammeln Seelen, die um dich kreisen (höchstens 10): je Seele −2 % erlittener Schaden. Wirst du getroffen, explodiert eine davon (Radius 90, 40 Schaden).',
+            stacks: { id: 'crown', label: 'Seelenkrone', color: '#8f6bff', orbit: '#8f6bff', on: ['kill', 'allyKill'], max: 10, perStack: { damageTaken: -0.02 }, consumeOn: 'hurt', onConsume: { type: 'nova', radius: 90, damage: 40, element: 'shadow', color: '#8f6bff' } },
+          },
+          {
+            id: 'nr_deathMarch', name: 'Totenmarsch', icon: '🚶',
+            text: 'Gegner, die in deiner Nähe sterben (Umkreis 220), erheben sich mit 25 % Chance als Schattendiener (15 s).',
+            effects: [{ on: 'enemyDeath', if: { nearPlayer: 220, chance: 0.25 }, do: { type: 'raiseFrom', duration: 15 } }],
+          },
+        ],
+      ],
+    },
+  ];
+
+  const beastmaster = [
+    {
+      id: 'pack', name: 'Rudel', icon: '🐺', color: '#ffb36b',
+      description: 'Eine stärkere Bestie, mehr Wölfe und ein Rudel, das zusammenhält.',
+      tiers: [
+        [
+          P('bp_bond', 'Starke Bande', '🤝', '+{v} % Bestienschaden', 3, stat('beastDamage', 0.03)),
+          P('bp_fur', 'Dickes Fell', '🐻', '+{v} % Bestientempo', 3, stat('beastSpeed', 0.03)),
+        ],
+        [
+          { id: 'bp_leader', name: 'Rudelführer', icon: '🐾', text: 'Rudelruf ruft einen Wolf mehr.', abilityMods: [{ target: 'packCall', add: { count: 1 } }] },
+          { id: 'bp_loyal', name: 'Treuer Gefährte', icon: '🛡️', text: '−12 % erlittener Schaden, solange deine Bestie höchstens 300 px entfernt ist.', conditional: [{ if: { beastNear: 300 }, stats: { damageTaken: -0.12 } }] },
+          {
+            id: 'bp_instinct', name: 'Schutzinstinkt', icon: '⚡',
+            text: 'Fällst du unter 40 % Leben, eilt deine Bestie zu dir und betäubt Gegner um dich 1 s (20 s Abklingzeit).',
+            effects: [{ on: 'hpBelow', threshold: 0.4, cooldown: 20, do: [{ type: 'beastRecall' }, { type: 'nova', radius: 150, effects: { stun: { duration: 1 } }, color: '#ffb36b' }] }],
+          },
+        ],
+        [
+          P('bp_alpha', 'Alphablut', '🩸', '+{v} % Angriffsgeschwindigkeit der Bestie', 3, stat('beastAttackSpeed', 0.03)),
+          P('bp_prey', 'Gemeinsame Beute', '🎯', '+{v} % eigener Schaden gegen das Ziel deiner Bestie', 2, { damageMods: [{ if: { beastFocus: true }, mult: 1.02 }] }),
+        ],
+        [
+          {
+            id: 'bp_warBeast', name: 'Kriegsbestie', icon: '⚔️',
+            text: 'Deine Bestie verursacht 20 % mehr Schaden, und ihre Bisse verlangsamen 1 s um 30 %.',
+            stats: { beastDamage: 0.2 },
+            effects: [{ on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'status', effects: { slow: { factor: 0.7, duration: 1 } } } }],
+          },
+          { id: 'bp_return', name: 'Wiederkehr', icon: '🔁', text: '„Fass!“: −2 s Abklingzeit und doppelter Aufprallradius.', abilityMods: [{ target: 'sicEm', add: { cooldown: -2 }, mult: { radius: 1 } }] },
+          { id: 'bp_twin', name: 'Zwillingsbestie', icon: '🐺', text: 'Eine zweite, kleinere Bestie kämpft an deiner Seite. Dafür verursachen beide 30 % weniger Schaden.', stats: { extraBeast: 1, beastDamage: -0.3 } },
+        ],
+        [
+          P('bp_bite', 'Brutale Bisse', '🦷', '+{v} % Krit-Schaden der Bestie', 4, stat('beastCritDamage', 0.04)),
+          P('bp_primal', 'Urkraft', '💪', '+{v} % Bestienschaden', 3, stat('beastDamage', 0.03)),
+        ],
+        [
+          {
+            id: 'bp_ancient', name: 'Uralte Bestie', icon: '🦣',
+            text: 'Jeder Kill in der Welle (von dir oder deinen Verbündeten) lässt deine Bestie wachsen: +5 % Größe und Schaden pro Kill, bis +50 %. Zum Wellenende schrumpft sie wieder.',
+            stacks: { id: 'ancient', label: 'Uralte Bestie', color: '#ffb36b', on: ['kill', 'allyKill'], max: 10, perStack: { beastDamage: 0.05, beastScale: 0.05 }, resetOn: 'waveEnd' },
+          },
+          {
+            id: 'bp_soulBond', name: 'Seelenbund', icon: '💞',
+            text: 'Deine Bestie teilt ihre Kraft mit dir: 3 % ihres Schadens heilen dich, und jeder ihrer Kills heilt dich um 1 %.',
+            effects: [
+              { on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'heal', ofHit: 0.03 } },
+              { on: 'allyKill', if: { allyKind: 'beast' }, do: { type: 'heal', fraction: 0.01 } },
+            ],
+          },
+          {
+            id: 'bp_packStorm', name: 'Rudelsturm', icon: '🌪️',
+            text: 'Alle 15 s stürmen 5 Rudelwölfe für 6 s mit dir in den Kampf.',
+            effects: [{ on: 'interval', every: 15, do: { type: 'conjure', def: 'packWolf', count: 5, duration: 6, at: 'player' } }],
+          },
+        ],
+      ],
+    },
+    {
+      id: 'hunt', name: 'Jagd', icon: '🏹', color: '#c9a26a',
+      description: 'Peitsche, Speer und Beute – gemeinsam mit der Bestie jagen.',
+      tiers: [
+        [
+          P('bh_blood', 'Jägerblut', '🩸', '+{v} % Schaden', 2, stat('damage', 0.02)),
+          P('bh_whip', 'Lange Peitsche', '〰️', '+{v} % Reichweite deiner Peitsche', 4, { abilityMods: [{ target: '@melee', mult: { range: 0.04 } }] }),
+        ],
+        [
+          {
+            id: 'bh_mark', name: 'Beute markieren', icon: '🎯',
+            text: 'Normalangriffe markieren das Ziel 4 s: Deine Bestie verursacht daran 25 % mehr Schaden.',
+            effects: [{ on: 'hit', if: { source: 'basic' }, do: { type: 'mark', id: 'prey', duration: 4, taken: 1, color: '#ffb36b' } }],
+            allyDamageMods: [{ if: { allyKind: 'beast', targetStatus: 'prey' }, mult: 1.25 }],
+          },
+          { id: 'bh_crack', name: 'Peitschenknall', icon: '💥', text: 'Jeder 3. Treffer deines Normalangriffs betäubt 0,3 s.', effects: [{ on: 'hit', if: { source: 'basic' }, every: 3, do: { type: 'status', effects: { stun: { duration: 0.3 } } } }] },
+          { id: 'bh_spear', name: 'Durchbohrender Speer', icon: '📌', text: 'Speerwurf: −1,5 s Abklingzeit und Blutung (12/s für 3 s).', abilityMods: [{ target: 'spearThrow', add: { cooldown: -1.5, effects: { bleed: { dps: 12, duration: 3 } } } }] },
+        ],
+        [
+          P('bh_instinct', 'Jagdinstinkt', '👁️', '+{v} % Krit-Chance', 2, stat('critChance', 0.02)),
+          P('bh_hand', 'Flinke Hand', '✋', '+{v} % Angriffsgeschwindigkeit', 2, stat('attackSpeed', 0.02)),
+        ],
+        [
+          {
+            id: 'bh_pincer', name: 'Zangenangriff', icon: '🦀',
+            text: 'Triffst du einen Gegner, springt deine Bestie sofort auf dasselbe Ziel (60 % Angriffsschaden, 4 s Abklingzeit).',
+            effects: [{ on: 'hit', cooldown: 4, do: { type: 'beastCommand', ofBasic: 0.6, radius: 50 } }],
+          },
+          {
+            id: 'bh_bloodTrail', name: 'Blutspur', icon: '🩸',
+            text: 'Blutende Gegner erleiden 15 % mehr Schaden – von dir und deinen Verbündeten.',
+            damageMods: [{ if: { targetStatus: 'bleed' }, mult: 1.15 }],
+            allyDamageMods: [{ if: { targetStatus: 'bleed' }, mult: 1.15 }],
+          },
+          { id: 'bh_fever', name: 'Jagdfieber', icon: '🔥', text: 'Jeder Kill gibt 3 s +10 % Bewegung (stapelt bis 3-mal).', effects: [{ on: 'kill', do: { type: 'buff', id: 'huntFever', stats: { moveSpeed: 0.1 }, duration: 3, maxStacks: 3 } }] },
+        ],
+        [
+          P('bh_fang', 'Reißzahn', '🦷', '+{v} % Krit-Schaden', 4, stat('critDamage', 0.04)),
+          P('bh_stalk', 'Pirschgang', '👣', '+{v} % Bewegung', 2, stat('moveSpeed', 0.02)),
+        ],
+        [
+          {
+            id: 'bh_duo', name: 'Tödliches Gespann', icon: '🤝',
+            text: 'Jeder 4. Treffer von dir oder deinen Verbündeten löst einen gemeinsamen Angriff aus (200 % Angriffsschaden am Ziel).',
+            meters: [{ id: 'duo', label: 'Gespann', color: '#c9a26a', max: 4, gain: { on: ['hit', 'allyHit'], amount: 1 }, onFull: { type: 'explode', at: 'target', radius: 25, ofBasic: 2, color: '#ffb36b' } }],
+          },
+          { id: 'bh_apex', name: 'Spitzenjäger', icon: '🦅', text: '+40 % Schaden gegen Gegner mit über 80 % Leben.', damageMods: [{ if: { targetHpAbove: 0.8 }, mult: 1.4 }] },
+          {
+            id: 'bh_horn', name: 'Jagdhorn', icon: '📯',
+            text: 'Kills (auch die deiner Verbündeten) laden das Jagdhorn. Bei 20 Ladungen geraten deine Bestie und alle Wölfe 6 s in Wut: +50 % Schaden, +30 % Tempo.',
+            meters: [{ id: 'horn', label: 'Jagdhorn', color: '#d9b38c', max: 20, gain: { on: ['kill', 'allyKill'], amount: 1 }, onFull: [{ type: 'buff', id: 'huntHorn', stats: { beastDamage: 0.5, beastSpeed: 0.3, minionDamage: 0.5, minionSpeed: 0.3 }, duration: 6 }, { type: 'text', text: 'Jagdhorn!' }] }],
+          },
+        ],
+      ],
+    },
+    {
+      id: 'primal', name: 'Urinstinkt', icon: '🌿', color: '#7bd36a',
+      description: 'Wildheit, Blut und die Verwandlung in eine Bestie.',
+      tiers: [
+        [
+          P('bu_untamed', 'Ungezähmt', '🐗', '+{v} % Schaden', 2, stat('damage', 0.02)),
+          P('bu_tough', 'Zäh', '❤️', '+{v} % Leben', 3, stat('hp', 0.03)),
+        ],
+        [
+          {
+            id: 'bu_roar', name: 'Urschrei', icon: '🦁',
+            text: 'Beim Befehl „Fass!“ stößt du einen Schrei aus, der Gegner um dich zurückschleudert.',
+            effects: [{ on: 'cast', if: { ability: 'sicEm' }, do: { type: 'nova', radius: 150, damage: 15, knockback: 500, color: '#7bd36a' } }],
+          },
+          { id: 'bu_lifeBond', name: 'Lebensband', icon: '💚', text: 'Kills deiner Bestie heilen dich um 2 %.', effects: [{ on: 'allyKill', if: { allyKind: 'beast' }, do: { type: 'heal', fraction: 0.02 } }] },
+          { id: 'bu_senses', name: 'Raubtiersinne', icon: '👃', text: '+10 % Bewegung, solange Gegner in 200 px sind.', conditional: [{ if: { enemiesNear: { radius: 200, min: 1 } }, stats: { moveSpeed: 0.1 } }] },
+        ],
+        [
+          P('bu_bloodlust', 'Blutgier', '🧛', '+{v} % Lebensraub', 1, stat('lifesteal', 0.01)),
+          P('bu_rend', 'Reißende Wunden', '🩸', '+{v} % Blutungsschaden', 3, stat('bleedDamage', 0.03)),
+        ],
+        [
+          { id: 'bu_wildBlood', name: 'Wildes Blut', icon: '😤', text: 'Unter 50 % Leben greifen du und deine Bestie 15 % schneller an.', conditional: [{ if: { hpBelow: 0.5 }, stats: { attackSpeed: 0.15, beastAttackSpeed: 0.15 } }] },
+          { id: 'bu_thornFur', name: 'Dornenfell', icon: '🌵', text: 'Bisse deiner Bestie verursachen Blutung (8/s für 3 s).', effects: [{ on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'status', effects: { bleed: { dps: 8, duration: 3 } } } }] },
+          { id: 'bu_instinct', name: 'Instinkt', icon: '⚡', text: '„Fass!“: −20 % Abklingzeit.', abilityMods: [{ target: 'sicEm', mult: { cooldown: -0.2 } }] },
+        ],
+        [
+          P('bu_nature', 'Naturgewalt', '🌪️', '+{v} % Fähigkeitsschaden', 3, stat('abilityDamage', 0.03)),
+          P('bu_recovery', 'Erholung', '💚', '+{v} % max. Leben pro Sekunde', 0.2, stat('hpRegen', 0.002)),
+        ],
+        [
+          { id: 'bu_beastForm', name: 'Bestienform', icon: '🐺', text: 'Neue Fähigkeit: Du verwandelst dich 8 s in eine wilde Bestie – Klauenhiebe, +30 % Tempo, Lebensraub. Dein Wolf kämpft weiter.', grants: 'beastForm' },
+          {
+            id: 'bu_callWild', name: 'Ruf der Wildnis', icon: '🌲',
+            text: 'Besiegte Gegner (keine Bosse) schließen sich dir mit 5 % Chance für 10 s als Verbündete an.',
+            effects: [{ on: 'enemyDeath', if: { notCategories: ['boss', 'miniboss'], chance: 0.05 }, do: { type: 'raiseFrom', duration: 10 } }],
+          },
+          { id: 'bu_bloodMoon', name: 'Blutmond', icon: '🌕', text: 'Blutungen von dir und deinen Verbündeten stapeln sich bis 3-mal und heilen dich um 30 % ihres Schadens.', stats: { bleedStacks: 3, bleedLeech: 0.3 } },
+        ],
+      ],
+    },
+  ];
+
   function deepFreeze(obj) {
     Object.freeze(obj);
     for (const key of Object.keys(obj)) {
@@ -606,8 +953,7 @@
     return obj;
   }
 
-  // Nekromant und Bestienzähmer folgen in Etappe 0.2-D (Daten nach demselben Schema).
-  const byClass = { mage, warrior, ranger };
+  const byClass = { mage, warrior, ranger, necromancer, beastmaster };
 
   // Nachschlagetabelle: Talent-id → { talent, tree, tierIndex, classId }
   const byId = {};

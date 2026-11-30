@@ -45,6 +45,8 @@
         if (allPierce) target.pierce = -1;
         if (allPierceProj) target.projectile.pierce = -1;
       }
+      // set: feste Werte (z. B. Talent „Schattenflut“: Radius 600, Dauer 8 s)
+      if (m.set) for (const key of Object.keys(m.set)) target[key] = m.set[key];
       if (m.mult) {
         for (const key of Object.keys(m.mult)) {
           const dot = key.indexOf('.');

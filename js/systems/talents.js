@@ -6,7 +6,7 @@
   const G = (window.G = window.G || {});
 
   const NONE = Object.freeze([]);
-  const EMPTY = Object.freeze({ stats: Object.freeze({}), abilityMods: NONE, damageMods: NONE, critMods: NONE, effects: NONE, stacks: NONE, meters: NONE, auras: NONE, conditional: NONE, grants: NONE });
+  const EMPTY = Object.freeze({ stats: Object.freeze({}), abilityMods: NONE, damageMods: NONE, allyDamageMods: NONE, critMods: NONE, effects: NONE, stacks: NONE, meters: NONE, auras: NONE, conditional: NONE, grants: NONE });
 
   class TalentSystem {
     // classProvider: () => aktuelle Klassen-id; canRespec: () => bool (Umverteilen nur zwischen den Wellen)
@@ -251,7 +251,7 @@
       this._aggClass = cls;
       this._aggPage = page;
       this._aggVersion = this.version;
-      const out = { stats: {}, abilityMods: [], damageMods: [], critMods: [], effects: [], stacks: [], meters: [], auras: [], conditional: [], grants: [] };
+      const out = { stats: {}, abilityMods: [], damageMods: [], allyDamageMods: [], critMods: [], effects: [], stacks: [], meters: [], auras: [], conditional: [], grants: [] };
       for (const id of Object.keys(page.points)) {
         const e = this.info(id);
         if (!e) continue;
@@ -272,7 +272,7 @@
           const mult = {};
           if (m.add) for (const k of Object.keys(m.add)) add[k] = typeof m.add[k] === 'number' ? m.add[k] * n : m.add[k];
           if (m.mult) for (const k of Object.keys(m.mult)) mult[k] = m.mult[k] * n;
-          out.abilityMods.push({ target: m.target, add, mult });
+          out.abilityMods.push({ target: m.target, add, mult, set: m.set || null });
         }
       }
       // Bedingter Schaden/Krit: bei Punkte-Talenten mit den Punkten skaliert (mult 1.03 × 3 Punkte → 1.09)
@@ -283,6 +283,7 @@
       if (src.auras) for (const a of src.auras) out.auras.push({ talentId: talent.id, def: a });
       if (src.conditional) for (const c of src.conditional) out.conditional.push({ talentId: talent.id, def: c, n });
       if (src.critMods) for (const m of src.critMods) out.critMods.push(n === 1 ? m : { if: m.if, add: m.add * n });
+      if (src.allyDamageMods) for (const m of src.allyDamageMods) out.allyDamageMods.push(n === 1 ? m : { if: m.if, mult: 1 + (m.mult - 1) * n });
       if (src.grants && !out.grants.includes(src.grants)) out.grants.push(src.grants);
     }
 

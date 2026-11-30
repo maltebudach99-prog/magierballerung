@@ -19,6 +19,7 @@
   <script src="../js/data/progression.js"></script>
   <script src="../js/data/abilities.js"></script>
   <script src="../js/data/talents.js"></script>
+  <script src="../js/data/summons.js"></script>
   <script src="../js/data/upgrades.js"></script>
   <script src="../js/utils/base64.js"></script>
   <script src="../js/save/migrations.js"></script>
@@ -63,6 +64,7 @@
     const STAT_KEYS = ['damage', 'attackSpeed', 'critChance', 'critDamage', 'armor', 'hp', 'moveSpeed', 'cooldown', 'cooldownRate',
       'manaCost', 'manaRegen', 'mana', 'manaShield', 'lifesteal', 'hpRegen', 'healingReceived', 'damageTaken', 'slowImmune',
       'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration', 'poisonImmune', 'poisonSlow',
+      'soulDuration', 'soulHeal', 'noServants', 'markDuration', 'extraBeast', 'beastAttackSpeed', 'beastCritDamage', 'beastScale', 'bleedLeech',
       'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage']
       .concat(['burn', 'poison', 'bleed'].flatMap((k) => [k + 'Damage', k + 'Duration', k + 'Stacks']))
       .concat(ELEMENTS.map((e) => e + 'Damage'));
@@ -162,7 +164,8 @@
               for (const p of parts) {
                 checkStats(p.stats, 'stats');
                 for (const m of p.abilityMods || []) assert(targetOk(m.target), `${t.id}: Ziel ${m.target}`);
-                for (const m of (p.damageMods || []).concat(p.critMods || [])) for (const c of (m.if && m.if.categories) || []) assert(CATEGORIES.includes(c), `${t.id}: Kategorie ${c}`);
+                for (const m of (p.damageMods || []).concat(p.critMods || [], p.allyDamageMods || [])) for (const c of (m.if && m.if.categories) || []) assert(CATEGORIES.includes(c), `${t.id}: Kategorie ${c}`);
+                for (const e of p.effects || []) for (const a of [].concat(e.do)) if (a.type === 'conjure') assert(G.summonData ? G.summonData.defs[a.def] : true, `${t.id}: Gestalt ${a.def}`);
                 for (const c of p.conditional || []) checkStats(c.stats, 'conditional');
                 for (const e of p.effects || []) {
                   assert(TRIGGERS.includes(e.on), `${t.id}: Auslöser ${e.on}`);
@@ -221,8 +224,9 @@
       }
     });
 
-    test('Talentbäume: Magier, Krieger und Waldläufer haben je 3 vollständige Bäume', () => {
-      for (const c of ['mage', 'warrior', 'ranger']) {
+    test('Talentbäume: alle 5 Klassen haben je 3 vollständige Bäume (225 Talente)', () => {
+      assert(Object.keys(TD.byId).length === 225, 'Anzahl Talente: ' + Object.keys(TD.byId).length);
+      for (const c of G.classOrder) {
         assert(TD.byClass[c] && TD.byClass[c].length === 3, c + ': ' + (TD.byClass[c] || []).length + ' Bäume');
       }
       return Object.keys(TD.byId).length + ' Talente insgesamt';

@@ -149,6 +149,7 @@
       const crit = !!opts.guaranteedCrit || Math.random() < opts.critChance + critBonus;
       let mult = crit ? opts.critMultiplier + (opts.extraCritMult || 0) : 1;
       if (talentHit) mult *= this.talentFx.damageFactor(target, opts);
+      else if (this.talentFx && opts.source === 'ally') mult *= this.talentFx.allyDamageFactor(target, opts); // Talente für Verbündete
       if (target.markTaken !== undefined && target.markTaken !== 1) mult *= target.markTaken; // Markierungen (alle Quellen)
       const executing = opts.executeThreshold > 0 && target.maxHp > 0 && target.hp / target.maxHp <= opts.executeThreshold;
       if (executing) mult *= opts.executeMultiplier;
@@ -161,7 +162,8 @@
       const pl = this.player;
       // Treffer-Feedback: Aufblitzen (takeDamage), leichter Rückschlag, Partikel, Klang
       // Rückschlag: Fähigkeiten können ihn verstärken (opts.knockback, z. B. Herrscherhand)
-      if (pl && !opts.noProc && target.knockback) target.knockback(pl.x, pl.y, opts.knockback || (crit ? 220 : 120));
+      // Talent-Treffer (noProc) stoßen nur zurück, wenn sie es ausdrücklich angeben (z. B. Schildstoß); Verbündete nie
+      if (pl && target.knockback && (!opts.noProc || (opts.knockback && opts.source === 'talent'))) target.knockback(pl.x, pl.y, opts.knockback || (crit ? 220 : 120));
       if (this.particles) {
         const dir = pl ? Math.atan2(target.y - pl.y, target.x - pl.x) : undefined;
         this._impact(opts.element, target.x, target.y, crit ? 6 : 3, dir);
@@ -227,7 +229,18 @@
         s.stun.freeze = !!effects.stun.freeze;
         out.stun = s.stun;
       }
-      if (effects.mark) out.mark = effects.mark;
+      if (effects.mark) {
+        // Talent „Fluchkunde“: Markierungen/Flüche halten länger
+        const md = pl._talent('markDuration');
+        if (md) {
+          const m = s.mark || (s.mark = { id: '', duration: 0, taken: 1, dealt: 1, color: '' });
+          Object.assign(m, effects.mark);
+          m.duration = effects.mark.duration * (1 + md);
+          out.mark = m;
+        } else {
+          out.mark = effects.mark;
+        }
+      }
       target.applyStatus(out, opts && opts.element);
       if (this.talentFx && target.isAlive()) this.talentFx.onStatusApplied(target, out, opts);
     }

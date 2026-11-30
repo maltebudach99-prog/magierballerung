@@ -12,6 +12,8 @@
 // do: status | nova | explode | projectile | zone | trail | trap | statusAll | spreadStatus | clearStatus | mark
 //     | heal | mana | shield (stack: aufladend) | buff | removeBuff | extendBuff | reduceCooldowns | empower
 //     | recast | conjure | meter | damage (ein Ziel) | block | revive | undying | invisible | invulnerable | text
+//     | allyBuff (einzelner Verbündeter: power, lifeMult, scale, tag) | raiseFrom | souls | beastCommand | beastRecall
+// allyDamageMods [{ if, mult }]: Schaden von Verbündeten (if.allyKind, Zielbedingungen)
 // every + offset: „jeder N-te“ mit Versatz (mehrere Effekte wechseln sich ab); if zusätzlich: hurtWithin, killWithin
 // Dazu: stacks (Stapel am Spieler), meters (Ladeanzeigen), auras (Dauer-Flächen), conditional (laufende Werte),
 //       damageMods / critMods (bedingter Schaden/Krit). Nur Treffer des Spielers lösen Treffer-Auslöser aus;
@@ -48,6 +50,7 @@
       this.auras = [];
       this.conditional = [];
       this.damageMods = [];
+      this.allyDamageMods = [];
       this.critMods = [];
       this.abilityDamage = 0;
       this.buffs = [];       // laufende Stärkungen aus Talenten { id, stats, time, stacks }
@@ -114,6 +117,7 @@
       this.auras = agg.auras.map(({ talentId, def }) => ({ talentId, def, timer: def.interval || 1 }));
       this.conditional = agg.conditional;
       this.damageMods = agg.damageMods;
+      this.allyDamageMods = agg.allyDamageMods;
       this.critMods = agg.critMods;
       this.abilityDamage = agg.stats.abilityDamage || 0;
       this.buffs.length = 0;
@@ -182,7 +186,7 @@
           }
         }
         // Stapel durch Bewegung (pro Sekunde in Bewegung)
-        if (s.def.on === 'moving' && this.moveTime > 0) {
+        if (listHas(s.def.on, 'moving') && this.moveTime > 0) {
           s.timer += dt;
           if (s.timer >= 1 && s.count < s.def.max) {
             s.timer -= 1;
@@ -270,6 +274,13 @@
         case 'missingHp': v = p.maxHp > 0 ? 1 - p.hp / p.maxHp : 0; break;
         case 'manaFill': v = p.maxMana > 0 ? p.mana / p.maxMana : 0; break;
         case 'armor': v = p.getArmor(); break;
+        case 'freeServantSlots': {
+          // freie Plätze bis zum Diener-Maximum von „Schattenruf“
+          const st = this.abilities && this.abilities.skillTree;
+          const max = st && st.data.byId.shadowCall && st.classId === 'necromancer' ? Math.floor(st.getAbilityStats('shadowCall').maxMinions) : 0;
+          v = Math.max(0, max - (this.summons ? this.summons.count('servant') : 0));
+          break;
+        }
         case 'enemiesWith': v = this._countNear(s.radius || 700, s.status || null); break;
         case 'enemiesNear': v = this._countNear(s.radius || 200, null); break;
         case 'stack': { const st = this.stacks.find((x) => x.id === s.id); v = st ? st.count : 0; break; }
@@ -330,10 +341,9 @@
       if (c.targetHpAbove !== undefined && !(t && t.maxHp > 0 && t.hp / t.maxHp >= c.targetHpAbove)) return false;
       if (c.killedBySplash && !(t && t.lastHitSplash)) return false;
       if (c.nearPlayer !== undefined && !(t && Math.hypot(t.x - p.x, t.y - p.y) <= c.nearPlayer)) return false;
-      if (c.beastFocus) {
-        const b = this.summons && this.summons.beast();
-        if (!b || !t || b.focus !== t) return false;
-      }
+      if (c.beastFocus && !this._isBeastTarget(t)) return false;
+      if (c.beastNear !== undefined && !this._beastNear(c.beastNear)) return false;
+      if (c.allyCategory && !(ctx.ally && listHas(c.allyCategory, ctx.ally.category))) return false;
       if (c.hpBelow !== undefined && !(p.maxHp > 0 && p.hp / p.maxHp <= c.hpBelow)) return false;
       if (c.hpAbove !== undefined && !(p.maxHp > 0 && p.hp / p.maxHp >= c.hpAbove)) return false;
       if (c.manaAbove !== undefined && !(p.maxMana > 0 && p.mana / p.maxMana >= c.manaAbove)) return false;
@@ -351,6 +361,28 @@
       }
       if (c.chance !== undefined && Math.random() >= c.chance) return false;
       return true;
+    }
+
+    // Ist t das Befehls- oder letzte Angriffsziel einer Bestie?
+    _isBeastTarget(t) {
+      if (!t || !this.summons) return false;
+      const list = this.summons.active;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (s.kind === 'beast' && (s.focus === t || s.lastTarget === t)) return true;
+      }
+      return false;
+    }
+
+    _beastNear(radius) {
+      if (!this.summons) return false;
+      const p = this.player;
+      const list = this.summons.active;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (s.kind === 'beast' && (s.x - p.x) * (s.x - p.x) + (s.y - p.y) * (s.y - p.y) <= radius * radius) return true;
+      }
+      return false;
     }
 
     // Fähigkeits-Stärkung (AbilitySystem) oder Talent-Stärkung aktiv?
@@ -386,6 +418,19 @@
         const s = this.stacks[i];
         if (s.count > 0 && s.def.perStack.damage) m *= 1 + s.def.perStack.damage * s.count;
       }
+      return m;
+    }
+
+    // Faktor auf den Schaden eines Verbündeten (z. B. „Bestie +25 % gegen markierte Beute“, „Blutspur“)
+    allyDamageFactor(target, opts) {
+      this._sync();
+      const mods = this.allyDamageMods;
+      if (!mods.length) return 1;
+      const c = this._ctx();
+      c.target = target;
+      c.opts = opts;
+      let m = 1;
+      for (let i = 0; i < mods.length; i++) if (this._cond(mods[i].if, c)) m *= mods[i].mult;
       return m;
     }
 
@@ -436,6 +481,7 @@
       c.killed = killed;
       c.opts = opts;
       this._stackEvent('allyHit', c);
+      if (killed) this._stackEvent('allyKill', c);
       this._meterEvent('allyHit', c, amount);
       if (killed) this._meterEvent('allyKill', c, 1);
       this._fire(this.buckets.allyHit, c);
@@ -487,6 +533,15 @@
       c.target = attacker;
       this.lastHurtTime = this.time;
       this._resetStacks('hurt');
+      // Stapel, die bei einem Treffer einzeln verbraucht werden (z. B. „Seelenkrone“: eine Seele explodiert)
+      for (let i = 0; i < this.stacks.length; i++) {
+        const s = this.stacks[i];
+        if (s.count > 0 && s.def.consumeOn === 'hurt') {
+          s.count--;
+          this._dirty = true;
+          if (s.def.onConsume) this._runActions(s.def.onConsume, c, s.def);
+        }
+      }
       this._meterEvent('hurt', c, dealt);
       this._fire(this.buckets.hurt, c);
       // Lebensschwelle (einmal, bis das Leben wieder darüber liegt)
@@ -612,7 +667,7 @@
       for (let i = 0; i < this.stacks.length; i++) {
         const s = this.stacks[i];
         const d = s.def;
-        if (d.on !== on || !this._cond(d.if, c)) continue;
+        if (!listHas(d.on, on) || !this._cond(d.if, c)) continue;
         if (s.count < d.max) {
           s.count++;
           this._dirty = true;
@@ -713,6 +768,9 @@
       o.effects = a.effects || null;
       o.element = a.element || null;
       o.splash = !!splash;
+      o.source = 'talent'; // jedes Mal neu: commandBeast setzt 'ally' auf das übergebene Objekt
+      o.allyKind = '';
+      o.noProc = true;
       return o;
     }
 
@@ -736,6 +794,7 @@
       const p = this.player;
       if (a.fromValue) return c.value * a.fromValue;
       if (a.ofHit) return c.amount * a.ofHit;
+      if (a.ofBasic) return p.getBasicAttack().damage * a.ofBasic * p.getDamageMultiplier();
       if (a.ofMaxHp && c.target) {
         const boss = c.target.def && (c.target.def.category === 'boss' || c.target.def.category === 'miniboss');
         const raw = c.target.maxHp * a.ofMaxHp;
@@ -900,6 +959,42 @@
         case 'damage':
           // Schaden an genau ein Ziel (z. B. Dornen auf den Angreifer)
           if (c.target && c.target.isAlive && c.target.isAlive()) cb.dealDamage(c.target, this._amount(a, c), this._opts(a, false));
+          break;
+        case 'allyBuff': {
+          // einzelnen Verbündeten stärken (z. B. erster Diener wird Hauptmann, Elite-Diener doppelt so stark)
+          const s = c.ally;
+          if (!s) return;
+          if (a.tag) {
+            if (this.summons && this.summons.hasTag(a.tag)) return; // nur einer mit dieser Markierung
+            s.tag = a.tag;
+          }
+          if (a.power) s.power *= a.power;
+          if (a.lifeMult && s.life !== Infinity) {
+            s.life *= a.lifeMult;
+            s.maxLife *= a.lifeMult;
+          }
+          if (a.scale) {
+            s.scale *= a.scale;
+            s.radius = Math.round(s.radius * a.scale);
+          }
+          break;
+        }
+        case 'raiseFrom':
+          // besiegten Gegner sofort als Diener erwecken
+          if (this.summons && c.target && !c.target.alive) this.summons.raiseFrom(c.target, a.duration || 15, a.power || 1);
+          break;
+        case 'souls':
+          if (this.summons && c.target) this.summons.addSouls(c.target, a.count || 1);
+          break;
+        case 'beastCommand': {
+          // Bestie springt auf das Ziel (wie „Fass!“)
+          if (!this.summons || !c.target || !c.target.isAlive()) return;
+          const o = this._opts(a, false);
+          this.summons.commandBeast(c.target, this._amount(a, c), a.radius || 50, o);
+          break;
+        }
+        case 'beastRecall':
+          if (this.summons) this.summons.recallBeasts();
           break;
         case 'removeBuff': {
           const i = this.buffs.findIndex((b) => b.id === a.id);
@@ -1086,6 +1181,19 @@
         ctx.strokeStyle = ha(d.color, 0.45);
         ctx.stroke();
       }
+      // Stapel mit „orbit“: kreisende Kugeln um den Spieler (z. B. Seelen der Seelenkrone)
+      const now = this.time;
+      for (let i = 0; i < this.stacks.length; i++) {
+        const s = this.stacks[i];
+        if (!s.def.orbit || s.count <= 0) continue;
+        ctx.fillStyle = s.def.orbit;
+        for (let k = 0; k < s.count; k++) {
+          const ang = now * 2 + (TAU * k) / s.count;
+          ctx.beginPath();
+          ctx.arc(p.x + Math.cos(ang) * (p.radius + 22), p.y + Math.sin(ang) * (p.radius + 22), 4, 0, TAU);
+          ctx.fill();
+        }
+      }
       const list = this.traps.active;
       for (let i = 0; i < list.length; i++) {
         const t = list[i];
@@ -1113,5 +1221,5 @@
   G.talentTriggers = Object.freeze(TRIGGERS.slice());
   G.talentActions = Object.freeze(['status', 'nova', 'explode', 'projectile', 'zone', 'trail', 'trap', 'statusAll', 'spreadStatus', 'clearStatus', 'mark',
     'heal', 'mana', 'shield', 'buff', 'extendBuff', 'reduceCooldowns', 'empower', 'recast', 'conjure', 'meter', 'block', 'revive', 'undying', 'invisible', 'invulnerable', 'text',
-    'damage', 'removeBuff']);
+    'damage', 'removeBuff', 'allyBuff', 'raiseFrom', 'souls', 'beastCommand', 'beastRecall']);
 })();

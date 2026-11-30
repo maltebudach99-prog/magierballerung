@@ -370,7 +370,8 @@
       id: 'curseField', name: 'Fluchfeld', icon: '🕸️', color: '#6a3fc4', unlockLevel: 15, branch: 'ruler',
       description: 'Ein Fluch am Zielpunkt: Gegner darin werden langsamer und erleiden laufend Schaden.',
       type: 'zone', cooldown: 14, manaCost: 40,
-      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 8, interval: 0.5, damage: 14, radius: 140, visual: 'curse', effects: { slow: { factor: 0.6, duration: 1.5 } } },
+      // mark 'curse': Gegner gelten als verflucht (Raute über dem Kopf) – Grundlage für Herrscher-Talente
+      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 8, interval: 0.5, damage: 14, radius: 140, visual: 'curse', effects: { slow: { factor: 0.6, duration: 1.5 }, mark: { id: 'curse', duration: 3, taken: 1, dealt: 1, color: '#8f6bff' } } },
       perRank: { damage: 0.12, radius: 6 },
       milestones: {
         3: { text: 'Stärkerer Fluch (−55 % Tempo)', changes: { effects: { slow: { factor: 0.45, duration: 1.5 } } } },
@@ -573,6 +574,35 @@
         milestones: {
           3: { text: 'Größerer Wirbel (+20 Radius)', changes: { radius: 20 } },
           5: { text: 'Stärkere Verlangsamung (−55 %)', changes: { effects: { slow: { factor: 0.45, duration: 1 } } } },
+        },
+      },
+    ],
+    necromancer: [
+      {
+        id: 'sacrifice', name: 'Opfergabe', icon: '🩸', color: '#8f6bff', unlockLevel: 1,
+        description: 'Alle deine Diener explodieren in dunkler Energie. Jeder Diener schadet Gegnern in seiner Nähe und heilt dich.',
+        type: 'sacrifice', cooldown: 15, manaCost: 20,
+        params: { radius: 90, damage: 60, healPerMinion: 0.03 },
+        perRank: { damage: 0.15, radius: 5 },
+        milestones: {
+          3: { text: 'Heilt 4 % je Diener', changes: { healPerMinion: 0.01 } },
+          5: { text: 'Größere Explosionen (+30)', changes: { radius: 30 } },
+        },
+      },
+    ],
+    beastmaster: [
+      {
+        id: 'beastForm', name: 'Bestienform', icon: '🐺', color: '#ffb36b', unlockLevel: 1,
+        description: 'Du verwandelst dich 8 s selbst in eine wilde Bestie: Klauenhiebe statt Peitsche, schneller, mit Lebensraub. Dein Wolf kämpft weiter.',
+        type: 'buff', cooldown: 25,
+        params: {
+          duration: 8, moveSpeedMult: 1.3, lifesteal: 0.08, damageMult: 1.1, transformScale: 1.3, aura: '#ffb36b',
+          basicOverride: { type: 'melee', damage: 34, cooldown: 0.45, range: 75, arcDegrees: 130, damageType: 'physical', effects: { bleed: { dps: 6, duration: 2 } } },
+        },
+        perRank: { duration: 0.5 },
+        milestones: {
+          3: { text: '+4 % Lebensraub', changes: { lifesteal: 0.04 } },
+          5: { text: 'Hält 2 s länger', changes: { duration: 2 } },
         },
       },
     ],

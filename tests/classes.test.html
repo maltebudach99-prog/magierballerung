@@ -224,7 +224,7 @@
 
     await test('Nekromant: Fähigkeitenbaum in drei Richtungen', () => {
       unpause();
-      g.skillMenu.open();
+      g.skillMenu.open('abilities'); // mit freien Talentpunkten öffnet sonst der Reiter „Talente“
       const heads = [...doc.querySelectorAll('#skill-content .skill-branch h2')].map((h) => h.textContent);
       g.skillMenu.close();
       assert(heads.length === 3 && heads.some((h) => h.includes('Armee')) && heads.some((h) => h.includes('Schattenkrieger')) && heads.some((h) => h.includes('Herrscher')), heads.join(' | '));

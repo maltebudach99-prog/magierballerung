@@ -43,7 +43,8 @@
     if (s.pull) lines.push('Zieht Gegner an');
     if (s.finalDamage) lines.push(`Schlussexplosion ${fmt(s.finalDamage)}`);
     if (s.knockback) lines.push('Schleudert Gegner weg');
-    if (def.type === 'summon' && s.mode === 'raise') lines.push(`Bis zu ${s.maxMinions} Diener · ${fmt(s.duration)} s`);
+    if (def.type === 'summon' && s.mode === 'raise') lines.push(`Bis zu ${Math.floor(s.maxMinions)} Diener · ${s.duration > 1e6 ? 'dauerhaft' : fmt(s.duration) + ' s'}`);
+    if (def.type === 'sacrifice') lines.push(`Sprengt alle Diener · heilt ${pct(s.healPerMinion)} je Diener`);
     if (def.type === 'summon' && s.mode === 'conjure') lines.push(`${s.count} Verbündete · ${fmt(s.duration)} s`);
     if (def.type === 'toggle') lines.push(`Ein/aus · Treffer alle ${fmt(s.interval)} s · ${fmt(s.manaPerSecond)} Mana/s`);
     if (s.charges > 1) lines.push(`${Math.floor(s.charges)} Aufladungen`);

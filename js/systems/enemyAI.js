@@ -333,6 +333,10 @@
     if (e.bleedTime > 0) {
       e.bleedTime -= dt;
       dps += e.bleedDps;
+      // Talent „Blutmond“: Blutungen heilen den Spieler um einen Teil ihres Schadens
+      const p = sys.player;
+      const leech = p && p._talent ? p._talent('bleedLeech') : 0;
+      if (leech > 0) p.heal(e.bleedDps * dt * leech);
     }
     if (e.slowTime > 0) {
       e.slowTime -= dt;
