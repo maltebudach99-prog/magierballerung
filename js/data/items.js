@@ -61,6 +61,9 @@
     shadowBlade: { type: 'weapon', name: 'Schattenklinge', gender: 'f', icon: '🔪', main: 'magicDamage', classId: 'necromancer' },
     boneStaff: { type: 'weapon', name: 'Knochenstab', gender: 'm', icon: '🦴', main: 'magicDamage', classId: 'necromancer' },
     skull: { type: 'weapon', name: 'Schädel', gender: 'm', icon: '💀', main: 'mana', classId: 'necromancer' },
+    whip: { type: 'weapon', name: 'Peitsche', gender: 'f', icon: '〰️', main: 'damage', classId: 'beastmaster' },
+    spear: { type: 'weapon', name: 'Speer', gender: 'm', icon: '📌', main: 'critChance', classId: 'beastmaster' },
+    horn: { type: 'weapon', name: 'Horn', gender: 'n', icon: '📯', main: 'attackSpeed', classId: 'beastmaster' },
     // Helme
     helm: { type: 'helmet', name: 'Helm', gender: 'm', icon: '🪖', main: 'hp' },
     hood: { type: 'helmet', name: 'Kapuze', gender: 'f', icon: '🧢', main: 'critChance' },
@@ -117,6 +120,7 @@
     heartOfBigBang: { base: 'talisman', name: 'Herz des Urknalls', stats: { damage: 1.3, critChance: 1, critDamage: 1, moveSpeed: 1 }, passive: 'bigBang', flavor: 'Es schlägt im Takt des ersten Augenblicks.' },
     cosmicBand: { base: 'ring', name: 'Kosmischer Reif', stats: { critChance: 1.2, armor: 1, hp: 1, damage: 1 }, passive: 'cosmicShield', flavor: 'Ein Ring aus gefrorenem Sternenlicht.' },
     silentLegion: { base: 'skull', name: 'Schädel der stillen Legion', stats: { magicDamage: 1.4, mana: 1, critChance: 1, hp: 1 }, passive: 'infinity', flavor: 'Tausend Stimmen flüstern darin – und keine verrät dich.' },
+    primalHorn: { base: 'horn', name: 'Horn der Urwildnis', stats: { damage: 1.3, attackSpeed: 1, critChance: 1, hp: 1 }, passive: 'bigBang', flavor: 'Wer es hört, vergisst, dass er je gezähmt war.' },
     infinityRing: { base: 'signet', name: 'Ring der Unendlichkeit', stats: { attackSpeed: 1.2, critDamage: 1, damage: 1, hp: 1 }, passive: 'infinity', flavor: 'Er hat weder Anfang noch Ende.' },
   };
 

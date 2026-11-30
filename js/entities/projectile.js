@@ -133,6 +133,7 @@
     piercingArrow: { shaft: '#ffffff', head: '#ffffff', glow: 'rgba(255, 255, 255, 0.5)', width: 4 },
     preciseArrow: { shaft: '#ffe58a', head: '#ffd23f', glow: 'rgba(255, 210, 63, 0.55)', width: 3 },
     frostArrow: { shaft: '#bfe9ff', head: '#9fe0ff', glow: 'rgba(159, 224, 255, 0.55)', width: 2.5 },
+    spear: { shaft: '#8b5a2b', head: '#d8dee6', glow: null, width: 3.5 },
   };
 
   function renderOrb(ctx, p, x, y, c) {

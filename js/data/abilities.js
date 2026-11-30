@@ -385,6 +385,98 @@
     },
   ];
 
+  // Bestienzähmer: befehligt und stärkt seinen Wolf (Klassenbestie), ruft das Rudel
+  const beastmaster = [
+    {
+      id: 'sicEm', name: 'Fass!', icon: '🐺', color: '#ffb36b', unlockLevel: 2,
+      description: 'Dein Wolf springt auf den Gegner nahe dem Zielpunkt und reißt alles in der Nähe um.',
+      type: 'command', cooldown: 6,
+      params: { damage: 50, radius: 60, range: 500 },
+      perRank: { damage: 0.15, cooldown: -0.04 },
+      milestones: {
+        3: { text: 'Größerer Aufprall', changes: { radius: 30 } },
+        5: { text: 'Betäubt 0,8 s', changes: { effects: { stun: { duration: 0.8 } } } },
+      },
+    },
+    {
+      id: 'thornWhip', name: 'Dornenpeitsche', icon: '🌿', color: '#7bd36a', unlockLevel: 3,
+      description: 'Ein weiter Peitschenhieb mit Dornen, der Gegner bluten lässt.',
+      type: 'melee', cooldown: 4,
+      params: { damage: 55, range: 170, arc: 50, hits: 1, strikeInterval: 0.15, effects: { bleed: { dps: 6, duration: 3 } } },
+      perRank: { damage: 0.15, range: 8 },
+      milestones: {
+        3: { text: 'Stärkere Blutung (12/s)', changes: { effects: { bleed: { dps: 12, duration: 3 } } } },
+        5: { text: 'Zweiter Hieb', changes: { hits: 1 } },
+      },
+    },
+    {
+      id: 'spearThrow', name: 'Speerwurf', icon: '📌', color: '#c9a26a', unlockLevel: 5,
+      description: 'Ein kräftiger Speerwurf, der mehrere Gegner durchbohrt.',
+      type: 'projectile', cooldown: 5,
+      params: { damage: 60, speed: 850, range: 750, radius: 6, kind: 'spear', pierce: 2 },
+      perRank: { damage: 0.15 },
+      milestones: {
+        3: { text: 'Durchbohrt alle Gegner', changes: { pierce: -3 } },
+        5: { text: 'Zwei Speere', changes: { count: 1, spread: 12 } },
+      },
+    },
+    {
+      id: 'ferocity', name: 'Wildheit', icon: '😤', color: '#ff8a3a', unlockLevel: 7,
+      description: 'Du und dein Wolf werdet wild: mehr Schaden, schnellere Angriffe.',
+      type: 'buff', cooldown: 16,
+      params: { duration: 6, damageMult: 1.1, attackSpeedMult: 1.2, beastDamageMult: 1.4, beastSpeedMult: 1.25 },
+      perRank: { duration: 0.5, beastDamageMult: 0.05 },
+      milestones: {
+        3: { text: '5 % Lebensraub', changes: { lifesteal: 0.05 } },
+        5: { text: 'Dein Wolf wächst', changes: { beastScale: 1.35 } },
+      },
+    },
+    {
+      id: 'packCall', name: 'Rudelruf', icon: '🐾', color: '#c9ced8', unlockLevel: 9,
+      description: 'Ein Heulen ruft Wölfe aus der Wildnis, die eine Weile mit dir jagen.',
+      type: 'summon', cooldown: 18,
+      params: { mode: 'conjure', conjure: 'packWolf', count: 2, range: 400, duration: 12, power: 1, ringColor: '#c9ced8' },
+      perRank: { power: 0.1, duration: 1 },
+      milestones: {
+        3: { text: '+1 Wolf', changes: { count: 1 } },
+        5: { text: 'Wölfe +30 % Stärke', changes: { power: 0.3 } },
+      },
+    },
+    {
+      id: 'warHorn', name: 'Kriegshorn', icon: '📯', color: '#d9b38c', unlockLevel: 12,
+      description: 'Ein gewaltiger Hornstoß, der Gegner um dich herum zurückwirft und betäubt.',
+      type: 'nova', cooldown: 12,
+      params: { damage: 45, radius: 190, knockback: 450, effects: { stun: { duration: 0.5 } } },
+      perRank: { damage: 0.12, radius: 8 },
+      milestones: {
+        3: { text: 'Betäubt 1 s', changes: { effects: { stun: { duration: 1 } } } },
+        5: { text: 'Größerer Ruf', changes: { radius: 40 } },
+      },
+    },
+    {
+      id: 'snareNet', name: 'Fangnetz', icon: '🪤', color: '#b8a070', unlockLevel: 15,
+      description: 'Ein Netz am Zielpunkt hält Gegner fest und verlangsamt sie stark.',
+      type: 'zone', cooldown: 14,
+      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 6, interval: 0.5, damage: 10, radius: 130, visual: 'net', effects: { slow: { factor: 0.35, duration: 1.5 } } },
+      perRank: { damage: 0.12, radius: 6 },
+      milestones: {
+        3: { text: 'Hält länger (+4 Treffer)', changes: { ticks: 4 } },
+        5: { text: 'Betäubt beim Fangen (0,5 s)', changes: { effects: { slow: { factor: 0.35, duration: 1.5 }, stun: { duration: 0.5 } } } },
+      },
+    },
+    {
+      id: 'wildBond', name: 'Bund der Wildnis', icon: '🌕', color: '#ffb36b', unlockLevel: 18,
+      description: 'Ultimative Fähigkeit: Du und dein Wolf werdet eins mit der Wildnis – er wächst, ihr werdet stärker und heilt euch durch Treffer.',
+      type: 'buff', cooldown: 30,
+      params: { duration: 10, damageMult: 1.15, lifesteal: 0.06, beastDamageMult: 1.8, beastSpeedMult: 1.3, beastScale: 1.5, aura: '#ffb36b' },
+      perRank: { duration: 0.5, beastDamageMult: 0.05 },
+      milestones: {
+        3: { text: '−20 % erlittener Schaden', changes: { damageTakenMult: 0.8 } },
+        5: { text: 'Wirkt 4 s länger', changes: { duration: 4 } },
+      },
+    },
+  ];
+
   // Normalangriff: verändert die Werte aus js/data/classes.js (attack)
   const basicUpgrades = {
     mage: {
@@ -423,6 +515,15 @@
         5: { text: 'Zwei Klingen', changes: { count: 1, spread: 10 } },
       },
     },
+    beastmaster: {
+      name: 'Peitschenhieb', icon: '〰️', color: '#d9b38c',
+      perRank: { damage: 0.1, cooldown: -0.03 },
+      milestones: {
+        2: { text: 'Mehr Reichweite (+20)', changes: { range: 20 } },
+        3: { text: 'Breiterer Hieb (+25°)', changes: { arcDegrees: 25 } },
+        5: { text: 'Blutung (8/s)', changes: { effects: { bleed: { dps: 8, duration: 3 } } } },
+      },
+    },
   };
 
   function deepFreeze(obj) {
@@ -443,7 +544,7 @@
     ],
   };
 
-  const byClass = { mage, warrior, ranger, necromancer };
+  const byClass = { mage, warrior, ranger, necromancer, beastmaster };
   const byId = {};
   for (const classId of Object.keys(byClass)) {
     for (const a of byClass[classId]) {

@@ -260,6 +260,138 @@
       assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
     });
 
+    // ================= Bestienzähmer =================
+    await test('Bestienzähmer: wählbar, Wolf erscheint automatisch und folgt', () => {
+      choose('beastmaster');
+      assert(g.player.classId === 'beastmaster' && g.player.maxMana === 0, 'Klasse');
+      sim(0.2);
+      const b = g.summons.beast();
+      assert(b && b.def === G.summonData.defs.beastWolf, 'kein Wolf');
+      g.player.setPosition(2400, 2048);
+      sim(2);
+      const d = Math.hypot(b.x - g.player.x, b.y - g.player.y);
+      assert(d < 120, `Wolf folgt nicht (${Math.round(d)} px)`);
+      return `Abstand ${Math.round(d)} px`;
+    });
+
+    await test('Bestienzähmer: Peitsche trifft auf Abstand, Wolf greift mit an (noProc)', () => {
+      g.player.setPosition(2048, 2048);
+      g.enemySystem.clear();
+      sim(1.5);
+      const e = spawn('zombie', 110, 0);
+      g.input.mouse.hasPosition = true;
+      g.input.mouse.x = 2048 + 110 - g.camera.renderX;
+      g.input.mouse.y = 2048 - g.camera.renderY;
+      const hp0 = e.hp;
+      g.input.mouse.leftDown = true;
+      sim(0.5);
+      g.input.mouse.leftDown = false;
+      const afterWhip = e.hp;
+      assert(afterWhip < hp0, 'Peitsche trifft nicht auf 110 px');
+      sim(2);
+      assert(e.hp < afterWhip, 'Wolf greift nicht an');
+      assert(g.summons._opts.noProc === true, 'Wolf ohne noProc');
+    });
+
+    await test('Fass!: Wolf springt auf das Ziel und richtet Schaden an', () => {
+      learnAll('beastmaster');
+      g.enemySystem.clear();
+      g.abilities.clear();
+      sim(0.5);
+      const t = spawn('zombie', 300, 0);
+      const hp0 = t.hp;
+      const res = g.abilities.tryCast((g.skillTree.slots.fill(null), g.skillTree.equip('sicEm', 0), 0), { x: t.x, y: t.y });
+      const b = g.summons.beast();
+      assert(res === 'ok', res);
+      assert(Math.hypot(b.x - t.x, b.y - t.y) < t.radius + b.radius + 5, 'Wolf ist nicht am Ziel');
+      assert(t.hp < hp0, 'kein Schaden');
+    });
+
+    await test('Rudelruf: Wölfe kommen und gehen wieder', () => {
+      g.enemySystem.clear();
+      g.summons.clear();
+      sim(0.2);
+      assert(cast('packCall') === 'ok', 'nicht gewirkt');
+      const s = g.skillTree.getAbilityStats('packCall');
+      assert(g.summons.count('conjured') === s.count, `Wölfe: ${g.summons.count('conjured')}`);
+      sim(s.duration + 1);
+      assert(g.summons.count('conjured') === 0 && g.summons.beast(), 'Wölfe bleiben / Gefährte weg');
+      return `${s.count} Wölfe, ${s.duration} s`;
+    });
+
+    await test('Bestienzähmer: alle 8 Fähigkeiten wirken', () => {
+      const fails = [];
+      for (const def of G.abilityData.byClass.beastmaster) {
+        g.enemySystem.clear();
+        g.abilities.clear();
+        g.summons.clear();
+        g.player.setPosition(2048, 2048);
+        sim(0.2);
+        const t = spawn('zombie', 90, 0);
+        const hp0 = t.hp;
+        const res = cast(def.id);
+        sim(def.type === 'buff' ? 0.3 : 3);
+        const effect = t.hp < hp0 || def.type === 'buff';
+        if (res !== 'ok' || !effect) fails.push(`${def.name} (${res}${effect ? '' : ', keine Wirkung'})`);
+      }
+      assert(fails.length === 0, fails.join(', '));
+    });
+
+    await test('Bund der Wildnis: Wolf wächst und wird stärker, Aura', () => {
+      g.abilities.clear();
+      cast('wildBond');
+      sim(0.1);
+      const b = g.player.buffs;
+      assert(b.beastScale > 1 && b.beastDamageMult > 1 && b.aura && b.lifesteal > 0, 'Bonus fehlt');
+      g.abilities.clear();
+      return `Wolf ×${b.beastDamageMult.toFixed(2)} Schaden, ×${b.beastScale} Größe`;
+    });
+
+    await test('Bestie und normaler Begleiter gleichzeitig; Klassenwechsel entfernt die Bestie', () => {
+      g.companions.unlock('fox', 'test');
+      g.companions.setActive('fox');
+      sim(0.5);
+      assert(g.companions.active() && g.summons.beast(), 'nicht beide da');
+      g.skillTree.setClass('mage');
+      g.player.setClass('mage');
+      sim(0.2);
+      assert(!g.summons.beast(), 'Bestie bleibt beim Magier');
+      g.skillTree.setClass('beastmaster');
+      g.player.setClass('beastmaster');
+      sim(0.2);
+      assert(g.summons.beast(), 'Bestie kommt nicht zurück');
+    });
+
+    await test('Bestienzähmer: eigene Waffen, sichtbar am Charakter, MIMO-Unikat', () => {
+      const bases = new Set();
+      for (let k = 0; k < 60; k++) bases.add(g.itemGen.generate({ rarity: 'epic', ilvl: 10, classId: 'beastmaster', type: 'weapon' }).baseId);
+      assert([...bases].every((b) => G.itemData.bases[b].classId === 'beastmaster') && bases.size === 3, [...bases].join(','));
+      const uniq = g.itemGen.generate({ rarity: 'mimo', ilvl: 10, classId: 'beastmaster', uniqueId: 'primalHorn' });
+      assert(uniq.name === 'Horn der Urwildnis' && uniq.passive, 'MIMO-Unikat');
+      const keys = new Set();
+      for (const b of ['whip', 'spear', 'horn']) {
+        g.inventory.reset();
+        const it = g.itemGen.generate({ rarity: 'epic', ilvl: 10, classId: 'beastmaster', type: 'weapon' });
+        it.baseId = b;
+        g.inventory.add(it, true);
+        g.inventory.equip(it.id);
+        g.player.refreshLook();
+        keys.add(g.player.look.key);
+      }
+      assert(keys.size === 3, 'Waffen sehen gleich aus');
+      sim(0.2);
+    });
+
+    await test('Bestienzähmer: Speichern und Laden, Wolf ist danach wieder da', () => {
+      learnAll('beastmaster'); // nach dem Klassenwechsel im vorigen Test ist der Baum leer
+      g.saveManager.save('test');
+      g.saveManager.load();
+      assert(g.player.classId === 'beastmaster' && g.skillTree.rank('wildBond') === 5, 'Klasse/Ränge verloren');
+      sim(0.2);
+      assert(g.summons.beast(), 'kein Wolf nach dem Laden');
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
+    });
+
     // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern
     if (g) { g.saveManager.stopAutosave(); g.saveManager.save = () => true; }
     for (const k of KEYS) { if (backup[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, backup[k]); }

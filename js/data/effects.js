@@ -49,6 +49,8 @@
     piercingArrow: 'arcane', shadowRoll: 'shadow', preciseShot: 'crystal', frostArrow: 'ice',
     shadowCall: 'shadow', shadowStep: 'shadow', shadowScythe: 'shadow', rulersHand: 'arcane',
     soulSpear: 'shadow', shadowLegion: 'shadow', curseField: 'shadow', shadowMonarch: 'shadow',
+    sicEm: 'physical', thornWhip: 'nature', spearThrow: 'physical', ferocity: 'physical',
+    packCall: 'nature', warHorn: 'physical', snareNet: 'nature', wildBond: 'nature',
   };
 
   // Aussehen der Ausrüstung je Welt (Herkunft des Items) – Farben und Element

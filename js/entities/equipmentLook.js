@@ -312,6 +312,10 @@
     ctx.beginPath();
     if (def.id === 'mage') ctx.arc(0, 0, r - 4, -0.9, 0.9);
     else if (def.id === 'necromancer') ctx.arc(0, 0, r - 4, -1.1, 1.1);
+    else if (def.id === 'beastmaster') {
+      ctx.moveTo(-r * 0.6, -r * 0.7);
+      ctx.lineTo(r * 0.6, r * 0.7);
+    }
     else if (def.id === 'warrior') {
       ctx.moveTo(-r * 0.5, -r * 0.8);
       ctx.lineTo(-r * 0.5, r * 0.8);
@@ -338,6 +342,8 @@
       ctx.fillRect(r * 0.3, -4, 3, 8);
     } else if (def.id === 'necromancer') {
       G.classVisuals.parts.necroHood(ctx, def, r);
+    } else if (def.id === 'beastmaster') {
+      G.classVisuals.parts.beastHead(ctx, def, r);
     } else {
       circle(ctx, -r * 0.18, 0, r * 0.62, c.outline, c.trim, 1.5);
       circle(ctx, r * 0.12, 0, r * 0.3, '#e0b48a', null);
@@ -473,6 +479,7 @@
     const armor = P.armor;
     if (armor && (armor.tier >= 2 || armor.rank >= 2)) drawCape(ctx, armor, def, r);
     if (def.id === 'ranger') drawQuiver(ctx, def, r, P.weapon);
+    if (def.id === 'beastmaster' && !(armor && (armor.tier >= 2 || armor.rank >= 2))) G.classVisuals.parts.furCloak(ctx, def, r);
     if (armor && (armor.baseId === 'plate' || armor.tier >= 3 || armor.rank >= 2)) drawShoulders(ctx, armor, def, r);
     if (armor) drawArmor(ctx, armor, def, r);
     else drawDefaultBody(ctx, def, r);
@@ -871,6 +878,65 @@
     if (casting && progress < 0.6) circle(ctx, hx + len - 4, handY - 3, 5 + 14 * progress, `rgba(143, 107, 255, ${0.6 * (1 - progress / 0.6)})`, null);
   }
 
+  // ---------- Bestienzähmer: Peitsche, Speer, Horn ----------
+  function drawBeastWeapon(ctx, p, def, r, progress, swing, time, front, elCol) {
+    const base = p ? p.baseId : 'whip';
+    const tier = p ? p.tier : 0;
+    const lash = !p ? def.colors.trim : p.rank === 3 ? rainbow(time, 0) : p.rank === 2 ? '#ffd23f' : p.rank === 1 ? '#b072ff' : p.world === 'none' ? def.colors.trim : p.glow;
+    if (front) {
+      if (base !== 'horn') return;
+      // Horn in der linken Hand
+      ctx.save();
+      ctx.translate(r * 0.5, -r * 0.85);
+      ctx.rotate(-0.5);
+      const len = 14 + tier * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.5);
+      ctx.quadraticCurveTo(len * 0.6, -6, len, -1.5);
+      ctx.lineTo(len, 1.5);
+      ctx.quadraticCurveTo(len * 0.6, 3, 0, 3.5);
+      ctx.closePath();
+      ctx.fillStyle = p.rank === 3 ? '#e8d8ff' : '#efe2c4';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = p.rank === 3 ? rainbow(time, 6) : p.trim && p.trim !== 'rainbow' ? p.trim : '#8b6a3a';
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(len * 0.25, -4, 2, 8);
+      ctx.fillRect(len * 0.6, -3.5, 2, 7);
+      ctx.restore();
+      return;
+    }
+    const tint = elCol && elCol.charAt(0) === '#' ? G.enemyVisuals.hexAlpha(elCol, 0.5).replace(/[\d.]+\)$/, 'ALPHA)') : null;
+    const angle = G.classVisuals.parts.whipSwing(ctx, def, progress, swing, tint);
+    if (base === 'spear') {
+      ctx.save();
+      ctx.rotate(angle);
+      const len = def.attack.range * 0.55 + tier * 2;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = p.world === 'none' ? '#8b5a2b' : p.leather;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, 0);
+      ctx.lineTo(r + len, 0);
+      ctx.stroke();
+      ctx.fillStyle = p.rank === 3 ? rainbow(time, 0) : p.world === 'none' ? '#d8dee6' : p.metal;
+      ctx.beginPath();
+      ctx.moveTo(r + len + 12 + tier, 0);
+      ctx.lineTo(r + len - 2, -5);
+      ctx.lineTo(r + len - 2, 5);
+      ctx.closePath();
+      ctx.fill();
+      if (p.trim) {
+        ctx.fillStyle = p.trim === 'rainbow' ? rainbow(time, 9) : p.trim;
+        ctx.fillRect(r + len - 5, -3, 3, 6);
+      }
+      ctx.restore();
+      return;
+    }
+    G.classVisuals.parts.whipLash(ctx, def, r, angle, progress, lash); // Peitsche (auch beim Horn in der rechten Hand)
+  }
+
   // ---------- Live-Ebenen ----------
 
   function drawFeet(ctx, look, def, r, walk) {
@@ -999,6 +1065,7 @@
     const elCol = look.element ? elementColor(look.element, time) : null;
     if (def.id === 'mage') drawMageWeapon(ctx, wp, def, r, progress, time, false);
     else if (def.id === 'necromancer') drawNecroWeapon(ctx, wp, def, r, progress, time, false);
+    else if (def.id === 'beastmaster') drawBeastWeapon(ctx, wp, def, r, progress, swing, time, false, elCol);
     else if (def.id === 'warrior') {
       const col = wp ? weaponColors(wp, def) : { blade: '#e8edf2', edge: '#59636d', trim: '#c9a227' };
       const a = swordAngleFor(def, progress, swing, ctx, elCol && elCol.charAt(0) === '#' ? elCol : null);
@@ -1018,6 +1085,7 @@
     // Waffe vor dem Körper
     if (def.id === 'mage') drawMageWeapon(ctx, wp, def, r, progress, time, true);
     else if (def.id === 'necromancer') drawNecroWeapon(ctx, wp, def, r, progress, time, true);
+    else if (def.id === 'beastmaster') drawBeastWeapon(ctx, wp, def, r, progress, swing, time, true, elCol);
     else if (def.id === 'warrior') {
       if (!wp || wp.baseId !== 'greatsword') drawShield(ctx, wp, def, wp ? weaponColors(wp, def) : null, r, time);
     } else drawRangerBow(ctx, wp, def, r, progress, time);
