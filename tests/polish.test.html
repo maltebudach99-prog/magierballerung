@@ -103,7 +103,7 @@
     });
 
     await test('Migration 9 → 10: Einstellungen, Transmog, Item-Welt', () => {
-      assert(G.saveMigrations.CURRENT_VERSION === 10);
+      assert(G.saveMigrations.CURRENT_VERSION >= 10);
       const save = { version: 9, data: { inventory: { items: [{ id: 'i1', baseId: 'sword', rarity: 'normal' }], equipped: {} } } };
       const out = G.saveMigrations.steps[9](save);
       assert(out.data.settings && out.data.settings.quality === 'high');

@@ -88,7 +88,7 @@
     maxLevel: 10,
     statBonusPerLevel: 0.1,
     glueglueBase: { normal: 20, epic: 60, legendary: 150, mimo: 400 },
-    glueglueGrowth: 1.55, // Kosten × 1,55 pro Stufe
+    glueglueGrowth: 1.7, // Kosten × 1,7 pro Stufe (Patch 0.1: vorher 1,55)
     // Materialkosten je Zielstufe (Formeln: n = Zielstufe)
     materialTiers: [
       { upTo: 3, materials: (n) => ({ iron: 2 * n }) },

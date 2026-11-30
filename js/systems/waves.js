@@ -40,10 +40,10 @@
       const s = this.cfg.scaling;
       const w = wave - 1;
       const scaling = {
-        hpMult: 1 + s.hpPerWave * w,
-        damageMult: 1 + s.damagePerWave * w,
+        hpMult: (1 + s.hpPerWave * w) * (G.balance ? G.balance.enemyHp : 1), // globaler Faktor: js/data/balance.js
+        damageMult: (1 + s.damagePerWave * w) * (G.balance ? G.balance.enemyDamage : 1),
         rewardMult: 1 + s.rewardPerWave * w,
-        bossHpMult: 1 + s.bossHpPerWave * w,
+        bossHpMult: (1 + s.bossHpPerWave * w) * (G.balance ? G.balance.enemyHp : 1),
         itemLevel: wave, // Gegenstandsstufe der Drops
         rarityBoost: 0,  // bessere Item-Seltenheit (Welt-Belohnung)
       };

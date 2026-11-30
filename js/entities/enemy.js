@@ -101,9 +101,10 @@
       this.knockX += (dx / d) * force * k;
       this.knockY += (dy / d) * force * k;
       const sp = Math.sqrt(this.knockX * this.knockX + this.knockY * this.knockY);
-      if (sp > 400) {
-        this.knockX *= 400 / sp;
-        this.knockY *= 400 / sp;
+      const cap = Math.max(400, force); // starke Stöße (Fähigkeiten) dürfen weiter schleudern
+      if (sp > cap) {
+        this.knockX *= cap / sp;
+        this.knockY *= cap / sp;
       }
     }
 

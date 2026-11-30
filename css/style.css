@@ -781,3 +781,26 @@ body.touch .hud-buttons { max-width: calc(100vw - 230px); }
 }
 /* Während der Klassenwahl nur das Menü (Import eines Spielstands) zugänglich lassen */
 body:has(#class-select:not(.hidden)) .hud-button:not(#menu-button) { display: none; }
+
+/* ----- Patchnotes (gleicher Kartenstil wie Quests) ----- */
+.pn-intro { margin: 0 0 12px; color: #c9d1d9; }
+.pn-card { padding: 14px 16px; margin-bottom: 12px; border-radius: 12px; background: #0d1118; border: 1px solid #232a37; border-left: 4px solid #484f58; }
+.pn-card.pn-new { border-left-color: #ffd23f; background: linear-gradient(180deg, rgba(255, 210, 63, 0.07), #0d1118); }
+.pn-card.pn-wip { border-left-color: #b072ff; border-style: dashed; border-left-style: solid; }
+.pn-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pn-head h2 { margin: 0; font-size: 18px; }
+.pn-title { color: #c9d1d9; font-weight: 600; }
+.pn-date { color: #8b949e; font-size: 12px; margin-left: auto; }
+.pn-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #263042; color: #fff; }
+.pn-section { margin: 12px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #8b949e; }
+.pn-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
+.pn-older summary { cursor: pointer; color: #8b949e; margin: 6px 0 12px; }
+
+/* Fähigkeitenbaum: Richtungen (nur Klassen mit branches, z. B. Nekromant) */
+.skill-branch { margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #232a37; }
+.skill-branch h2 { margin: 0; font-size: 17px; }
+.skill-branch p { margin: 2px 0 0; font-size: 13px; }
+
+/* Klassenwahl mit 5 Klassen: Karten gleich breit, letzte Reihe zentriert */
+#class-cards { display: flex; flex-wrap: wrap; justify-content: center; }
+#class-cards > .class-card { flex: 0 1 340px; min-width: 280px; }

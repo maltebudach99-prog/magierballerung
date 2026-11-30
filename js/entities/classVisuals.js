@@ -210,7 +210,142 @@
     }
   }
 
-  const DRAWERS = { mage: drawMage, warrior: drawWarrior, ranger: drawRanger };
+  // ---------- Nekromant: dunkle Kapuzenrobe, leuchtende Augen, Schattenklinge ----------
+  function necroBlade(ctx, def, r, progress) {
+    const c = def.colors;
+    const casting = progress >= 0;
+    const thrust = casting ? 9 * (1 - easeOut(progress)) : 0;
+    const hx = r * 0.55 + thrust;
+    const hy = r * 0.78;
+    // gebogene Klinge aus Schatten
+    ctx.beginPath();
+    ctx.moveTo(hx, hy - 2.5);
+    ctx.quadraticCurveTo(hx + 16, hy - 9, hx + 26, hy - 2);
+    ctx.quadraticCurveTo(hx + 14, hy + 1, hx, hy + 2.5);
+    ctx.closePath();
+    ctx.fillStyle = '#2a1450';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = c.accent;
+    ctx.stroke();
+    ctx.fillStyle = c.trim;
+    ctx.fillRect(hx - 3, hy - 4, 3, 8);
+    if (casting && progress < 0.6) {
+      circle(ctx, hx + 22, hy - 3, 5 + 14 * progress, `rgba(143, 107, 255, ${0.6 * (1 - progress / 0.6)})`, null);
+    }
+  }
+
+  function necroHood(ctx, def, r) {
+    const c = def.colors;
+    circle(ctx, -r * 0.1, 0, r * 0.66, '#0b0814', c.trim, 1.5);
+    circle(ctx, r * 0.08, 0, r * 0.36, '#05030a', null); // dunkles Gesicht
+    const glow = c.glow || c.accent;
+    for (const side of [-1, 1]) {
+      circle(ctx, r * 0.26, side * r * 0.14, 3.2, 'rgba(111, 211, 255, 0.35)', null);
+      circle(ctx, r * 0.26, side * r * 0.14, 1.5, glow, null);
+    }
+  }
+
+  function drawNecromancer(ctx, def, r, progress) {
+    const c = def.colors;
+    // Schattenschleier hinter der Robe
+    for (let k = 0; k < 3; k++) circle(ctx, -r * (0.9 + k * 0.18), (k - 1) * r * 0.45, r * (0.32 - k * 0.05), 'rgba(40, 20, 70, 0.55)', null);
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 4, -1.1, 1.1);
+    ctx.stroke();
+    necroHood(ctx, def, r);
+    necroBlade(ctx, def, r, progress);
+  }
+
+  // ---------- Bestienzähmer: Fellumhang, Wolfspelz-Kapuze, Peitsche ----------
+  // Schwung der Peitsche (wie beim Krieger, aber schmal und lang); gibt den Winkel zurück
+  function whipSwing(ctx, def, progress, swingOffset, color) {
+    if (progress < 0) return 0.6;
+    const halfArc = (def.attack.arcDegrees * Math.PI) / 360;
+    const t = easeOut(Math.min(1, progress * 1.4));
+    const start = swingOffset - halfArc;
+    const a = start + 2 * halfArc * t;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, def.attack.range, start, a);
+    ctx.closePath();
+    ctx.fillStyle = color ? color.replace('ALPHA', String(0.28 * (1 - progress))) : `rgba(217, 179, 140, ${0.28 * (1 - progress)})`;
+    ctx.fill();
+    return a;
+  }
+
+  function whipLash(ctx, def, r, angle, progress, lashColor) {
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#3a2414';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.4, 0);
+    ctx.lineTo(r + 4, 0); // Griff
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = lashColor || def.colors.trim;
+    ctx.beginPath();
+    ctx.moveTo(r + 4, 0);
+    if (progress >= 0) {
+      const len = def.attack.range - r;
+      const wave = Math.sin(progress * Math.PI) * 10;
+      ctx.quadraticCurveTo(r + len * 0.5, wave, r + len, 0); // ausgestreckt
+    } else {
+      // aufgerollt an der Seite
+      ctx.arc(r + 9, 3, 5, Math.PI, Math.PI * 3);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function beastHead(ctx, def, r) {
+    const c = def.colors;
+    // Wolfspelz mit Ohren und Schnauze nach vorne
+    ctx.fillStyle = '#7a6a5a';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.05, side * r * 0.36);
+      ctx.lineTo(-r * 0.42, side * r * 0.72);
+      ctx.lineTo(-r * 0.45, side * r * 0.28);
+      ctx.closePath();
+      ctx.fill();
+    }
+    circle(ctx, -r * 0.1, 0, r * 0.6, '#8a7a6a', c.outline, 1.5);
+    circle(ctx, r * 0.16, 0, r * 0.3, '#e0b48a', null); // Gesicht
+    ctx.fillStyle = '#6a5a4a';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.28, 0, r * 0.2, r * 0.32, 0, -Math.PI / 2, Math.PI / 2, true); // Pelzrand über der Stirn
+    ctx.fill();
+  }
+
+  function furCloak(ctx, def, r) {
+    for (let k = 0; k < 5; k++) {
+      const a = Math.PI - 0.9 + k * 0.45;
+      circle(ctx, Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95, r * 0.34, k % 2 ? '#a08a6a' : '#8a7458', null);
+    }
+  }
+
+  function drawBeastmaster(ctx, def, r, progress, swingOffset) {
+    const c = def.colors;
+    const angle = whipSwing(ctx, def, progress, swingOffset);
+    furCloak(ctx, def, r);
+    circle(ctx, 0, 0, r, c.body, c.outline, 3);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = c.trim;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.6, -r * 0.7);
+    ctx.lineTo(r * 0.6, r * 0.7); // Gurt
+    ctx.stroke();
+    beastHead(ctx, def, r);
+    whipLash(ctx, def, r, angle, progress);
+  }
+
+  const DRAWERS = { mage: drawMage, warrior: drawWarrior, ranger: drawRanger, necromancer: drawNecromancer, beastmaster: drawBeastmaster };
 
   // Zeichnet eine Klasse an (x, y). attackAngle wird für Animationen gebraucht, die in
   // Angriffsrichtung bleiben sollen, auch wenn der Spieler die Maus weiterbewegt.
@@ -229,5 +364,5 @@
     return a;
   }
 
-  G.classVisuals = Object.freeze({ draw, normalizeAngle });
+  G.classVisuals = Object.freeze({ draw, normalizeAngle, parts: Object.freeze({ necroHood, necroBlade, beastHead, furCloak, whipSwing, whipLash }) });
 })();

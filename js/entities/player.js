@@ -51,7 +51,7 @@
       this.shieldCooldown = 0;     // Kosmischer Schild
       this.lastStandCooldown = 0;  // Letzter Widerstand
       this.passiveInvuln = 0;
-      this.buffs = { damageMult: 1, attackSpeedMult: 1, damageTakenMult: 1, moveSpeedMult: 1, lifesteal: 0, invulnerable: false };
+      this.buffs = { damageMult: 1, attackSpeedMult: 1, damageTakenMult: 1, moveSpeedMult: 1, lifesteal: 0, invulnerable: false, minionDamageMult: 1, minionSpeedMult: 1, beastDamageMult: 1, beastSpeedMult: 1, beastScale: 1, aura: null };
       this.movementLocked = false; // Sprung/Rolle bewegt den Spieler selbst
       this.nextAttackCrit = false;
       this.renderLift = 0;         // Höhe beim Sprung (nur Darstellung)
@@ -99,6 +99,7 @@
       }
       if (this.companion) m *= this.companion.damageMult();
       if (this.prestige) m *= this.prestige.damageMult();
+      if (G.balance) m *= G.balance.playerDamage; // globaler Balance-Faktor (js/data/balance.js)
       return m * this.buffs.damageMult;
     }
 
@@ -213,7 +214,7 @@
     }
 
     _computeMaxHp() {
-      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1);
+      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
       return Math.round(this.classDef.stats.maxHp * mult) + (this.upgrades ? this.upgrades.hpFlat() : 0) + (g ? Math.round(g.hp) : 0);
     }
@@ -483,6 +484,17 @@
         ctx.arc(x, y, this.radius + 6, 0, Math.PI * 2);
         ctx.lineWidth = 3;
         ctx.strokeStyle = this.poisonTime > 0 ? 'rgba(125, 220, 58, 0.8)' : 'rgba(111, 195, 255, 0.8)';
+        ctx.stroke();
+      }
+      // Aura aktiver Stärkungen (z. B. Schattenmonarch: violettes Leuchten)
+      if (this.buffs.aura && G.enemyVisuals) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.lookTime * 5);
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius + 10 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = G.enemyVisuals.hexAlpha(this.buffs.aura, 0.18 + 0.12 * pulse);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = G.enemyVisuals.hexAlpha(this.buffs.aura, 0.7);
         ctx.stroke();
       }
       // Leichtes Wippen beim Laufen

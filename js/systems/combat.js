@@ -16,6 +16,9 @@
     explosiveArrow: '#ff7a3a',
     poisonArrow: '#7ddc3a',
     frostArrow: '#9fe0ff',
+    shadowBolt: '#8f6bff',
+    shadowBlade: '#8f6bff',
+    soulSpear: '#6fd3ff',
   };
 
   class CombatSystem {
@@ -137,7 +140,8 @@
       this.damageNumbers.spawn(target.x, target.y - target.radius - 6, crit || executing ? `${amount}!` : String(amount), crit || executing ? 'crit' : 'normal');
       const pl = this.player;
       // Treffer-Feedback: Aufblitzen (takeDamage), leichter Rückschlag, Partikel, Klang
-      if (pl && !opts.noProc && target.knockback) target.knockback(pl.x, pl.y, crit ? 220 : 120);
+      // Rückschlag: Fähigkeiten können ihn verstärken (opts.knockback, z. B. Herrscherhand)
+      if (pl && !opts.noProc && target.knockback) target.knockback(pl.x, pl.y, opts.knockback || (crit ? 220 : 120));
       if (this.particles) {
         const dir = pl ? Math.atan2(target.y - pl.y, target.x - pl.x) : undefined;
         this._impact(opts.element, target.x, target.y, crit ? 6 : 3, dir);

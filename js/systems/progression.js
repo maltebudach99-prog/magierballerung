@@ -27,6 +27,7 @@
 
     addXp(amount) {
       if (this.xpMultProvider) amount = Math.round(amount * this.xpMultProvider()); // z. B. Prestige-Bonus
+      if (G.balance && G.balance.xpRate !== 1) amount = Math.round(amount * G.balance.xpRate); // js/data/balance.js
       this.xp += amount;
       let ups = 0;
       while (this.xp >= this.xpToNext()) {

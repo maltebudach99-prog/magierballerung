@@ -7,9 +7,9 @@
   // Seltenheiten (Reihenfolge = Rang). MIMO ist die stärkste Stufe.
   const rarities = {
     normal: { id: 'normal', name: 'Normal', rank: 0, color: '#c9d1d9', statMult: 1.0, extraStats: [0, 1], sellBase: 4 },
-    epic: { id: 'epic', name: 'Episch', rank: 1, color: '#b072ff', statMult: 1.5, extraStats: [2, 2], sellBase: 15 },
-    legendary: { id: 'legendary', name: 'Legendär', rank: 2, color: '#ffb020', statMult: 2.2, extraStats: [3, 3], sellBase: 60, protected: true },
-    mimo: { id: 'mimo', name: 'MIMO', rank: 3, color: '#ff7ad9', statMult: 3.2, extraStats: [0, 0], sellBase: 300, protected: true },
+    epic: { id: 'epic', name: 'Episch', rank: 1, color: '#b072ff', statMult: 1.4, extraStats: [2, 2], sellBase: 15 },
+    legendary: { id: 'legendary', name: 'Legendär', rank: 2, color: '#ffb020', statMult: 1.9, extraStats: [3, 3], sellBase: 60, protected: true },
+    mimo: { id: 'mimo', name: 'MIMO', rank: 3, color: '#ff7ad9', statMult: 2.8, extraStats: [0, 0], sellBase: 300, protected: true },
   };
   const rarityOrder = ['normal', 'epic', 'legendary', 'mimo'];
 
@@ -18,14 +18,14 @@
   // classes: nur für diese Klassen auswürfeln.
   const stats = {
     damage: { name: 'Schaden', percent: true, base: 4, max: 60, weight: 3 },
-    magicDamage: { name: 'Magieschaden', percent: true, base: 5, max: 75, weight: 3, classes: ['mage'] },
+    magicDamage: { name: 'Magieschaden', percent: true, base: 5, max: 75, weight: 3, classes: ['mage', 'necromancer'] },
     attackSpeed: { name: 'Angriffsgeschwindigkeit', percent: true, base: 3, max: 35, weight: 3.5 },
     moveSpeed: { name: 'Bewegungsgeschwindigkeit', percent: true, base: 3, max: 25, weight: 2 },
     hp: { name: 'Lebenspunkte', percent: false, base: 12, max: 600, weight: 0.5 },
     armor: { name: 'Rüstung', percent: false, base: 2, max: 60, weight: 2 },
     critChance: { name: 'Krit-Chance', percent: true, base: 2, max: 20, weight: 4 },
     critDamage: { name: 'Krit-Schaden', percent: true, base: 8, max: 120, weight: 1 },
-    mana: { name: 'Mana', percent: false, base: 10, max: 300, weight: 0.4, classes: ['mage'] },
+    mana: { name: 'Mana', percent: false, base: 10, max: 300, weight: 0.4, classes: ['mage', 'necromancer'] },
   };
   const statOrder = ['damage', 'magicDamage', 'attackSpeed', 'moveSpeed', 'hp', 'armor', 'critChance', 'critDamage', 'mana'];
 
@@ -58,6 +58,12 @@
     wand: { type: 'weapon', name: 'Zauberstab', gender: 'm', icon: '🪄', main: 'magicDamage', classId: 'mage' },
     orb: { type: 'weapon', name: 'Kristallkugel', gender: 'f', icon: '🔮', main: 'mana', classId: 'mage' },
     tome: { type: 'weapon', name: 'Zauberbuch', gender: 'n', icon: '📖', main: 'magicDamage', classId: 'mage' },
+    shadowBlade: { type: 'weapon', name: 'Schattenklinge', gender: 'f', icon: '🔪', main: 'magicDamage', classId: 'necromancer' },
+    boneStaff: { type: 'weapon', name: 'Knochenstab', gender: 'm', icon: '🦴', main: 'magicDamage', classId: 'necromancer' },
+    skull: { type: 'weapon', name: 'Schädel', gender: 'm', icon: '💀', main: 'mana', classId: 'necromancer' },
+    whip: { type: 'weapon', name: 'Peitsche', gender: 'f', icon: '〰️', main: 'damage', classId: 'beastmaster' },
+    spear: { type: 'weapon', name: 'Speer', gender: 'm', icon: '📌', main: 'critChance', classId: 'beastmaster' },
+    horn: { type: 'weapon', name: 'Horn', gender: 'n', icon: '📯', main: 'attackSpeed', classId: 'beastmaster' },
     // Helme
     helm: { type: 'helmet', name: 'Helm', gender: 'm', icon: '🪖', main: 'hp' },
     hood: { type: 'helmet', name: 'Kapuze', gender: 'f', icon: '🧢', main: 'critChance' },
@@ -113,6 +119,8 @@
     eternalPrism: { base: 'amulet', name: 'Prisma des Ewigen', stats: { critDamage: 1.3, damage: 1, hp: 1, attackSpeed: 1 }, passive: 'prism', flavor: 'Bricht das Licht in alle Farben des Lebens.' },
     heartOfBigBang: { base: 'talisman', name: 'Herz des Urknalls', stats: { damage: 1.3, critChance: 1, critDamage: 1, moveSpeed: 1 }, passive: 'bigBang', flavor: 'Es schlägt im Takt des ersten Augenblicks.' },
     cosmicBand: { base: 'ring', name: 'Kosmischer Reif', stats: { critChance: 1.2, armor: 1, hp: 1, damage: 1 }, passive: 'cosmicShield', flavor: 'Ein Ring aus gefrorenem Sternenlicht.' },
+    silentLegion: { base: 'skull', name: 'Schädel der stillen Legion', stats: { magicDamage: 1.4, mana: 1, critChance: 1, hp: 1 }, passive: 'infinity', flavor: 'Tausend Stimmen flüstern darin – und keine verrät dich.' },
+    primalHorn: { base: 'horn', name: 'Horn der Urwildnis', stats: { damage: 1.3, attackSpeed: 1, critChance: 1, hp: 1 }, passive: 'bigBang', flavor: 'Wer es hört, vergisst, dass er je gezähmt war.' },
     infinityRing: { base: 'signet', name: 'Ring der Unendlichkeit', stats: { attackSpeed: 1.2, critDamage: 1, damage: 1, hp: 1 }, passive: 'infinity', flavor: 'Er hat weder Anfang noch Ende.' },
   };
 
@@ -120,12 +128,12 @@
   // rarityWeights: relative Gewichte. MIMO ist extrem selten.
   const drops = {
     byCategory: {
-      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 295, mimo: 5 } },
-      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 295, mimo: 5 } },
-      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2050, legendary: 340, mimo: 10 } },
-      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 485, mimo: 15 } },
-      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 485, mimo: 15 } },
-      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 4500, legendary: 1470, mimo: 30 } },
+      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
+      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
+      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2050, legendary: 240, mimo: 10 } },
+      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
+      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
+      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 4500, legendary: 1100, mimo: 30 } },
       miniboss: { chance: 1, count: 2, rarityWeights: { normal: 1500, epic: 5500, legendary: 2900, mimo: 100 } },
       boss: { chance: 1, count: 3, rarityWeights: { normal: 0, epic: 4800, legendary: 5000, mimo: 200 } },
     },
@@ -148,7 +156,7 @@
     rarities, rarityOrder, stats, statOrder, slots, slotOrder, typeNames, typeOrder,
     bases, nameParts, passives, uniques, drops,
     capacity: 300,
-    levelScaling: 0.06, // +6 % Werte pro Gegenstandsstufe
+    levelScaling: 0.045, // +4,5 % Werte pro Gegenstandsstufe (Patch 0.1: vorher 6 %)
     sellLevelScaling: 0.1,
   });
 })();

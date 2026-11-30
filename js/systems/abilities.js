@@ -49,6 +49,7 @@
       this.particles = null; // G.ParticleSystem (optional, nur Anzeige)
       this.audio = null;     // G.AudioSystem (optional)
       this.camera = null;    // für Bildschirmwackeln (optional)
+      this.summons = null;   // G.SummonSystem: Diener, Bestie (Bausteine summon/command)
     }
 
     // ---------- Wirken ----------
@@ -77,6 +78,7 @@
       o.executeThreshold = stats.executeThreshold || 0;
       o.executeMultiplier = stats.executeMultiplier || 1;
       o.element = stats.element || null;
+      o.knockback = stats.knockback || 0; // Herrscherhand, Kriegshorn …
       return o;
     }
 
@@ -139,8 +141,10 @@
         this.combat.showText(p.x, p.y - p.radius - 14, 'Kein Mana!', 'info');
         return 'mana';
       }
-      if (!this._execute(def, stats, aim)) {
-        if (this.onMessage) this.onMessage('Kein Ziel in Reichweite');
+      const result = this._execute(def, stats, aim);
+      if (result !== true) {
+        // false = kein Ziel; Text = eigener Hinweis (z. B. "Keine Seelen in der Nähe")
+        if (this.onMessage) this.onMessage(typeof result === 'string' ? result : 'Kein Ziel in Reichweite');
         return 'notarget';
       }
       p.mana -= manaCost;
@@ -226,6 +230,18 @@
           if (stats.resetAttack) p.attackCooldown = 0;
           break;
         }
+        case 'summon':
+          return this._castSummon(stats, aim);
+        case 'command': {
+          // Befehl an die Klassenbestie: auf das Ziel nahe dem Zielpunkt springen
+          if (!this.summons || !this.summons.beast()) return 'Deine Bestie ist nicht da.';
+          const target = this.combat.nearestTarget(aim.x, aim.y, 200, null) || this.combat.nearestTarget(p.x, p.y, stats.range, null);
+          if (!target || Math.hypot(target.x - p.x, target.y - p.y) > stats.range + 200) return false;
+          this.summons.commandBeast(target, this._damage(stats), stats.radius, this._fillOpts(stats));
+          if (stats.focusTime && this.summons.beast()) this.summons.beast().focus = target;
+          this._sound('crit', 0.7);
+          break;
+        }
         case 'buff': {
           const existing = this.buffs.find((b) => b.id === def.id);
           if (existing) existing.remaining = stats.duration;
@@ -274,6 +290,25 @@
         t = c.nearestTarget(t.x, t.y, stats.jumpRange, hits);
       }
       this._sound('crit', 0.6);
+      return true;
+    }
+
+    // Beschwören: Seelen erwecken (mode 'raise') oder feste Gestalt rufen (mode 'conjure')
+    _castSummon(stats, aim) {
+      const s = this.summons;
+      if (!s) return false;
+      const p = this.player;
+      if (stats.mode === 'raise') {
+        const n = s.raiseSouls(p.x, p.y, stats.radius, stats.maxMinions, stats.duration, stats.power);
+        if (n === 0) return s.count('servant') >= Math.min(stats.maxMinions, G.summonData.servants.maxHard) ? 'Schon alle Diener erweckt' : 'Keine Seelen in der Nähe';
+        this._spawnFx('ring', p.x, p.y, stats.radius, 0.5, '#8f6bff');
+      } else {
+        const pt = this._targetPoint(stats.range, aim);
+        const n = s.conjure(stats.conjure, stats.count, pt.x, pt.y, stats.duration, stats.power);
+        if (n === 0) return 'Zu viele Verbündete gleichzeitig';
+        this._spawnFx('ring', pt.x, pt.y, 60, 0.4, stats.ringColor || '#8f6bff');
+      }
+      this._sound('levelUp', 0.25);
       return true;
     }
 
@@ -471,14 +506,29 @@
       out.damageTakenMult = 1;
       out.moveSpeedMult = 1;
       out.lifesteal = 0;
+      out.minionDamageMult = 1; // Schattendiener / gerufene Wesen
+      out.minionSpeedMult = 1;
+      out.beastDamageMult = 1;  // Klassenbestie
+      out.beastSpeedMult = 1;
+      out.beastScale = 1;
+      out.aura = null;          // Leuchtfarbe um den Spieler (z. B. Schattenmonarch)
+      let bossSouls = 0;
       for (let i = 0; i < this.buffs.length; i++) {
         const s = this.buffs[i].stats;
+        if (s.minionDamageMult) out.minionDamageMult *= s.minionDamageMult;
+        if (s.minionSpeedMult) out.minionSpeedMult *= s.minionSpeedMult;
+        if (s.beastDamageMult) out.beastDamageMult *= s.beastDamageMult;
+        if (s.beastSpeedMult) out.beastSpeedMult *= s.beastSpeedMult;
+        if (s.beastScale) out.beastScale = Math.max(out.beastScale, s.beastScale);
+        if (s.aura) out.aura = s.aura;
+        if (s.bossSouls) bossSouls = Math.max(bossSouls, this.buffs[i].remaining);
         if (s.damageMult) out.damageMult *= s.damageMult;
         if (s.attackSpeedMult) out.attackSpeedMult *= s.attackSpeedMult;
         if (s.damageTakenMult) out.damageTakenMult *= Math.max(0.1, s.damageTakenMult);
         if (s.moveSpeedMult) out.moveSpeedMult *= s.moveSpeedMult;
         if (s.lifesteal) out.lifesteal += s.lifesteal;
       }
+      if (bossSouls > 0 && this.summons) this.summons.bossSoulTime = Math.max(this.summons.bossSoulTime, bossSouls);
       out.invulnerable = !!this.motion && (this.motion.type === 'leap' || !!this.motion.stats.invulnerable);
     }
 
@@ -578,6 +628,51 @@
               ctx.stroke();
             }
             break;
+          case 'curse': {
+            // Fluchfeld: dunkler Kreis mit kreisenden Runen
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.fillStyle = `rgba(20, 10, 40, ${0.35 + 0.08 * Math.sin(t * 5)})`;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = ha(z.color, 0.8);
+            ctx.stroke();
+            ctx.fillStyle = ha('#8f6bff', 0.85);
+            for (let k = 0; k < 6; k++) {
+              const a = t * 0.8 + (TAU * k) / 6;
+              const rx = z.x + Math.cos(a) * r * 0.75;
+              const ry = z.y + Math.sin(a) * r * 0.75;
+              ctx.fillRect(rx - 2, ry - 5, 4, 10);
+              ctx.fillRect(rx - 5, ry - 1, 10, 2);
+            }
+            break;
+          }
+          case 'net': {
+            // Fangnetz: Netzmaschen über dem Gebiet
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.fillStyle = ha(z.color, 0.12);
+            ctx.fill();
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = ha(z.color, 0.7);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (let k = -r; k <= r; k += 18) {
+              ctx.moveTo(z.x + k - r, z.y - r);
+              ctx.lineTo(z.x + k + r, z.y + r);
+              ctx.moveTo(z.x + k + r, z.y - r);
+              ctx.lineTo(z.x + k - r, z.y + r);
+            }
+            ctx.stroke();
+            ctx.restore();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = ha(z.color, 0.9);
+            ctx.beginPath();
+            ctx.arc(z.x, z.y, r, 0, TAU);
+            ctx.stroke();
+            break;
+          }
           default:
             ctx.beginPath();
             ctx.arc(z.x, z.y, r, 0, TAU);

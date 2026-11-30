@@ -122,6 +122,9 @@
   const ORB_KINDS = {
     fireball: { glow: 'rgba(255, 120, 30, 0.35)', core: '#ff7a1a', center: '#fff3a0', trail: 'rgba(255, 90, 20, 0.4)' },
     shadowOrb: { glow: 'rgba(110, 50, 200, 0.35)', core: '#4a1f8a', center: '#c58bff', trail: 'rgba(80, 30, 150, 0.35)' },
+    shadowBolt: { glow: 'rgba(143, 107, 255, 0.3)', core: '#2a1450', center: '#6fd3ff', trail: 'rgba(91, 42, 158, 0.4)' },
+    shadowBlade: { glow: 'rgba(143, 107, 255, 0.35)', core: '#5b2a9e', center: '#d8ccff', trail: 'rgba(20, 16, 31, 0.55)' },
+    soulSpear: { glow: 'rgba(111, 211, 255, 0.35)', core: '#3a1f80', center: '#6fd3ff', trail: 'rgba(143, 107, 255, 0.45)' },
   };
   const ARROW_KINDS = {
     arrow: { shaft: '#d8c39a', head: '#c4ccd4', glow: null, width: 2 },
@@ -130,6 +133,7 @@
     piercingArrow: { shaft: '#ffffff', head: '#ffffff', glow: 'rgba(255, 255, 255, 0.5)', width: 4 },
     preciseArrow: { shaft: '#ffe58a', head: '#ffd23f', glow: 'rgba(255, 210, 63, 0.55)', width: 3 },
     frostArrow: { shaft: '#bfe9ff', head: '#9fe0ff', glow: 'rgba(159, 224, 255, 0.55)', width: 2.5 },
+    spear: { shaft: '#8b5a2b', head: '#d8dee6', glow: null, width: 3.5 },
   };
 
   function renderOrb(ctx, p, x, y, c) {

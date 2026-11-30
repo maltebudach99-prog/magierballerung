@@ -18,7 +18,7 @@
   const G = (window.G = window.G || {});
 
   G.saveMigrations = Object.freeze({
-    CURRENT_VERSION: 10,
+    CURRENT_VERSION: 11,
     steps: Object.freeze({
       // 1 → 2: Klassenauswahl eingeführt. Alte Spielstände haben noch keine Klasse;
       // null bedeutet "Klasse muss gewählt werden" (Position und Spielzeit bleiben erhalten).
@@ -125,6 +125,12 @@
             for (const item of d.inventory.items) if (item && item.world === undefined) item.world = null;
           }
         }
+        return save;
+      },
+      // 10 → 11 (Spielversion 0.1): Patchnotes. Wer schon gespielt hat, kennt Version 0.0 –
+      // nach dem Update öffnen sich die Neuerungen deshalb einmal automatisch.
+      10: function (save) {
+        if (!save.data.patchnotes) save.data.patchnotes = { lastSeen: '0.0' };
         return save;
       },
     }),

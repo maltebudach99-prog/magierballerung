@@ -40,6 +40,15 @@
     if (s.nextAttackCrit) lines.push('Nächster Angriff kritisch');
     if (s.pull) lines.push('Zieht Gegner an');
     if (s.finalDamage) lines.push(`Schlussexplosion ${fmt(s.finalDamage)}`);
+    if (s.knockback) lines.push('Schleudert Gegner weg');
+    if (def.type === 'summon' && s.mode === 'raise') lines.push(`Bis zu ${s.maxMinions} Diener · ${fmt(s.duration)} s`);
+    if (def.type === 'summon' && s.mode === 'conjure') lines.push(`${s.count} Verbündete · ${fmt(s.duration)} s`);
+    if (s.power && s.power !== 1) lines.push(`Stärke der Diener ${pct(s.power)}`);
+    if (s.minionDamageMult) lines.push(`Diener +${pct(s.minionDamageMult - 1)} Schaden`);
+    if (s.minionSpeedMult) lines.push(`Diener +${pct(s.minionSpeedMult - 1)} Tempo`);
+    if (s.beastDamageMult) lines.push(`Bestie +${pct(s.beastDamageMult - 1)} Schaden`);
+    if (s.beastSpeedMult) lines.push(`Bestie +${pct(s.beastSpeedMult - 1)} Tempo`);
+    if (s.bossSouls) lines.push('Bosse hinterlassen Seelen');
     const e = s.effects || {};
     if (e.burn) lines.push(`Brennen ${fmt(e.burn.dps)}/s (${fmt(e.burn.duration)} s)`);
     if (e.poison) lines.push(`Gift ${fmt(e.poison.dps)}/s (${fmt(e.poison.duration)} s)`);
@@ -63,6 +72,11 @@
     duration: (v) => `+${fmt(v)} s Dauer`,
     damageMult: (v) => `+${pct(v)} Schadensbonus`,
     count: (v) => `+${v} Einschlag`,
+    maxMinions: (v) => `+${v} Diener`,
+    power: (v) => `+${pct(v)} Stärke der Diener`,
+    minionDamageMult: (v) => `+${pct(v)} Schaden der Diener`,
+    beastDamageMult: (v) => `+${pct(v)} Schaden der Bestie`,
+    knockback: (v) => `+${fmt(v)} Rückstoß`,
   };
 
   function perRankText(perRank) {
@@ -191,10 +205,24 @@
       bCard.appendChild(bBtn);
       c.appendChild(bCard);
 
-      // Fähigkeiten
-      const grid = el('div', 'skill-grid');
-      for (const def of t.abilities()) grid.appendChild(this._abilityCard(def));
-      c.appendChild(grid);
+      // Fähigkeiten – bei Klassen mit Richtungen (z. B. Armee/Schattenkrieger/Herrscher) gruppiert
+      const branches = G.abilityData.branches && G.abilityData.branches[t.classId];
+      if (branches) {
+        for (const b of branches) {
+          const list = t.abilities().filter((d) => d.branch === b.id);
+          if (!list.length) continue;
+          const head2 = el('div', 'skill-branch');
+          head2.append(el('h2', null, `${b.icon} ${b.name}`), el('p', 'muted', b.description));
+          c.appendChild(head2);
+          const grid = el('div', 'skill-grid');
+          for (const def of list) grid.appendChild(this._abilityCard(def));
+          c.appendChild(grid);
+        }
+      } else {
+        const grid = el('div', 'skill-grid');
+        for (const def of t.abilities()) grid.appendChild(this._abilityCard(def));
+        c.appendChild(grid);
+      }
     }
 
     _cardHeader(icon, name, rank, max) {

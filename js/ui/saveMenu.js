@@ -128,7 +128,8 @@
 
     _refreshInfo() {
       this.info.textContent =
-        `Spielzeit: ${this.playStats.formatPlayTime()} · Zuletzt gespeichert: ${formatTime(this.save.lastSavedAt)}`;
+        `Spielzeit: ${this.playStats.formatPlayTime()} · Zuletzt gespeichert: ${formatTime(this.save.lastSavedAt)}` +
+        (G.VERSION ? ` · Version ${G.VERSION}` : '');
       this.restoreButton.classList.toggle('hidden', !this.save.hasBackup());
     }
 

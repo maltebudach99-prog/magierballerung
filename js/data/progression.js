@@ -6,10 +6,10 @@
   G.progressionData = Object.freeze({
     // XP bis zur nächsten Stufe: round(xpBase · stufe ^ xpGrowth)
     xpBase: 30,
-    xpGrowth: 1.35,
+    xpGrowth: 1.5,      // Patch 0.1: 1,35 → 1,5 (langsamerer Fortschritt)
     // pro Stufe über 1: Leben/Schaden in Prozent, Rüstung und Mana (nur Klassen mit Mana) als feste Werte
-    perLevel: Object.freeze({ hpBonus: 0.06, damageBonus: 0.04, armorBonus: 0.4, manaBonus: 4 }),
-    bossTrophy: Object.freeze({ hpBonus: 0.05, damageBonus: 0.05 }),   // pro besiegtem Endboss
+    perLevel: Object.freeze({ hpBonus: 0.05, damageBonus: 0.03, armorBonus: 0.4, manaBonus: 4 }),
+    bossTrophy: Object.freeze({ hpBonus: 0.04, damageBonus: 0.03 }),   // pro besiegtem Endboss
   });
 
   // Aufsammelbare Gegenstände am Boden.

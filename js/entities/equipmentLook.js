@@ -311,6 +311,11 @@
     ctx.strokeStyle = c.trim;
     ctx.beginPath();
     if (def.id === 'mage') ctx.arc(0, 0, r - 4, -0.9, 0.9);
+    else if (def.id === 'necromancer') ctx.arc(0, 0, r - 4, -1.1, 1.1);
+    else if (def.id === 'beastmaster') {
+      ctx.moveTo(-r * 0.6, -r * 0.7);
+      ctx.lineTo(r * 0.6, r * 0.7);
+    }
     else if (def.id === 'warrior') {
       ctx.moveTo(-r * 0.5, -r * 0.8);
       ctx.lineTo(-r * 0.5, r * 0.8);
@@ -335,6 +340,10 @@
       ctx.stroke();
       ctx.fillStyle = c.outline;
       ctx.fillRect(r * 0.3, -4, 3, 8);
+    } else if (def.id === 'necromancer') {
+      G.classVisuals.parts.necroHood(ctx, def, r);
+    } else if (def.id === 'beastmaster') {
+      G.classVisuals.parts.beastHead(ctx, def, r);
     } else {
       circle(ctx, -r * 0.18, 0, r * 0.62, c.outline, c.trim, 1.5);
       circle(ctx, r * 0.12, 0, r * 0.3, '#e0b48a', null);
@@ -382,7 +391,13 @@
     if (p.baseId === 'hood') {
       const fill = p.rank === 3 ? '#1a0a33' : p.cloth || p.leather || c.outline;
       circle(ctx, -r * 0.18, 0, r * 0.62, fill, p.rank === 3 ? rainbowStroke(ctx, r) : trimColor(p, c.trim), 1.5);
-      circle(ctx, r * 0.12, 0, r * 0.3, '#e0b48a', null);
+      if (def.id === 'necromancer') {
+        // Dunkles Gesicht mit leuchtenden Augen bleibt unter jeder Kapuze sichtbar
+        circle(ctx, r * 0.08, 0, r * 0.32, '#05030a', null);
+        for (const side of [-1, 1]) circle(ctx, r * 0.24, side * r * 0.13, 1.6, c.glow || c.accent, null);
+      } else {
+        circle(ctx, r * 0.12, 0, r * 0.3, '#e0b48a', null);
+      }
       if (p.rank >= 2) circle(ctx, -r * 0.18, 0, r * 0.5, null, ha(p.rank === 3 ? '#ff7ad9' : '#ffd23f', 0.6), 1);
       if (p.tier >= 4) drawHorns(ctx, p, r, false);
       return;
@@ -464,6 +479,7 @@
     const armor = P.armor;
     if (armor && (armor.tier >= 2 || armor.rank >= 2)) drawCape(ctx, armor, def, r);
     if (def.id === 'ranger') drawQuiver(ctx, def, r, P.weapon);
+    if (def.id === 'beastmaster' && !(armor && (armor.tier >= 2 || armor.rank >= 2))) G.classVisuals.parts.furCloak(ctx, def, r);
     if (armor && (armor.baseId === 'plate' || armor.tier >= 3 || armor.rank >= 2)) drawShoulders(ctx, armor, def, r);
     if (armor) drawArmor(ctx, armor, def, r);
     else drawDefaultBody(ctx, def, r);
@@ -790,6 +806,137 @@
     return el ? el.color : '#b8c0c8';
   }
 
+  // ---------- Nekromant: Schattenklinge, Knochenstab, Schädel (schwarz-violetter Stil) ----------
+  function necroGlow(p, def, time) {
+    if (!p) return def.colors.glow || def.colors.accent;
+    if (p.rank === 3) return rainbow(time, 0);
+    if (p.rank === 2) return '#ffd23f';
+    return p.world === 'none' ? (def.colors.glow || def.colors.accent) : p.glow;
+  }
+
+  function drawSkullShape(ctx, x, y, s, bone, eye) {
+    circle(ctx, x, y, s, bone, '#3a2f20', 1);
+    ctx.fillStyle = bone;
+    ctx.fillRect(x + s * 0.3, y - s * 0.55, s * 0.9, s * 1.1); // Kiefer (nach vorne)
+    for (const side of [-1, 1]) circle(ctx, x + s * 0.25, y + side * s * 0.38, s * 0.28, eye, null);
+  }
+
+  function drawNecroWeapon(ctx, p, def, r, progress, time, front) {
+    const base = p ? p.baseId : 'shadowBlade';
+    const casting = progress >= 0;
+    const glow = necroGlow(p, def, time);
+    const tier = p ? p.tier : 0;
+    const handY = r * 0.78;
+    const thrust = casting ? 9 * (1 - easeOut(progress)) : 0;
+    const up = p ? p.upgrade / 10 : 0;
+    if (base === 'boneStaff') {
+      const tipX = r + 12 + tier * 1.5 + thrust;
+      if (!front) {
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = p && p.rank === 3 ? '#e8d8ff' : '#e8dcc0';
+        ctx.beginPath();
+        ctx.moveTo(-6 + thrust, handY);
+        ctx.lineTo(tipX - 4, handY);
+        ctx.stroke();
+        ctx.fillStyle = '#cbbd9e'; // Knochengelenke
+        for (const u of [0.3, 0.6]) circle(ctx, -6 + thrust + (tipX - 4 + 6 - thrust) * u, handY, 3, '#cbbd9e', null);
+        return;
+      }
+      const glowA = (casting ? 1 - progress : 0) * 0.5 + 0.15 + up * 0.3;
+      circle(ctx, tipX, handY, 8 + 6 * glowA, typeof glow === 'string' && glow.charAt(0) === '#' ? ha(glow, glowA) : rainbowSoft(time, 0), null);
+      drawSkullShape(ctx, tipX, handY, 5 + tier * 0.4, '#efe6cf', glow);
+      return;
+    }
+    if (base === 'skull') {
+      if (!front) return;
+      const bob = Math.sin(time * 3) * 2;
+      const sx = r + 6 + thrust;
+      const sy = handY * 0.7 + bob;
+      circle(ctx, sx, sy, 10 + 4 * up, p && p.rank === 3 ? rainbowSoft(time, 0) : ha('#8f6bff', 0.22 + 0.2 * up), null);
+      drawSkullShape(ctx, sx, sy, 6 + tier * 0.4, p && p.rank === 3 ? '#e8d8ff' : '#e9dfc6', glow);
+      if (p && p.rank >= 2) cosmicOrbiters(ctx, sx, sy, 11, time);
+      return;
+    }
+    // Schattenklinge (Standard)
+    if (!front) return;
+    const hx = r * 0.55 + thrust;
+    const len = 26 + tier * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(hx, handY - 2.5);
+    ctx.quadraticCurveTo(hx + len * 0.6, handY - 9 - tier * 0.4, hx + len, handY - 2);
+    ctx.quadraticCurveTo(hx + len * 0.55, handY + 1, hx, handY + 2.5);
+    ctx.closePath();
+    ctx.fillStyle = p && p.rank === 3 ? '#1a0a33' : '#2a1450';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = glow;
+    ctx.stroke();
+    ctx.fillStyle = p && p.trim && p.trim !== 'rainbow' ? p.trim : def.colors.trim;
+    ctx.fillRect(hx - 3, handY - 4, 3, 8);
+    if (up > 0) circle(ctx, hx + len * 0.7, handY - 3, 4 + 6 * up, typeof glow === 'string' && glow.charAt(0) === '#' ? ha(glow, 0.15 + 0.3 * up) : rainbowSoft(time, 3), null);
+    if (casting && progress < 0.6) circle(ctx, hx + len - 4, handY - 3, 5 + 14 * progress, `rgba(143, 107, 255, ${0.6 * (1 - progress / 0.6)})`, null);
+  }
+
+  // ---------- Bestienzähmer: Peitsche, Speer, Horn ----------
+  function drawBeastWeapon(ctx, p, def, r, progress, swing, time, front, elCol) {
+    const base = p ? p.baseId : 'whip';
+    const tier = p ? p.tier : 0;
+    const lash = !p ? def.colors.trim : p.rank === 3 ? rainbow(time, 0) : p.rank === 2 ? '#ffd23f' : p.rank === 1 ? '#b072ff' : p.world === 'none' ? def.colors.trim : p.glow;
+    if (front) {
+      if (base !== 'horn') return;
+      // Horn in der linken Hand
+      ctx.save();
+      ctx.translate(r * 0.5, -r * 0.85);
+      ctx.rotate(-0.5);
+      const len = 14 + tier * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.5);
+      ctx.quadraticCurveTo(len * 0.6, -6, len, -1.5);
+      ctx.lineTo(len, 1.5);
+      ctx.quadraticCurveTo(len * 0.6, 3, 0, 3.5);
+      ctx.closePath();
+      ctx.fillStyle = p.rank === 3 ? '#e8d8ff' : '#efe2c4';
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = p.rank === 3 ? rainbow(time, 6) : p.trim && p.trim !== 'rainbow' ? p.trim : '#8b6a3a';
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(len * 0.25, -4, 2, 8);
+      ctx.fillRect(len * 0.6, -3.5, 2, 7);
+      ctx.restore();
+      return;
+    }
+    const tint = elCol && elCol.charAt(0) === '#' ? G.enemyVisuals.hexAlpha(elCol, 0.5).replace(/[\d.]+\)$/, 'ALPHA)') : null;
+    const angle = G.classVisuals.parts.whipSwing(ctx, def, progress, swing, tint);
+    if (base === 'spear') {
+      ctx.save();
+      ctx.rotate(angle);
+      const len = def.attack.range * 0.55 + tier * 2;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = p.world === 'none' ? '#8b5a2b' : p.leather;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, 0);
+      ctx.lineTo(r + len, 0);
+      ctx.stroke();
+      ctx.fillStyle = p.rank === 3 ? rainbow(time, 0) : p.world === 'none' ? '#d8dee6' : p.metal;
+      ctx.beginPath();
+      ctx.moveTo(r + len + 12 + tier, 0);
+      ctx.lineTo(r + len - 2, -5);
+      ctx.lineTo(r + len - 2, 5);
+      ctx.closePath();
+      ctx.fill();
+      if (p.trim) {
+        ctx.fillStyle = p.trim === 'rainbow' ? rainbow(time, 9) : p.trim;
+        ctx.fillRect(r + len - 5, -3, 3, 6);
+      }
+      ctx.restore();
+      return;
+    }
+    G.classVisuals.parts.whipLash(ctx, def, r, angle, progress, lash); // Peitsche (auch beim Horn in der rechten Hand)
+  }
+
   // ---------- Live-Ebenen ----------
 
   function drawFeet(ctx, look, def, r, walk) {
@@ -917,6 +1064,8 @@
     const wp = P.weapon;
     const elCol = look.element ? elementColor(look.element, time) : null;
     if (def.id === 'mage') drawMageWeapon(ctx, wp, def, r, progress, time, false);
+    else if (def.id === 'necromancer') drawNecroWeapon(ctx, wp, def, r, progress, time, false);
+    else if (def.id === 'beastmaster') drawBeastWeapon(ctx, wp, def, r, progress, swing, time, false, elCol);
     else if (def.id === 'warrior') {
       const col = wp ? weaponColors(wp, def) : { blade: '#e8edf2', edge: '#59636d', trim: '#c9a227' };
       const a = swordAngleFor(def, progress, swing, ctx, elCol && elCol.charAt(0) === '#' ? elCol : null);
@@ -935,6 +1084,8 @@
 
     // Waffe vor dem Körper
     if (def.id === 'mage') drawMageWeapon(ctx, wp, def, r, progress, time, true);
+    else if (def.id === 'necromancer') drawNecroWeapon(ctx, wp, def, r, progress, time, true);
+    else if (def.id === 'beastmaster') drawBeastWeapon(ctx, wp, def, r, progress, swing, time, true, elCol);
     else if (def.id === 'warrior') {
       if (!wp || wp.baseId !== 'greatsword') drawShield(ctx, wp, def, wp ? weaponColors(wp, def) : null, r, time);
     } else drawRangerBow(ctx, wp, def, r, progress, time);

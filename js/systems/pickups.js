@@ -230,7 +230,7 @@
     _collect(p) {
       const pl = this.player;
       if (p.type === 'coin') {
-        const value = Math.round(p.value * (this.goldMultProvider ? this.goldMultProvider() : 1));
+        const value = Math.round(p.value * (this.goldMultProvider ? this.goldMultProvider() : 1) * (G.balance ? G.balance.glueglue : 1));
         this.progression.addGlueglue(value);
         this.showText(pl.x, pl.y - pl.radius - 10, `+${value} Glüglü`, 'gold');
         if (this.audio) this.audio.play('coin');

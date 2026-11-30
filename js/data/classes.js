@@ -83,8 +83,65 @@
       }),
       colors: Object.freeze({ body: '#3c8a47', trim: '#a7d98c', accent: '#8b5a2b', outline: '#173a1d' }),
     }),
+
+    necromancer: Object.freeze({
+      id: 'necromancer',
+      name: 'Nekromant',
+      description: 'Ein düsterer Schattenbeschwörer. Besiegte Gegner hinterlassen Seelen, die er als Schattendiener für sich kämpfen lässt.',
+      traits: Object.freeze(['Erweckt Seelen als Schattendiener', 'Magieschaden, schnelle Schattenklingen', 'Wenig Rüstung, nutzt Mana']),
+      stats: Object.freeze({
+        maxHp: 100,
+        armor: 4,
+        speed: 230,
+        maxMana: 110,
+        manaRegen: 12,
+        critChance: 0.08,
+        critMultiplier: 1.6,
+      }),
+      attack: Object.freeze({
+        type: 'projectile',
+        damageType: 'magic',
+        damage: 18,
+        cooldown: 0.4,
+        manaCost: 6,
+        animTime: 0.2,
+        projectile: Object.freeze({ kind: 'shadowBlade', speed: 700, radius: 6, range: 450, splashRadius: 0 }),
+      }),
+      // Schattenernte: besiegte Gegner hinterlassen Seelen (js/systems/summons.js)
+      summons: Object.freeze({ souls: true }),
+      colors: Object.freeze({ body: '#14101f', trim: '#5b2a9e', accent: '#8f6bff', outline: '#05030a', glow: '#6fd3ff' }),
+    }),
+
+    beastmaster: Object.freeze({
+      id: 'beastmaster',
+      name: 'Bestienzähmer',
+      description: 'Kämpft Seite an Seite mit seinem treuen Gefährten, einem Wolf, den er befehligt und stärkt. Seine Peitsche trifft auf Abstand.',
+      traits: Object.freeze(['Treuer Wolf kämpft immer mit', 'Peitsche mit langer Reichweite', 'Robust, ohne Mana']),
+      stats: Object.freeze({
+        maxHp: 150,
+        armor: 8,
+        speed: 240,
+        maxMana: 0,
+        manaRegen: 0,
+        critChance: 0.12,
+        critMultiplier: 1.6,
+      }),
+      attack: Object.freeze({
+        type: 'melee',
+        damageType: 'physical',
+        damage: 26,
+        cooldown: 0.6,
+        manaCost: 0,
+        animTime: 0.24,
+        range: 125,          // lange Peitsche
+        arcDegrees: 60,      // schmaler Hieb
+      }),
+      // Klassenbestie: immer an seiner Seite (js/systems/summons.js, Werte in js/data/summons.js)
+      summons: Object.freeze({ beast: 'beastWolf' }),
+      colors: Object.freeze({ body: '#6b4a2e', trim: '#d9b38c', accent: '#4f7a3a', outline: '#2a1a0e', glow: '#ffb36b' }),
+    }),
   });
 
   // Reihenfolge in der Klassenauswahl
-  G.classOrder = Object.freeze(['mage', 'warrior', 'ranger']);
+  G.classOrder = Object.freeze(['mage', 'warrior', 'ranger', 'necromancer', 'beastmaster']);
 })();
