@@ -64,7 +64,8 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - `tests/run-tests.ps1` – sparsame Testausführung (nur Zusammenfassung)
 
 ## Nächste Schritte (Patch 0.3)
-Plan: `docs/patch-0.3-plan.md` (Etappen A–E, 13 offene Entscheidungen) – **wartet auf Freigabe**, danach:
+Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
+„Entscheidungen“; offen nur die Annahme zu Marken-Zähler, bei C bestätigen). **Nächste Sitzung: Etappe A1.**
 1. A1 – `G.t()` + `js/data/lang/de.js` + `index.html`/HUD/Meldungen; A2 – Menüs (Datendateien später einzeln)
 2. B – Gegner-Zielwahl inkl. Verbündete, Leben/Balken/Rückkehr, dann die 9 Original-Talente (IDs bleiben)
 3. C – Meisterschaft (Lauf-Ereignis `runEnded`, Note D–S, Saisons, Marken) + 3. Talentseite, Migration 12 → 13

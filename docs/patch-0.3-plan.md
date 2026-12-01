@@ -56,19 +56,22 @@ Neue Texte ab sofort nur noch über `G.t()`. Kein Sprachschalter sichtbar (erst 
 ## C – Klassen-Meisterschaft + 3. Talentseite
 **Ziel:** dauerhafter Fortschritt pro Klasse (alle 5), unbegrenzte Stufen, Saisons mit Marken, Belohnungen.
 - **Lauf (Vorschlag):** beginnt beim ersten Wellenstart nach Klassenwahl, Weltwechsel, Niederlage oder Laden; endet bei
-  Niederlage, Weltwechsel, Prestige oder „Lauf beenden“ (Pausenmenü). Wird das Spiel mitten im Lauf geschlossen, wird er
-  beim nächsten Laden mit dem gespeicherten Zwischenstand gewertet. **Keine Note unter 3 geschafften Wellen** (gegen Farmen).
+  Niederlage, Weltwechsel, Prestige oder „Lauf beenden“ (Pausenmenü). **Ein laufender Lauf wird gespeichert (Slice `mastery`)
+  und nach Neuladen fortgesetzt.** **Keine Note unter 3 geschafften Wellen** (gegen Farmen).
   Neues Ereignis `runEnded` im `G.EventBus` (Meisterschaft hört nur zu, wie Statistik/Quests).
 - **Note D–S (Vorschlag), Punkte 0–100:**
   Wellen 0–50 = min(50, geschaffte Wellen × Weltfaktor × 2,5) mit Weltfaktor Wald 1 · Vulkan 1,35 · Eis 1,75 · Schatten 2,3 ·
   Kristall 3 · MIMO 4 (= Gegnerleben der Welt) · Bosse 0–20 = 10 je besiegtem Boss/Mini-Boss (max. 2) ·
   Schaden 0–20 = 20 × (1 − min(1, Ø erlittener Schaden pro Welle ÷ max. Leben)) · Kills 0–10 = 10 × min(1, Kills pro Minute ÷ 40).
-  **S ≥ 90 · A ≥ 75 · B ≥ 60 · C ≥ 40 · D sonst.**
+  **S ≥ 90 · A ≥ 75 · B ≥ 60 · C ≥ 40 · D sonst.** Schaden immer relativ zum eigenen max. Leben (Tank-Klassen nicht
+  bestraft); Kills von Verbündeten (Diener, Bestie, Begleiter) zählen für den Spieler.
   Beispiele: Wald 12 Wellen, 1 Boss, 40 % Schaden/Welle, 30 Kills/min → 30 + 10 + 12 + 7,5 = 59,5 → **C**.
   Vulkan 15 Wellen, 2 Bosse, 15 %/Welle, 45/min → 50 + 20 + 17 + 10 = 97 → **S**. Kristall 4 Wellen, 0 Bosse, 60 %, 20/min →
   30 + 0 + 8 + 5 = 43 → **C**.
 - **Meisterschafts-XP:** je Lauf nach Note (D 50 · C 100 · B 200 · A 350 · S 500) + 10 je Welle; Stufe n braucht
-  round(400 × n^1,3). Stufe 1–4 nur XP, ab 5 zusätzlich **Marken** (1 pro Stufe bis 10, danach 2).
+  round(400 × n^1,3). Stufe 1–4 nur XP, ab 5 zusätzlich **Marken als Voraussetzung** (1 pro Stufe bis 10, danach 2):
+  geprüft wird die Zahl der insgesamt gesammelten Marken (Zähler, sinkt nie, auch nicht zum Saisonende) – **beim Aufstieg
+  wird nichts verbraucht**, ausgegeben werden Marken nur im Marken-Laden (Guthaben, setzt zum Saisonende zurück).
 - **Saison (4 Wochen, der Reihe nach):** 1× B + 4 Läufe → 1 Marke · 1× A + 4 → 1 · 1× S + 4 → 2 · 1× S + 4 → 2 + Klassentitel
   bis Saisonende · danach wiederholbar 3× S + 7 → 1. Saisonbeginn fest (Montag 07.12.2026 00:00 UTC), Nummer =
   floor((jetzt − Beginn) / 28 Tage). Saisonende: Marken + Meilensteine zurück, Stufe/XP bleiben.
@@ -77,11 +80,19 @@ Neue Texte ab sofort nur noch über `G.t()`. Kein Sprachschalter sichtbar (erst 
 - **Belohnungen:** Abzeichen nach Stufe (Bronze 1, Silber 3, Gold 5, Kristall 8, MIMO-Kosmos ab 10, sichtbar am Namen/HUD);
   Marken-Laden: Glüglü, Kisten, permanente Boni je Klasse **insgesamt max. +5 %** (über die Player-Getter, eigene Quelle
   `player.mastery`), **3. Talentseite** (`pages` in `talents.js` wird 3, Seite 3 gesperrt bis gekauft). Titel über `quests.js`.
+- **Klassentitel der Saison** (in `data/mastery.js`, Text über `G.t()`), Anzeige vorerst mit beiden Formen „A / B“:
+  Magier „Erzmagier / Erzmagierin“ · Krieger „Kriegsherr / Kriegsherrin“ · Waldläufer „Meisterschütze / Meisterschützin“ ·
+  Nekromant „Seelenfürst / Seelenfürstin“ · Bestienzähmer „Rudelkönig / Rudelkönigin“. Datenform `{ m, f }`, damit später
+  eine Formauswahl in den Einstellungen möglich ist.
+- **Prestige:** Meisterschaft bleibt. **Zurücksetzen:** Meisterschaft bleibt, im Zurücksetzen-Dialog Häkchen
+  „Auch Meisterschaft löschen“ (Standard aus).
 - **Übersicht:** neuer dritter Reiter „Meisterschaft“ im Menü K (Fähigkeiten · Talente · Meisterschaft), siehe Entscheidung 7.
 - **Dateien:** neu `js/data/mastery.js`, `js/systems/mastery.js`, `tests/mastery.test.html`; geändert `main.js` (Lauf-Ereignis,
-  Slice), `quests.js`/`data/quests.js` (Titel), `talents.js` (Seitensperre), `player.js` (Getter), `skillTreeMenu.js`, `saveMenu`/Pausenmenü („Lauf beenden“).
+  Slice), `quests.js`/`data/quests.js` (Titel), `talents.js` (Seitensperre), `player.js` (Getter), `skillTreeMenu.js`, Pausenmenü („Lauf beenden“), `saveMenu.js` +
+  `saveManager.resetAll` (Häkchen „Auch Meisterschaft löschen“).
 - **Speicher:** ja – neuer Slice `mastery`, `CURRENT_VERSION` 12 → 13 (leere Meisterschaft, Saison = aktuelle).
-- **Tests:** Notenformel mit den Beispielen, XP/Marken-Stufen, Saison-Meilensteine der Reihe nach, Saisonwechsel, übersprungene
+- **Tests:** Notenformel mit den Beispielen, Verbündeten-Kills, Lauf übersteht Neuladen, XP/Marken-Voraussetzung (kein Verbrauch),
+  Zurücksetzen mit/ohne Häkchen, Saison-Meilensteine der Reihe nach, Saisonwechsel, übersprungene
   Saisons, Uhr zurückgestellt, Boni-Deckel 5 %, 3. Seite, Migration (Fixtures 0.0/0.1 + neuer 0.2-Fixture).
 - **Aufwand:** groß. **Risiken:** Notenformel fühlt sich unfair an (Werte in Daten, nach Spieltest anpassen), Zeit-Manipulation,
   UI-Umfang.
@@ -107,17 +118,23 @@ Neue Texte ab sofort nur noch über `G.t()`. Kein Sprachschalter sichtbar (erst 
 
 ---
 
-## Offene Entscheidungen (mit Empfehlung)
-1. **Lauf-Definition** wie oben (Start beim Wellenstart, Ende bei Niederlage/Weltwechsel/Prestige/„Lauf beenden“, min. 3 Wellen) – **Empfehlung: ja**
-2. **Notenformel** (Wellen 50 · Bosse 20 · Schaden 20 · Kills 10; S ≥ 90, A ≥ 75, B ≥ 60, C ≥ 40) – **Empfehlung: ja, Werte in `data/mastery.js`, nach Spieltest feinjustieren**
-3. **Bosse/Mini-Bosse zielen immer auf den Spieler** – **Empfehlung: ja** (Bosskämpfe bleiben dein Kampf)
-4. **Begleiter bleiben unangreifbar** (nur Bestie, Diener, gerufene Wesen haben Leben) – **Empfehlung: ja** (Begleiter haben kein eigenes Leben/keine Talente)
-5. **Verbündeten-Leben als Anteil am Spielerleben** (Bestie 60 %, Ritter 35 %, Wolf 25 %, Diener 15–40 %) – **Empfehlung: ja**
-6. **Meisterschaft übersteht Prestige und „Spielstand zurücksetzen“** (wie Rangliste/Einstellungen) – **Empfehlung: ja**
-7. **Übersicht als dritter Reiter „Meisterschaft“ im Menü K** (es gibt kein eigenes Klassenmenü) – **Empfehlung: ja**
-8. **Marken-Preise:** permanenter Bonus +1 % für 3 Marken (max. 5×), 3. Talentseite 5 Marken (einmalig, alle Klassen), Kiste/Glüglü 1 Marke – **Empfehlung: ja**
-9. **Saisonbeginn** Montag 07.12.2026 00:00 UTC, 28 Tage – **Empfehlung: ja**
-10. **Export-Datei `.mbsave`** (Base64-Text mit Prüfsumme, alte Exporte weiter lesbar) – **Empfehlung: ja**
-11. **Original-Talente behalten ihre IDs** (verteilte Punkte bleiben, Patchnotes erklären die neue Wirkung) – **Empfehlung: ja**
-12. **Etappe A in zwei Teilen** (A1 System + index.html + HUD/Meldungen, A2 Menüs), Datendateien später einzeln – **Empfehlung: ja**
-13. **Klassentitel der Saison** je Klasse (z. B. „Saison-Erzmagier“, „Saison-Kriegsherr“ …) – **Empfehlung: Namen in E festlegen**
+## Entscheidungen (beschlossen 01.12.2026)
+1. **Lauf-Definition** wie oben – ja; laufender Lauf wird gespeichert und nach Neuladen fortgesetzt
+2. **Notenformel** (Wellen 50 · Bosse 20 · Schaden 20 · Kills 10; S ≥ 90, A ≥ 75, B ≥ 60, C ≥ 40) – ja, Werte in
+   `data/mastery.js`; Schaden relativ zum eigenen max. Leben, Kills von Verbündeten zählen für den Spieler
+3. **Bosse/Mini-Bosse zielen immer auf den Spieler** – ja
+4. **Begleiter bleiben unangreifbar** – ja
+5. **Verbündeten-Leben als Anteil am Spielerleben** (Bestie 60 %, Ritter 35 %, Wolf 25 %, Diener 15–40 %) – ja
+6. **Prestige:** Meisterschaft bleibt. **Zurücksetzen:** bleibt, Häkchen „Auch Meisterschaft löschen“ im Dialog
+7. **Übersicht als dritter Reiter „Meisterschaft“ im Menü K** – ja
+8. **Marken-Preise:** +1 % Dauerbonus für 3 Marken (max. 5×), 3. Talentseite 5 Marken (einmalig, alle Klassen),
+   Kiste/Glüglü 1 Marke – ja; Marken beim Stufenaufstieg nur Voraussetzung (gesammelt), ausgegeben nur im Marken-Laden
+9. **Saisonbeginn** Montag 07.12.2026 00:00 UTC, 28 Tage – ja
+10. **Export-Datei `.mbsave`** – ja
+11. **Original-Talente behalten ihre IDs** – ja
+12. **Etappe A in zwei Teilen** – ja
+13. **Klassentitel:** Erzmagier / Erzmagierin · Kriegsherr / Kriegsherrin · Meisterschütze / Meisterschützin ·
+    Seelenfürst / Seelenfürstin · Rudelkönig / Rudelkönigin (Datendatei, über `G.t()`, beide Formen; Auswahl später)
+
+**Annahme zu 8 (bitte bei C bestätigen):** „gesammelte Marken“ = Gesamtzähler aller je verdienten Marken (setzt zum
+Saisonende nicht zurück), damit erreichte Stufen nach Saisonende nicht blockiert werden.
