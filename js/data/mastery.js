@@ -3,7 +3,7 @@
 //
 // Lauf: beginnt beim ersten Wellenstart (nach Klassenwahl, Weltwechsel, Niederlage, Laden ohne laufenden Lauf),
 // endet bei Niederlage, Weltwechsel, Prestige oder „Lauf beenden“. Gewertet ab minWaves geschafften Wellen.
-// Punkte 0–100: Wellen (× Weltfaktor = Gegnerleben der Welt), Bosse, wenig Schaden (relativ zum eigenen Leben),
+// Punkte 0–100: Wellen (× Weltfaktor = scoreFactor in worlds.js), Bosse, wenig Schaden (relativ zum eigenen Leben),
 // Kills pro Minute (Kills von Verbündeten zählen mit).
 (function () {
   'use strict';

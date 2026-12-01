@@ -7,7 +7,19 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 ## Stand
 - Live: **0.2** auf `main` (Tag `v0.2`, Commit 2fe8bce) – https://maltebudach99-prog.github.io/magierballerung/
 - Arbeitsbranch: **`patch/0.3`** (`$devBranch` in `publish.ps1`), Speicherformat `CURRENT_VERSION` 13 (0.3: Slice `mastery`)
-- Tests: 21 Seiten (neu in 0.3: `i18n`, `allies`, `mastery`), 367/367 grün beim Release 0.2; nach Etappe C alle 21 Seiten grün (406/406)
+- Tests: 20 Seiten (neu in 0.3: `i18n`, `allies`, `mastery`), 367/367 grün beim Release 0.2; nach Etappe E alle 20 Seiten grün (415/415)
+- **0.3 ist fertig (Etappen A–E) und wartet auf „Patch hochladen“** – vorher alle Testseiten laufen lassen
+
+## 0.3 – Etappe E fertig (Bugs, Balance, Patchnotes)
+- Gezähmte Gegner („Ruf der Wildnis“) eigene Optik: `raiseFrom(…, look: 'wild')`, `servants.wildPalette`
+- Krieger-Talente umbenannt: „Klingenwirbel“ (wa_bladeStorm), „Schildschlag“ (wp_shieldBash) – IDs gleich
+- Balance (Variante B, freigegeben): `waveOffset` je Welt (0/12/24/36/48/60) in `worlds.js`, eingerechnet in
+  `waves.scalingFor` (Leben, Schaden, Bosse; Belohnungen nach echter Welle); `difficulty` nur noch Leben
+  +6 % je Welt, Schaden 1; `normalDamageFactor` 1,25 (nur Standardgegner, `bossDamageMult` für Bosse),
+  `damagePerWave` 0,075; Meisterschaft nutzt `scoreFactor` (alte Weltfaktoren 1/1,35/1,75/2,3/3/4)
+- **Nach dem Patch:** erneut spieltesten (Spielermodell rechnete ohne Talente/Crafting/Begleiter – echte Spieler
+  sind stärker) und dann über `js/data/balance.js` nachjustieren; dabei auch Nekromant/Bestienzähmer (Verbündete
+  fallen jetzt) und Noten der Meisterschaft prüfen
 
 ## 0.3 – Etappe A fertig (Mehrsprachigkeit, Teil 1 + 2)
 - `G.t()` + `G.i18n.apply()` in `js/core/i18n.js`, Texte in `js/data/lang/de.js` (579 Schlüssel), Regeln in
@@ -55,16 +67,14 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Balance: Gegnerleben/Welle 14 %, Schaden über Zeit wächst mit Spielerschaden, Boss-Vorwarnung nicht abbrechbar
 - Migration 11 → 12, Fixture `tests/fixtures/save-v0.1.js` (echter 0.1-Stand)
 
-## Offen / verschoben (nach 0.3, siehe roadmap.md)
-
-- Mehrsprachigkeit (Grundlage), Speicherstand-Export als Datei
+## Für 0.4 vormerken
+- **Sturmgipfel kommt VOR die MIMO-Dimension** (Korrektur, Details: `docs/feedback-0.4.md`, Abschnitt 1b): Er
+  bekommt den heutigen MIMO-Versatz (`waveOffset` 60), MIMO rückt eine Stufe weiter (+12 → 72) – also NICHT
+  `waveOffset` 72 für den Sturmgipfel. Dazu passend `difficulty.hp` (+6 % je Welt) und `scoreFactor` einordnen.
+- Datendateien auf `G.t()` umstellen (siehe Etappe A, je eigene kurze Sitzung)
 
 ## Bekannte Baustellen
-- Balance: Krieger mit Talenten (~−23 % Zeit/Gegner in Welle 50) und Nekromant (~−36 %, Messung ±30 %) stärker
-  als 0.1 → erst Spieltest, dann `js/data/balance.js` bzw. Talentwerte
-
 - Feuer-Talente/Feuerball in Orange – laut Art-Direction für Gegner reserviert → beim Visual-Overhaul (0.6)
-
 - `publish.ps1` löscht online nichts; Löschungen bisher per gh-API-Commit (Beispiel 94a6a1b)
 - Kleinigkeit: `js/systems/talentEffects.js:806` `_statusArea` legt pro Aufruf ein Optionsobjekt an
 - Online noch vorhanden, unbenutzt: Branches `dev`, `patch/0.1`, `patch/0.2`
@@ -99,12 +109,13 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Nächste Schritte (Patch 0.3)
 Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
-„Entscheidungen“, Marken-Zähler bestätigt). **In Arbeit: Etappe E (Bugs, Balance nach `docs/balance-feedback-0.3.md`, Patchnotes).**
+„Entscheidungen“, Marken-Zähler bestätigt). **Alle Etappen fertig – nächster Schritt: „Patch hochladen“ (Ablauf in CLAUDE.md).**
 1. A ✔ (System, HUD, Meldungen, Menüs, index.html); Datendateien später je eigene kurze Sitzung
 2. B ✔ (Zielwahl, Leben/Balken/Rückkehr, 9 Original-Talente)
 3. C ✔ (Meisterschaft, Saisons, Marken-Laden, 3. Talentseite, Migration 12 → 13)
 4. D ✔ (.mbsave mit Prüfsumme und Vorschau, 0.2-Fixture)
-5. E – Bugs (`summons.js:194`, Schildstoß/Klingensturm umbenennen), Balance nach Spieltest, Patchnotes
+5. E ✔ (2 Bugs, Balance Variante B, Patchnotes geprüft)
+6. Beim Release: `G.VERSION` 0.3 + Datum in `patchnotes.js`/CHANGELOG, Roadmap-Status, neuer Branch `patch/0.4`
 
 ## Tests
 - Immer über `tests/run-tests.ps1` – gibt nur „name: x/y bestanden“ bzw. die fehlgeschlagenen Prüfungen aus

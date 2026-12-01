@@ -43,6 +43,28 @@
       try { return fn(); } finally { G.balance = original; }
     }
 
+    await test('Weltwechsel ohne Absturz: Welle 1 jeder Welt mindestens so schwer wie Welle 10 der vorherigen (Leben, Schaden, Bosse)', () => {
+      const worlds = G.worldData.worlds || Object.values(G.worldData.byId);
+      const at = (id, wave) => { g.worlds.currentId = id; return g.waves.scalingFor(wave); };
+      for (let k = 1; k < worlds.length; k++) {
+        const prev = at(worlds[k - 1].id, 10);
+        const cur = at(worlds[k].id, 1);
+        assert(cur.hpMult >= prev.hpMult && cur.damageMult >= prev.damageMult && cur.bossHpMult >= prev.bossHpMult,
+          `${worlds[k].id}: Welle 1 leichter als ${worlds[k - 1].id} Welle 10`);
+        assert(worlds[k].waveOffset > worlds[k - 1].waveOffset && worlds[k].scoreFactor > worlds[k - 1].scoreFactor, worlds[k].id + ': Versatz/Notenfaktor');
+      }
+      g.worlds.currentId = 'forest';
+    });
+
+    await test('Bosse und Mini-Bosse bekommen den Grundschaden-Faktor der Standardgegner nicht', () => {
+      const s = g.waves.scalingFor(10);
+      const bossId = Object.keys(G.enemies).find((id) => G.enemies[id].category === 'boss');
+      const boss = g.enemySystem.spawnEnemy(bossId, 100, 100, s);
+      const normal = g.enemySystem.spawnEnemy('zombie', 200, 200, s);
+      assert(near(boss.damage, boss.def.damage * s.bossDamageMult) && near(normal.damage, normal.def.damage * s.damageMult), 'Schaden');
+      g.enemySystem.clear();
+    });
+
     await test('balance.js vorhanden, alle Faktoren stehen auf 1', () => {
       assert(original, 'G.balance fehlt');
       for (const k of ['playerDamage', 'playerHp', 'enemyHp', 'enemyDamage', 'xpRate', 'dropChance', 'glueglue']) assert(original[k] === 1, k + ' = ' + original[k]);
@@ -91,12 +113,16 @@
     });
 
     // Werte aus den Daten lesen (keine festen Balance-Zahlen); nur die Richtung seit 0.0 wird geprüft
-    await test('Wellen-Skalierung: Welle 1 unverändert, danach nach Daten stärkere Gegner (nie schwächer als 0.0)', () => {
-      const w1 = g.waves.scalingFor(1);
-      assert(w1.hpMult === 1 && w1.damageMult === 1, 'Welle 1 verändert');
+    await test('Wellen-Skalierung: Welle 1 = Grundwerte (Standardgegner × Grundschaden-Faktor), danach nach Daten (nie schwächer als 0.0)', () => {
+      g.worlds.currentId = 'forest';
       const c = G.waveConfig.scaling;
+      const nf = c.normalDamageFactor || 1;
+      const w1 = g.waves.scalingFor(1);
+      assert(w1.hpMult === 1 && near(w1.damageMult, nf) && w1.bossDamageMult === 1, 'Welle 1');
+      assert(nf >= 1, 'Standardgegner schwächer als Bosse');
       const w50 = g.waves.scalingFor(50);
-      assert(Math.abs(w50.hpMult - (1 + c.hpPerWave * 49)) < 1e-9 && Math.abs(w50.damageMult - (1 + c.damagePerWave * 49)) < 1e-9, 'Formel folgt nicht den Daten');
+      assert(Math.abs(w50.hpMult - (1 + c.hpPerWave * 49)) < 1e-9 && Math.abs(w50.damageMult - nf * (1 + c.damagePerWave * 49)) < 1e-9, 'Formel folgt nicht den Daten');
+      assert(Math.abs(w50.bossDamageMult - (1 + c.damagePerWave * 49)) < 1e-9, 'Bosse');
       assert(c.hpPerWave >= 0.1 && c.damagePerWave >= 0.045 && c.bossHpPerWave >= 0.06, 'schwächer als 0.0 (10 % / 4,5 % / 6 %)');
       const p = G.progressionData;
       assert(p.xpGrowth >= 1.35 && p.perLevel.damageBonus <= 0.04 && p.perLevel.hpBonus <= 0.06, 'Stufen stärker als 0.0');

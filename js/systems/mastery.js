@@ -111,7 +111,7 @@
       if (!classId || !G.classes[classId]) return;
       if (!this.run) {
         const w = G.worldData && p && p.world ? G.worldData.byId[p.world] : null;
-        this.run = { classId, world: w ? w.id : '', worldFactor: w ? w.difficulty.hp : 1, waves: 0, bosses: 0, kills: 0, damage: 0, time: 0, active: false };
+        this.run = { classId, world: w ? w.id : '', worldFactor: w ? w.scoreFactor || 1 : 1, waves: 0, bosses: 0, kills: 0, damage: 0, time: 0, active: false };
       }
       this.run.active = true;
     }

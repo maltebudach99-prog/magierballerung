@@ -104,6 +104,11 @@
       return this.current().difficulty;
     }
 
+    // Wellen-Versatz der aktuellen Welt (Leben/Schaden der Gegner, Patch 0.3)
+    waveOffset() {
+      return this.current().waveOffset || 0;
+    }
+
     rewards() {
       return this.current().rewards;
     }
