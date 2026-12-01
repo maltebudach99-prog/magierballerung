@@ -21,6 +21,25 @@ Empfohlene Umsetzung (im 0.4-Plan bestätigen lassen):
 ## 1b. Wellen-Versatz beim Einfügen des Sturmgipfels
 Seit 0.3 hat jede Welt einen `waveOffset` (Welle 1 einer neuen Welt ≈ Welle 13 der vorherigen). Der Sturmgipfel kommt **vor** die MIMO-Dimension (`docs/welten/sturmgipfel.md`). Deshalb bekommt der **Sturmgipfel den bisherigen Versatz der MIMO-Dimension**, und die **MIMO-Dimension rückt eine Stufe weiter** (+12). Nicht einfach `waveOffset 72` für den Sturmgipfel – das würde ihn schwerer als MIMO machen. Ebenso `scoreFactor` und Lebensfaktor (Variante B: +6 % je Welt) für beide Welten neu einordnen; Folgen für Spielstände in MIMO prüfen.
 
+## 1c. Spieltest nach 0.3: immer noch zu leicht + zu viele legendäre Items
+Rückmeldung aller Tester (01.12.2026): Trotz der 0.3-Balance ist das Spiel **für alle noch zu einfach**, und die **Drop-Rate legendärer Items ist zu hoch**.
+
+Beobachtung im Code (`js/data/items.js:131–138`, `js/systems/itemGenerator.js:145`):
+- Endboss: 3 Drops, je ca. 50 % legendär (Gewicht 5000 von ~10 000) → ca. 1,5 Legendäre pro Boss.
+- Mini-Boss: 2 Drops, je ca. 29 % legendär. Elite: 60 % Drop, davon ca. 11 % legendär.
+- Welt-`rarityBoost` erhöht Legendär zusätzlich um `boost × 1,5` (MIMO-Welt: ×2,5).
+- Beide Probleme hängen zusammen: Viele Legendäre (Werte ×1,9) machen den Spieler stark → das Spiel wirkt leichter.
+
+Vorschlag (Reihenfolge wichtig):
+1. **Erst Legendär-Quellen senken**, dann neu messen. Startwerte: Legendär-Gewichte aller Gegnerarten ca. ×0,35 (z. B. normal 200 → 70, Elite 1100 → 400, Mini-Boss 2900 → 1000, Boss 5000 → 1800; Rest geht an Episch), Welt-Boost für Legendär ×1,5 → ×1,0. MIMO-Gewichte unverändert.
+2. Alle Quellen mitprüfen: Gegner-Drops, Kisten im Shop (Chancen transparent über `shop.effectiveChances()`), Crafting, Erstsieg-Belohnungen, Quests/Meisterschaft.
+3. Ziel festlegen und messen: Legendär soll etwas Besonderes sein – Richtwert **ca. 1 legendäres Item pro 10 Wellen** (ein Boss-Zyklus) im Durchschnitt, statt mehrerer.
+4. **Danach** die Schwierigkeit nachziehen, falls weiter zu leicht: Startwerte `balance.js` enemyHp 1 → 1,2, enemyDamage 1 → 1,15; Heilkugel 20 % → 15 % prüfen. Tabelle alt → neu zeigen.
+5. Bestehende Legendäre bleiben natürlich erhalten (geschützt) – nur künftige Drops werden seltener.
+6. Idee für später (nicht 0.4): Schwierigkeitsgrade (Normal / Schwer / Albtraum) – auf Steam beliebt.
+
+Empfehlung: als **Hotfix 0.3.1** vorziehen (nur Datenwerte), damit Live-Spieler nicht bis 0.4 warten.
+
 ## 2. Nekromant: Seelenklinge zu stark
 Problem aus dem Spieltest: „Seelenklinge“ (`nw_soulBlade`, Schattenkrieger Ebene 4, `js/data/talents.js:698`) macht jeden Normalangriff-Kill dauerhaft zum Schattendiener → riesige Armee fast ohne Aufwand.
 

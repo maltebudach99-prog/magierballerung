@@ -126,17 +126,20 @@
 
   // Dropchancen nach Gegnerkategorie (kann pro Gegner mit rewards.itemChance überschrieben werden).
   // rarityWeights: relative Gewichte. MIMO ist extrem selten.
+  // Patch 0.3.1: Legendär ca. ×0,35 (Rest an Episch) – Ziel ca. 1 legendäres Item pro 10 Wellen.
   const drops = {
     byCategory: {
-      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
-      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 1900, legendary: 200, mimo: 5 } },
-      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2050, legendary: 240, mimo: 10 } },
-      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
-      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2500, legendary: 340, mimo: 15 } },
-      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 4500, legendary: 1100, mimo: 30 } },
-      miniboss: { chance: 1, count: 2, rarityWeights: { normal: 1500, epic: 5500, legendary: 2900, mimo: 100 } },
-      boss: { chance: 1, count: 3, rarityWeights: { normal: 0, epic: 4800, legendary: 5000, mimo: 200 } },
+      normal: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 2030, legendary: 70, mimo: 5 } },
+      fast: { chance: 0.05, count: 1, rarityWeights: { normal: 7800, epic: 2030, legendary: 70, mimo: 5 } },
+      ranged: { chance: 0.07, count: 1, rarityWeights: { normal: 7600, epic: 2205, legendary: 85, mimo: 10 } },
+      strong: { chance: 0.12, count: 1, rarityWeights: { normal: 7000, epic: 2720, legendary: 120, mimo: 15 } },
+      magic: { chance: 0.1, count: 1, rarityWeights: { normal: 7000, epic: 2720, legendary: 120, mimo: 15 } },
+      elite: { chance: 0.6, count: 1, rarityWeights: { normal: 4000, epic: 5200, legendary: 400, mimo: 30 } },
+      miniboss: { chance: 1, count: 2, rarityWeights: { normal: 1500, epic: 7400, legendary: 1000, mimo: 100 } },
+      boss: { chance: 1, count: 3, rarityWeights: { normal: 0, epic: 8000, legendary: 1800, mimo: 200 } },
     },
+    // Welt-/Begleiter-Bonus auf die Seltenheit: Gewicht × (1 + Bonus × Faktor). Patch 0.3.1: Legendär 1,5 → 1.
+    rarityBoost: { epic: 1, legendary: 1, mimo: 2 },
     groundLifetime: 90, // Sekunden für Normal/Episch am Boden (Legendär/MIMO verschwinden nie)
   };
 

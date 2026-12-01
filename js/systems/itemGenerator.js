@@ -136,14 +136,15 @@
       return item;
     }
 
-    // Seltenheitsgewichte mit Bonus: Episch ×(1+b), Legendär ×(1+1,5b), MIMO ×(1+2b)
+    // Seltenheitsgewichte mit Bonus (Welt, Begleiter): Gewicht × (1 + b × Faktor), Faktoren in items.js drops.rarityBoost
     boostedWeights(weights, boost) {
       if (!boost) return weights;
+      const f = this.data.drops.rarityBoost;
       return {
         normal: weights.normal,
-        epic: weights.epic * (1 + boost),
-        legendary: weights.legendary * (1 + boost * 1.5),
-        mimo: weights.mimo * (1 + boost * 2),
+        epic: weights.epic * (1 + boost * f.epic),
+        legendary: weights.legendary * (1 + boost * f.legendary),
+        mimo: weights.mimo * (1 + boost * f.mimo),
       };
     }
 

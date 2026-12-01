@@ -65,9 +65,11 @@
       g.enemySystem.clear();
     });
 
-    await test('balance.js vorhanden, alle Faktoren stehen auf 1', () => {
+    await test('balance.js vorhanden, alle Faktoren gültig (Gegner nie schwächer als die Grundwerte)', () => {
       assert(original, 'G.balance fehlt');
-      for (const k of ['playerDamage', 'playerHp', 'enemyHp', 'enemyDamage', 'xpRate', 'dropChance', 'glueglue']) assert(original[k] === 1, k + ' = ' + original[k]);
+      for (const k of ['playerDamage', 'playerHp', 'enemyHp', 'enemyDamage', 'xpRate', 'dropChance', 'glueglue']) assert(typeof original[k] === 'number' && original[k] > 0, k + ' = ' + original[k]);
+      assert(original.enemyHp >= 1 && original.enemyDamage >= 1, 'Gegner schwächer als die Grundwerte');
+      return `Gegner: Leben ×${original.enemyHp}, Schaden ×${original.enemyDamage}`;
     });
 
     await test('Spielerfaktoren wirken über die Getter (Schaden, Leben)', () => {
@@ -88,7 +90,7 @@
 
     await test('Gegnerfaktoren wirken auf die Wellen-Skalierung (inkl. Bosse)', () => {
       const s = g.waves.scalingFor(20);
-      withBalance({ enemyHp: 1.1, enemyDamage: 1.2 }, () => {
+      withBalance({ enemyHp: original.enemyHp * 1.1, enemyDamage: original.enemyDamage * 1.2 }, () => {
         const t = g.waves.scalingFor(20);
         assert(near(t.hpMult, s.hpMult * 1.1) && near(t.bossHpMult, s.bossHpMult * 1.1) && near(t.damageMult, s.damageMult * 1.2), 'Skalierung');
       });
@@ -117,12 +119,13 @@
       g.worlds.currentId = 'forest';
       const c = G.waveConfig.scaling;
       const nf = c.normalDamageFactor || 1;
+      const bh = original.enemyHp, bd = original.enemyDamage; // globale Faktoren aus balance.js
       const w1 = g.waves.scalingFor(1);
-      assert(w1.hpMult === 1 && near(w1.damageMult, nf) && w1.bossDamageMult === 1, 'Welle 1');
+      assert(near(w1.hpMult, bh) && near(w1.damageMult, nf * bd) && near(w1.bossDamageMult, bd), 'Welle 1');
       assert(nf >= 1, 'Standardgegner schwächer als Bosse');
       const w50 = g.waves.scalingFor(50);
-      assert(Math.abs(w50.hpMult - (1 + c.hpPerWave * 49)) < 1e-9 && Math.abs(w50.damageMult - nf * (1 + c.damagePerWave * 49)) < 1e-9, 'Formel folgt nicht den Daten');
-      assert(Math.abs(w50.bossDamageMult - (1 + c.damagePerWave * 49)) < 1e-9, 'Bosse');
+      assert(near(w50.hpMult, (1 + c.hpPerWave * 49) * bh) && near(w50.damageMult, nf * (1 + c.damagePerWave * 49) * bd), 'Formel folgt nicht den Daten');
+      assert(near(w50.bossDamageMult, (1 + c.damagePerWave * 49) * bd), 'Bosse');
       assert(c.hpPerWave >= 0.1 && c.damagePerWave >= 0.045 && c.bossHpPerWave >= 0.06, 'schwächer als 0.0 (10 % / 4,5 % / 6 %)');
       const p = G.progressionData;
       assert(p.xpGrowth >= 1.35 && p.perLevel.damageBonus <= 0.04 && p.perLevel.hpBonus <= 0.06, 'Stufen stärker als 0.0');

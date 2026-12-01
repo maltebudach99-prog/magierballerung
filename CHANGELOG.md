@@ -4,6 +4,14 @@ Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js
 (dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
+## 0.3.1 (01.12.2026) – Balance-Hotfix
+
+### Balance
+- Legendäre Gegenstände sind seltener und wertvoller: Gegner, Mini-Bosse und Bosse lassen nur noch etwa ein Drittel so oft Legendäres fallen (im Schnitt rund ein legendäres Item pro 10 Wellen), dafür häufiger Episches. Der Welt-Bonus erhöht Legendär nicht mehr zusätzlich. MIMO-Chancen bleiben gleich, und deine vorhandenen legendären Items bleiben natürlich erhalten.
+- Gegner sind zäher: alle Gegner haben 20 % mehr Leben und richten 15 % mehr Schaden an.
+- Heilkugeln heilen 15 % statt 20 % deines Lebens.
+- Holztruhe und Legendäre Truhe kosten etwas mehr (140 bzw. 2.500 Glüglü), die Chancen bleiben gleich.
+
 ## 0.3 (01.12.2026) – Meisterschaft
 
 ### Neu
