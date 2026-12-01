@@ -332,6 +332,20 @@
       assert(c.radius === Math.round(r0 * 2), 'Größe ' + c.radius);
     });
 
+    test('Aussehen: Schattendiener schwarz-violett, gezähmte Gegner („Ruf der Wildnis“) behalten ihre Farben', () => {
+      const env = makeEnv('beastmaster');
+      const ed = G.enemies.zombie;
+      const e1 = enemy(env, env.player.x + 60, env.player.y, 'zombie', 1); e1.alive = false;
+      const e2 = enemy(env, env.player.x - 60, env.player.y, 'zombie', 1); e2.alive = false;
+      const shadow = env.summons.raiseFrom(e1, 10, 1);
+      const wild = env.summons.raiseFrom(e2, 10, 1, 'wild');
+      assert(shadow.visual.body === SD.servants.palette.body && shadow.visual.glow === SD.servants.palette.glow, 'Schattendiener');
+      assert(wild.visual.body === ed.visual.body && wild.visual.glow === SD.servants.wildPalette.glow, 'gezähmter Gegner sieht wie ein Schattendiener aus');
+      assert(wild.def.name.includes(ed.name) && wild.def.name !== shadow.def.name, 'Name');
+      const callWild = TD.byId.bu_callWild.talent.effects[0].do;
+      assert(callWild.type === 'raiseFrom' && callWild.look === 'wild', 'Talent ohne look: wild');
+    });
+
     // =================== Leistung ===================
 
     test('Leistung: 55 Gegner und 13 Verbündete – Zielwahl ohne Ruckeln', () => {

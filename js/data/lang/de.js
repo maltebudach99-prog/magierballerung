@@ -676,5 +676,7 @@
     'save.previewPrestige': 'Prestige {level}',
     'save.previewDate': 'gespeichert am {date}',
     'save.previewNoClass': 'Spielstand ohne gewählte Klasse',
+    'summons.servantName': 'Schattendiener ({name})',
+    'summons.tamedName': 'Gezähmter Gegner ({name})',
   };
 })();

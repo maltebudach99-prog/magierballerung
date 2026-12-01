@@ -47,6 +47,8 @@
     },
     // Aussehen: Gestalt des Gegners, aber schwarz-violett mit blau/violett leuchtenden Augen
     palette: { body: '#1a1030', skin: '#2a1a48', accent: '#3a2066', eyes: '#6fd3ff', glow: '#8f6bff' },
+    // Gezähmte Gegner (Bestienzähmer, „Ruf der Wildnis“): eigene Farben bleiben, warmes Leuchten wie die Bestie
+    wildPalette: { eyes: '#ffd23f', glow: '#ffb36b' },
   };
 
   // Feste Gestalten (Bestie, Rudelwolf, Schattenritter)

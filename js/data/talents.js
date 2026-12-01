@@ -935,7 +935,7 @@
           {
             id: 'bu_callWild', name: 'Ruf der Wildnis', icon: '🌲',
             text: 'Besiegte Gegner (keine Bosse) schließen sich dir mit 5 % Chance für 10 s als Verbündete an.',
-            effects: [{ on: 'enemyDeath', if: { notCategories: ['boss', 'miniboss'], chance: 0.05 }, do: { type: 'raiseFrom', duration: 10 } }],
+            effects: [{ on: 'enemyDeath', if: { notCategories: ['boss', 'miniboss'], chance: 0.05 }, do: { type: 'raiseFrom', duration: 10, look: 'wild' } }],
           },
           { id: 'bu_bloodMoon', name: 'Blutmond', icon: '🌕', text: 'Blutungen von dir und deinen Verbündeten stapeln sich bis 3-mal und heilen dich um 30 % ihres Schadens.', stats: { bleedStacks: 3, bleedLeech: 0.3 } },
         ],

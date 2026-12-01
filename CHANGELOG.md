@@ -21,8 +21,11 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 - Spielstand-Export im neuen .mbsave-Format: als Datei zum Herunterladen oder als Text zum Kopieren (praktisch fürs Handy). Eine Prüfsumme erkennt beschädigte oder veränderte Dateien.
 - Vor dem Import siehst du eine Vorschau (Name, Klasse, Stufe, Welle, Datum). Dein bisheriger Stand wird automatisch als Sicherung abgelegt und lässt sich über „Sicherung wiederherstellen“ zurückholen. Ältere Exporte bleiben importierbar.
 - Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
-
-## 0.2 (01.12.2026) – Talente
+ 
+ ### Fehlerbehebungen
+ - Bestienzähmer: Durch „Ruf der Wildnis“ gezähmte Gegner sehen nicht mehr wie Schattendiener des Nekromanten aus, sondern behalten ihre eigenen Farben mit warmem Leuchten.
+ 
+ ## 0.2 (01.12.2026) – Talente
 
 ### Neu
 - Fähigkeiten werden jetzt automatisch stärker: Jede Fähigkeit startet bei ihrer Freischaltung auf Rang 1 und steigt alle 7 Stufen einen Rang auf – bis Rang 5. Auch dein Normalangriff verbessert sich so.

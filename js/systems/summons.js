@@ -223,22 +223,28 @@
       return raised;
     }
 
-    // Diener-Werte aus dem Gegnertyp ableiten (abgeschwächt), Aussehen schwarz-violett
-    _servantDef(enemyId) {
-      let d = this._servantDefs.get(enemyId);
+    // Diener-Werte aus dem Gegnertyp ableiten (abgeschwächt). Aussehen: look 'shadow' (Standard) schwarz-violett,
+    // look 'wild' (gezähmte Gegner des Bestienzähmers) mit den eigenen Farben und warmem Leuchten.
+    _servantDef(enemyId, look) {
+      const wild = look === 'wild';
+      const key = wild ? 'wild:' + enemyId : enemyId;
+      let d = this._servantDefs.get(key);
       if (d) return d;
       const ed = G.enemies[enemyId];
       const S = this.data.servants;
-      const pal = S.palette;
-      const v = Object.assign({}, ed.visual, { body: pal.body, skin: pal.skin, accent: pal.accent, eyes: pal.eyes, glow: pal.glow, aura: null, flames: false });
+      const pal = wild ? S.wildPalette : S.palette;
+      const v = wild
+        ? Object.assign({}, ed.visual, { eyes: pal.eyes, glow: pal.glow, aura: null, flames: false })
+        : Object.assign({}, ed.visual, { body: pal.body, skin: pal.skin, accent: pal.accent, eyes: pal.eyes, glow: pal.glow, aura: null, flames: false });
       d = {
-        name: `Schattendiener (${ed.name})`,
+        name: wild ? G.t('summons.tamedName', { name: ed.name }) : G.t('summons.servantName', { name: ed.name }),
+        look: wild ? 'wild' : 'shadow',
         speed: Math.max(160, ed.speed * S.speedFactor),
         radius: Math.max(8, Math.min(22, ed.radius * S.radiusFactor)),
         attack: S.byCategory[ed.category] || S.byCategory.normal,
         visual: Object.freeze(v),
       };
-      this._servantDefs.set(enemyId, d);
+      this._servantDefs.set(key, d);
       return d;
     }
 
@@ -286,7 +292,7 @@
       s.hpMult = 1;
       s.hurt = 0;
       s.gen++;
-      if (this.particles) this.particles.burst(kind === 'beast' ? 'dust' : 'shadowSmoke', x, y, 10);
+      if (this.particles) this.particles.burst(kind === 'beast' || def.look === 'wild' ? 'dust' : 'shadowSmoke', x, y, 10);
       return s;
     }
 
@@ -304,11 +310,11 @@
     }
 
     // Diener direkt aus einem besiegten Gegner erwecken (z. B. „Seelenklinge“, „Ruf der Wildnis“)
-    raiseFrom(enemy, duration, power) {
+    raiseFrom(enemy, duration, power, look) {
       if (!enemy || !enemy.def) return null;
       const cat = enemy.def.category;
       if (cat === 'boss' || cat === 'miniboss' || !this.data.servants.byCategory[cat]) return null;
-      const s = this._spawn('servant', this._servantDef(enemy.def.id), enemy.x, enemy.y, duration, power);
+      const s = this._spawn('servant', this._servantDef(enemy.def.id, look), enemy.x, enemy.y, duration, power);
       if (s) {
         s.category = cat;
         if (this.talentFx) this.talentFx.event('servantRaised', s);

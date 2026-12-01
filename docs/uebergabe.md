@@ -62,7 +62,7 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 ## Bekannte Baustellen
 - Balance: Krieger mit Talenten (~−23 % Zeit/Gegner in Welle 50) und Nekromant (~−36 %, Messung ±30 %) stärker
   als 0.1 → erst Spieltest, dann `js/data/balance.js` bzw. Talentwerte
-- „Ruf der Wildnis“ zeigt gezähmte Gegner als Schattendiener: `js/systems/summons.js:194` (`_servantDef`-Palette)
+
 - Feuer-Talente/Feuerball in Orange – laut Art-Direction für Gegner reserviert → beim Visual-Overhaul (0.6)
 - Namensdoppelungen für spätere Klassen: „Schildstoß“ (`js/data/talents.js:145`, Paladin-Entwurf),
   „Klingensturm“ (`js/data/talents.js:84`, Klingentänzerin-Entwurf)

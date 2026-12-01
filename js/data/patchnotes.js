@@ -26,7 +26,10 @@
           'Spielstand-Export im neuen .mbsave-Format: als Datei zum Herunterladen oder als Text zum Kopieren (praktisch fürs Handy). Eine Prüfsumme erkennt beschädigte oder veränderte Dateien.',
           'Vor dem Import siehst du eine Vorschau (Name, Klasse, Stufe, Welle, Datum). Dein bisheriger Stand wird automatisch als Sicherung abgelegt und lässt sich über „Sicherung wiederherstellen“ zurückholen. Ältere Exporte bleiben importierbar.',
           'Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.',
-        ],
+         ],
+         Fehlerbehebungen: [
+           'Bestienzähmer: Durch „Ruf der Wildnis“ gezähmte Gegner sehen nicht mehr wie Schattendiener des Nekromanten aus, sondern behalten ihre eigenen Farben mit warmem Leuchten.',
+         ],
       },
     },
     {
