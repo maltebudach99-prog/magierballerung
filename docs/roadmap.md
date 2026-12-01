@@ -2,7 +2,7 @@
 
 Ziel: Bis **Version 1.0** ein fertiges, kleines, hochwertiges Spiel auf **Steam** veröffentlichen, danach ggf. als **App** (Android/iOS).
 
-Stand: 01.12.2026 · Live-Version: 0.3 (Tag `v0.3`) · in Arbeit: 0.4 (Branch `patch/0.4`)
+Stand: 01.12.2026 · Live-Version: 0.3.1 (Tag `v0.3.1`) · in Arbeit: 0.4 (Branch `patch/0.4`)
 
 > Dieser Fahrplan ist eine Richtschnur, kein Vertrag. Inhalte dürfen zwischen Patches verschoben werden. Qualität geht vor Menge: lieber eine Klasse später als eine halbe.
 
@@ -64,6 +64,11 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - ✔ Balance nach Spieltest: Wellen-Versatz je Welt (kein Absturz beim Weltwechsel), gefährlichere Standardgegner; Nachjustieren nach dem nächsten Spieltest über `js/data/balance.js`
 - Details: `docs/patch-0.3-plan.md`
 
+### 0.3.1 – Balance-Hotfix – ✔ veröffentlicht 01.12.2026 (Tag `v0.3.1`)
+- ✔ Legendäre Items seltener (Ziel ca. 1 pro 10 Wellen; Gegner-Gewichte ×0,35, Welt-Bonus Legendär ×1), Kistenpreise Holz-/Legendäre Truhe angehoben
+- ✔ Gegner zäher (`balance.js` Leben ×1,2, Schaden ×1,15), Heilkugel 15 % statt 20 %
+- Grundlage: `docs/feedback-0.4.md` Abschnitt 1c
+
 ### 0.4 – Controller & neue Welt (keine neue Klasse) – in Arbeit
 - Neue Welt **Sturmgipfel** kommt VOR die MIMO-Dimension (Entwurf: `docs/welten/sturmgipfel.md`, Feedback: `docs/feedback-0.4.md`)
 - **Controller-Steuerung** (Xbox/PlayStation/Steam Deck), Menüs komplett per Controller bedienbar
@@ -73,30 +78,37 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - **Neunschweif** (Klasse 6) als Stilprobe der Art-Direction – erste Klasse im neuen Stil
 - **Desktop-Version** (Electron oder Tauri, intern) testen: Vollbild, Speichern als Datei, Leistung
 - **Art-Direction festlegen:** Stil, Farbpalette, Figuren-Proportionen, UI-Stil – als Vorlage für alles Weitere (Grundlage steht bereits: `docs/art-direction.md` – Draufsicht, Anime-Proportionen, bedrohliche Monster, Stimmungskurve der Welten)
+- **Turm** (Hardcore, Ebene 1–100, Versuche mit Aufladung, eigener Loot, Turm-Rangliste) – Beschluss: `docs/beschluss-turm-dungeons.md`
 
 ### 0.6 – Visual-Overhaul Teil 1 & Steam-Shopseite
 - Visual-Overhaul Teil 1: Spielfiguren, Gegner, Effekte
 - **Steam-Shopseite online** (Titelbild, Screenshots, Trailer, Beschreibung) → **Wunschlisten sammeln**
 - Internationalen Titel/Untertitel festlegen
+- Shopseite zeigt Turm und einen Dungeon-Teaser (`docs/beschluss-turm-dungeons.md`)
 
 ### 0.7 – Paladin & Steam-Integration
 - **Paladin „Sonnenwächter“** (Klasse 7, neuer Stil, `docs/klassen/paladin.md`)
 - Visual-Overhaul Teil 2: Menüs, HUD, Welten
 - Steam-Erfolge (an das bestehende Erfolgssystem angebunden), Steam Cloud für Speicherstände
+- **Dungeon-System + erster Dungeon** (10 Räume, großer Boss in Raum 10, erst nach dem Visual-Overhaul) – Beschluss: `docs/beschluss-turm-dungeons.md`, Boss-Designs: `docs/dungeons/`. Wird 0.7 zu voll, wandert der Paladin oder der erste Dungeon auf 0.8 (dann entscheiden)
 
 ### 0.8 – Klingentänzerin & Demo
 - **Klingentänzerin „Wellenklinge“** (Klasse 8, neuer Stil, `docs/klassen/klingentaenzerin.md`) – damit alle 8 Klassen spielbar
 - Demo-Version für das **Steam Next Fest**
+- **Zweiter Dungeon** (`docs/beschluss-turm-dungeons.md`)
 
 ### 0.9 – Feinschliff & Beta
 - Englisch vollständig
-- Großer Balance-Durchgang über alle 8 Klassen
+- Großer Balance-Durchgang über alle 8 Klassen, inkl. Turm und Dungeons
 - Beta-Test mit echten Spielern, Fehlerbehebung, Leistung auf schwächeren Geräten / Steam Deck
 
 ### 1.0 – Steam-Launch
-- Veröffentlichung auf Steam
+- Veröffentlichung auf Steam – mit Turm und 2 Dungeons
 - Browserversion bleibt als kostenlose Version/Demo online
 - Launch-Trailer, Patchnotes, Ankündigung
+
+### 1.x – Dungeon-Updates
+- Je ein neuer Dungeon pro Welt als kostenlose Updates (`docs/beschluss-turm-dungeons.md`)
 
 ### 1.1+ – App
 - Android und iOS (z. B. per Capacitor), Touch-Steuerung ist bereits vorhanden
