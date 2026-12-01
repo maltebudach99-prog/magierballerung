@@ -8,7 +8,7 @@
 
   const chests = [
     {
-      id: 'wood', name: 'Holztruhe', price: 100, ilvlBonus: 0, design: 'chest-wood', deco: '',
+      id: 'wood', name: 'Holztruhe', price: 140, ilvlBonus: 0, design: 'chest-wood', deco: '', // 0.3.1: 100 → 140
       description: 'Eine schlichte Truhe aus Eichenholz. Meist Normales, manchmal mehr.',
       chances: { normal: 80, epic: 18, legendary: 1.9, mimo: 0.1 },
     },
@@ -23,7 +23,7 @@
       chances: { normal: 0, epic: 84.5, legendary: 15, mimo: 0.5 },
     },
     {
-      id: 'legendary', name: 'Legendäre Truhe', price: 2000, ilvlBonus: 2, design: 'chest-legendary', deco: '♛',
+      id: 'legendary', name: 'Legendäre Truhe', price: 2500, ilvlBonus: 2, design: 'chest-legendary', deco: '♛', // 0.3.1: 2000 → 2500
       description: 'Goldbeschlagen – fast jede zweite enthält Legendäres.',
       chances: { normal: 0, epic: 59, legendary: 40, mimo: 1 },
     },

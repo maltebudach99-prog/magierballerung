@@ -20,9 +20,8 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
   als Daten `drops.rarityBoost` (Legendär 1,5 → 1), `balance.js` enemyHp 1,2 / enemyDamage 1,15, Heilkugel 15 %
   (`progression.js`), `G.VERSION` 0.3.1, Patchnotes 0.3.1. Messung: vorher 2,2–2,8 Legendäre pro 10 Wellen
   (Wellen 1–10), nachher 0,8–0,9 (Wellen 11–20: 1,0–1,2)
-- **Offen (wartet auf OK):** Kistenpreise – mit Glücksbonus liefert die Holztruhe ca. 4.400 Glüglü/Legendär, in
-  der MIMO-Welt ca. 1,4 Legendäre pro 10 Wellen nur aus Kisten. Vorschlag: Holztruhe 100 → 140, Legendäre Truhe
-  2.000 → 2.500 (Chancen unverändert)
+- Kistenpreise (freigegeben): Holztruhe 100 → 140, Legendäre Truhe 2.000 → 2.500, Chancen unverändert – damit
+  liefern Kisten auch in der MIMO-Welt höchstens ca. 1 Legendär pro 10 Wellen (vorher bis 1,4 mit Glücksbonus)
 
 ## Nächster Schritt: Patch 0.4 planen (Controller & neue Welt, keine neue Klasse)
 Wie bei 0.3: erst Analyse und Plan als `docs/patch-0.4-plan.md` (Etappen, je Ziel/Dateien/Speicher ja-nein/Tests/

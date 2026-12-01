@@ -80,9 +80,18 @@
 
     // =================== Daten ===================
 
-    await test('8 Kisten mit den gewünschten Namen und Preisen', () => {
-      const expected = [['Holztruhe', 100], ['Magiekiste', 500], ['Epische Truhe', 1000], ['Legendäre Truhe', 2000], ['Dämonentruhe', 3500], ['Kristalltruhe', 5000], ['Mystische Truhe', 7500], ['MIMO-Truhe', 10000]];
-      assert(JSON.stringify(CD.chests.map((c) => [c.name, c.price])) === JSON.stringify(expected), CD.chests.map((c) => c.name).join());
+    await test('8 Kisten mit den gewünschten Namen, Preise steigen von Kiste zu Kiste', () => {
+      const expected = ['Holztruhe', 'Magiekiste', 'Epische Truhe', 'Legendäre Truhe', 'Dämonentruhe', 'Kristalltruhe', 'Mystische Truhe', 'MIMO-Truhe'];
+      assert(JSON.stringify(CD.chests.map((c) => c.name)) === JSON.stringify(expected), CD.chests.map((c) => c.name).join());
+      for (let i = 1; i < CD.chests.length; i++) assert(CD.chests[i].price > CD.chests[i - 1].price, CD.chests[i].name + ': Preis');
+      return CD.chests.map((c) => c.price).join(' / ');
+    });
+
+    await test('Keine Kiste ist pro Legendär viel billiger als die übrigen (mind. 80 % des Medians; 0.3.1: Holz- und Legendäre Truhe angepasst)', () => {
+      const perLeg = CD.chests.filter((c) => c.chances.legendary > 0).map((c) => c.price / (c.chances.legendary / 100));
+      const sorted = perLeg.slice().sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      assert(sorted[0] >= median * 0.8, `günstigste Kiste ${Math.round(sorted[0])} Glüglü pro Legendär, Median ${Math.round(median)}`);
     });
 
     await test('Dropchancen ergeben je Kiste 100 %, jede Kiste hat ein eigenes Design', () => {
@@ -157,11 +166,11 @@
     await test('Öffnen: Glüglü abgezogen, Item im Inventar, Gegenstandsstufe, Klasse', () => {
       const env = makeEnv('ranger', 5000, 7);
       const r = env.shop.open('legendary');
-      assert(r && env.progression.glueglue === 3000, `Glüglü ${env.progression.glueglue}`);
+      assert(r && env.progression.glueglue === 5000 - CD.byId.legendary.price, `Glüglü ${env.progression.glueglue}`);
       assert(env.inventory.get(r.item.id) && r.item.ilvl === 7 + CD.byId.legendary.ilvlBonus);
       assert(r.item.rarity !== 'normal', 'Normal aus Legendärer Truhe');
       for (let i = 0; i < 30; i++) {
-        env.progression.glueglue += 100;
+        env.progression.glueglue += CD.byId.wood.price;
         const it = env.shop.open('wood').item;
         if (it.type === 'weapon') assert(it.classId === 'ranger', 'falsche Klasse');
       }
@@ -169,8 +178,9 @@
     });
 
     await test('Nicht genug Glüglü / volles Inventar / keine Klasse → kein Kauf', () => {
-      const poor = makeEnv('mage', 99);
-      assert(poor.shop.open('wood') === null && poor.progression.glueglue === 99 && poor.shop.buyError('wood') === 'Nicht genug Glüglü.');
+      const cheap = CD.byId.wood.price - 1;
+      const poor = makeEnv('mage', cheap);
+      assert(poor.shop.open('wood') === null && poor.progression.glueglue === cheap && poor.shop.buyError('wood') === 'Nicht genug Glüglü.');
       const full = makeEnv();
       for (let i = 0; i < ID.capacity; i++) full.inventory.add(full.generator.generate({ rarity: 'normal', ilvl: 1, classId: 'warrior' }));
       const g = full.progression.glueglue;
@@ -287,7 +297,7 @@
       menu._finishNow();
       document.querySelector('#stage-result [data-action="again"]').click();
       await wait(5);
-      assert(env.inventory.count === 2 && env.progression.glueglue === 800 && menu.animating, 'Noch eine');
+      assert(env.inventory.count === 2 && env.progression.glueglue === 1000 - 2 * CD.byId.wood.price && menu.animating, 'Noch eine');
       menu._finishNow();
       document.querySelector('#stage-result [data-action="keep"]').click();
       assert(document.getElementById('shop-stage').classList.contains('hidden') && env.inventory.count === 2, 'Behalten');
