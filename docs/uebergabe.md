@@ -9,16 +9,14 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Arbeitsbranch: **`patch/0.3`** (`$devBranch` in `publish.ps1`), Speicherformat `CURRENT_VERSION` 12
 - Tests: 18 Seiten (neu `i18n`), 367/367 grün beim Release 0.2; nach A1 Teil 1 alle betroffenen 17 Seiten grün
 
-## 0.3 – Etappe A1 Teil 1 fertig (Mehrsprachigkeit)
-- `G.t()` in `js/core/i18n.js`, Texte in `js/data/lang/de.js` (80 Schlüssel), Regeln in `docs/technik.md` Abschnitt 9
-- Umgestellt: `js/ui/hud.js`, `js/ui/waveHud.js`, Banner/Toasts/Niederlage in `js/main.js`, Kampfmeldungen in
-  `js/entities/player.js`, `js/systems/abilities.js` (Fehlermeldungen beim Wirken), `js/systems/pickups.js`
+## 0.3 – Etappe A fertig (Mehrsprachigkeit, Teil 1 + 2)
+- `G.t()` + `G.i18n.apply()` in `js/core/i18n.js`, Texte in `js/data/lang/de.js` (579 Schlüssel), Regeln in
+  `docs/technik.md` Abschnitt 9; Test `tests/i18n.test.html` (Schlüssel vorhanden/benutzt, index.html wortgleich)
+- Umgestellt: HUD, Wellenanzeige, Banner/Toasts (`main.js`), Kampfmeldungen; `index.html` (`data-i18n`); alle Menüs
+  in `js/ui/`; Rückmeldungen aus `shop.js`, `crafting.js`, `prestige.js`, `inventory.js`, `companions.js`,
+  `worlds.js`, `saveManager.js` (Spieler-Meldungen; Entwickler-Fehler bleiben Deutsch)
 - **Noch nicht umgestellt:**
-  - Teil 2 (Menüs): `index.html` (statische Texte, ≈ 85), alle Menüs in `js/ui/` (skillTreeMenu, inventoryMenu,
-    shopMenu, journalMenu, worldMenu, companionMenu, craftingMenu, prestigeMenu, patchNotesMenu, classSelect,
-    saveMenu, upgradeChoice, confirmDialog, touchControls) inkl. ihrer Toasts
-  - Menü-Rückmeldungen aus Systemen: `shop.js`, `crafting.js`, `prestige.js`, `inventory.js`, `companions.js`,
-    `worlds.js` (Freischalt-Texte), `saveManager.js` (Fehlermeldungen), `questText` in `data/quests.js`
+  - `<title>`/`<meta>` in `index.html` (Linkvorschau, bleibt Deutsch bis zur Sprachwahl), `questText` in `data/quests.js`
   - Datendateien (je eigene Sitzung): `talents.js` (inkl. `text`-Wirkungen von `talentEffects`), `abilities.js`
     (inkl. Meilenstein-Texte), `items.js`, `quests.js` (inkl. Titel), `enemies.js`, `worlds.js`, `companions.js`,
     `summons.js`, `classes.js`, `upgrades.js`, `prestige.js`, `crafting.js`, `chests.js`
@@ -80,8 +78,8 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Nächste Schritte (Patch 0.3)
 Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
-„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe A Teil 2 (Menüs + index.html).**
-1. A – Teil 1 ✔ (System, HUD, Meldungen); Teil 2 Menüs + `index.html` (`data-i18n`); Datendateien später einzeln
+„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe B (Verbündete mit Leben).**
+1. A ✔ (System, HUD, Meldungen, Menüs, index.html); Datendateien später je eigene kurze Sitzung
 2. B – Gegner-Zielwahl inkl. Verbündete, Leben/Balken/Rückkehr, dann die 9 Original-Talente (IDs bleiben)
 3. C – Meisterschaft (Lauf-Ereignis `runEnded`, Note D–S, Saisons, Marken) + 3. Talentseite, Migration 12 → 13
 4. D – Export-Datei `.mbsave` + Import aus Datei (Text-Export/Sicherung gibt es schon)

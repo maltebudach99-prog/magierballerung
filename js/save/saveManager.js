@@ -29,12 +29,12 @@
   // ---------- Reine Hilfsfunktionen (ohne Seiteneffekte, testbar) ----------
 
   function validateSave(save, gameId) {
-    if (!isPlainObject(save)) throw new SaveError('Der Spielstand ist kein gültiges Datenobjekt.');
-    if (save.game !== gameId) throw new SaveError('Dieser Spielstand gehört nicht zu diesem Spiel.');
+    if (!isPlainObject(save)) throw new SaveError(G.t('saveError.notObject'));
+    if (save.game !== gameId) throw new SaveError(G.t('saveError.wrongGame'));
     if (!Number.isInteger(save.version) || save.version < 1) {
-      throw new SaveError('Der Spielstand hat keine gültige Versionsnummer.');
+      throw new SaveError(G.t('saveError.noVersion'));
     }
-    if (!isPlainObject(save.data)) throw new SaveError('Im Spielstand fehlen die Spieldaten.');
+    if (!isPlainObject(save.data)) throw new SaveError(G.t('saveError.noData'));
   }
 
   // Bringt einen Spielstand Schritt für Schritt auf targetVersion. Das Original bleibt unverändert.
@@ -42,7 +42,7 @@
     const fromVersion = save.version;
     if (fromVersion > targetVersion) {
       throw new SaveError(
-        `Der Spielstand stammt aus einer neueren Spielversion (Format ${fromVersion}, unterstützt bis ${targetVersion}).`
+        G.t('saveError.newerVersion', { from: fromVersion, to: targetVersion })
       );
     }
     let current = JSON.parse(JSON.stringify(save));
@@ -50,11 +50,11 @@
     while (version < targetVersion) {
       const step = steps[version];
       if (typeof step !== 'function') {
-        throw new SaveError(`Keine Migration von Format ${version} auf ${version + 1} vorhanden.`);
+        throw new SaveError(G.t('saveError.noMigration', { from: version, to: version + 1 }));
       }
       const next = step(current);
       if (!isPlainObject(next) || !isPlainObject(next.data)) {
-        throw new SaveError(`Die Migration von Format ${version} auf ${version + 1} ist fehlgeschlagen.`);
+        throw new SaveError(G.t('saveError.migrationFailed', { from: version, to: version + 1 }));
       }
       version += 1;
       next.version = version;
@@ -66,25 +66,25 @@
   // Liest Text aus Export-Code (mit Präfix) oder reinem JSON.
   function parseSaveText(text) {
     const trimmed = String(text == null ? '' : text).trim();
-    if (!trimmed) throw new SaveError('Es wurde kein Spielstand eingegeben.');
+    if (!trimmed) throw new SaveError(G.t('saveError.empty'));
 
     let json;
     if (trimmed.startsWith(EXPORT_PREFIX)) {
       try {
         json = G.base64.decode(trimmed.slice(EXPORT_PREFIX.length));
       } catch (err) {
-        throw new SaveError('Der Spielstand-Code ist beschädigt oder unvollständig.');
+        throw new SaveError(G.t('saveError.corruptCode'));
       }
     } else if (trimmed.startsWith('{')) {
       json = trimmed;
     } else {
-      throw new SaveError('Unbekanntes Format. Erwartet wird ein exportierter Spielstand.');
+      throw new SaveError(G.t('saveError.unknownFormat'));
     }
 
     try {
       return JSON.parse(json);
     } catch (err) {
-      throw new SaveError('Der Spielstand konnte nicht gelesen werden (ungültige Daten).');
+      throw new SaveError(G.t('saveError.invalidData'));
     }
   }
 
@@ -157,7 +157,7 @@
 
     save(reason = 'manual') {
       if (!this.storage) {
-        this._emit('error', { action: 'save', message: 'Speichern nicht möglich: Der Browser erlaubt keinen lokalen Speicher.' });
+        this._emit('error', { action: 'save', message: G.t('saveError.noStorageSave') });
         return false;
       }
       try {
@@ -166,8 +166,8 @@
         this._emit('saved', { reason });
         return true;
       } catch (err) {
-        const detail = err && err.name === 'QuotaExceededError' ? 'Der Speicher ist voll.' : String(err && err.message);
-        this._emit('error', { action: 'save', message: `Speichern fehlgeschlagen: ${detail}` });
+        const detail = err && err.name === 'QuotaExceededError' ? G.t('saveError.quota') : String(err && err.message);
+        this._emit('error', { action: 'save', message: G.t('saveError.saveFailed', { detail }) });
         return false;
       }
     }
@@ -177,7 +177,7 @@
     load() {
       if (!this.storage) {
         this._resetSystems();
-        this._emit('error', { action: 'load', message: 'Lokaler Speicher nicht verfügbar. Fortschritt wird nicht gespeichert.' });
+        this._emit('error', { action: 'load', message: G.t('saveError.noStorageLoad') });
         return this._finishLoad('unavailable');
       }
 
@@ -192,7 +192,7 @@
         try {
           parsed = JSON.parse(raw);
         } catch (err) {
-          throw new SaveError('Der gespeicherte Spielstand ist beschädigt.');
+          throw new SaveError(G.t('saveError.corruptStored'));
         }
         const prepared = this._prepare(parsed);
         this._applyData(prepared.save.data);
@@ -208,7 +208,7 @@
         this._resetSystems();
         this._emit('error', {
           action: 'load',
-          message: `${err.message} Ein neuer Spielstand wurde gestartet, der alte liegt als Sicherung vor.`,
+          message: G.t('saveError.startedNew', { error: err.message }),
         });
         return this._finishLoad('corrupt');
       }
@@ -243,7 +243,7 @@
       if (failed.length > 0) {
         this._emit('error', {
           action: 'load',
-          message: `Einige Daten konnten nicht geladen werden und wurden zurückgesetzt: ${failed.join(', ')}.`,
+          message: G.t('saveError.partial', { keys: failed.join(', ') }),
         });
       }
     }
@@ -274,7 +274,7 @@
     // Tauscht aktuellen Stand und Sicherung (zweimal ausführen = rückgängig).
     restoreBackup() {
       const raw = this.storage && this.storage.getItem(this.backupKey);
-      if (!raw) throw new SaveError('Es ist keine Sicherung vorhanden.');
+      if (!raw) throw new SaveError(G.t('saveError.noBackup'));
       const prepared = this._prepare(parseSaveText(raw));
       this._backupCurrentState();
       this._applyData(prepared.save.data);

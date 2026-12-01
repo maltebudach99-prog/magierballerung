@@ -4,7 +4,7 @@
   const G = (window.G = window.G || {});
 
   function formatTime(date) {
-    if (!date || isNaN(date.getTime())) return 'noch nie';
+    if (!date || isNaN(date.getTime())) return G.t('save.never');
     return date.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
   }
 
@@ -128,8 +128,8 @@
 
     _refreshInfo() {
       this.info.textContent =
-        `Spielzeit: ${this.playStats.formatPlayTime()} · Zuletzt gespeichert: ${formatTime(this.save.lastSavedAt)}` +
-        (G.VERSION ? ` · Version ${G.VERSION}` : '');
+        G.t('save.info', { time: this.playStats.formatPlayTime(), saved: formatTime(this.save.lastSavedAt) }) +
+        (G.VERSION ? G.t('save.infoVersion', { version: G.VERSION }) : '');
       this.restoreButton.classList.toggle('hidden', !this.save.hasBackup());
     }
 
@@ -154,7 +154,7 @@
           this.close();
           break;
         case 'save':
-          if (this.save.save('manual')) G.toast('Spiel gespeichert.', 'success');
+          if (this.save.save('manual')) G.toast(G.t('save.saved'), 'success');
           this._refreshInfo();
           break;
         case 'show-settings':
@@ -174,7 +174,7 @@
           break;
         case 'download-export':
           this.save.downloadExport();
-          G.toast('Spielstand-Datei wird heruntergeladen.', 'success');
+          G.toast(G.t('save.downloading'), 'success');
           break;
         case 'do-import':
           await this._import(this.importText.value);
@@ -196,11 +196,11 @@
         // Fallback für Browser ohne Clipboard-API (z. B. bei file://)
         this.exportText.select();
         if (!document.execCommand('copy')) {
-          G.toast('Kopieren nicht möglich – bitte manuell markieren und kopieren.', 'error', 4000);
+          G.toast(G.t('save.copyFailed'), 'error', 4000);
           return;
         }
       }
-      G.toast('Spielstand-Code kopiert.', 'success');
+      G.toast(G.t('save.copied'), 'success');
     }
 
     async _importFromFile() {
@@ -212,7 +212,7 @@
         this.importText.value = text;
         await this._import(text);
       } catch (err) {
-        this.importError.textContent = 'Die Datei konnte nicht gelesen werden.';
+        this.importError.textContent = G.t('save.fileUnreadable');
       }
     }
 
@@ -226,14 +226,14 @@
         return;
       }
       const ok = await G.confirmDialog({
-        title: 'Spielstand importieren?',
-        text: 'Dein aktueller Spielstand wird überschrieben. Er wird vorher als Sicherung abgelegt.',
-        confirmLabel: 'Importieren',
+        title: G.t('save.importTitle'),
+        text: G.t('save.importText'),
+        confirmLabel: G.t('import.button'),
       });
       if (!ok) return;
       try {
         this.save.importString(text);
-        G.toast('Spielstand importiert.', 'success');
+        G.toast(G.t('save.imported'), 'success');
         this.close();
       } catch (err) {
         this.importError.textContent = err.message;
@@ -242,14 +242,14 @@
 
     async _restoreBackup() {
       const ok = await G.confirmDialog({
-        title: 'Sicherung wiederherstellen?',
-        text: 'Der aktuelle Spielstand wird mit der Sicherung getauscht. Du kannst den Tausch später wieder rückgängig machen.',
-        confirmLabel: 'Wiederherstellen',
+        title: G.t('save.restoreTitle'),
+        text: G.t('save.restoreText'),
+        confirmLabel: G.t('save.restoreConfirm'),
       });
       if (!ok) return;
       try {
         this.save.restoreBackup();
-        G.toast('Sicherung wiederhergestellt.', 'success');
+        G.toast(G.t('save.restored'), 'success');
         this.close();
       } catch (err) {
         G.toast(err.message, 'error', 4000);
@@ -258,13 +258,13 @@
 
     async _reset() {
       const ok = await G.confirmDialog({
-        title: 'Spielstand wirklich zurücksetzen?',
-        text: 'Dein gesamter Fortschritt wird gelöscht und ein neues Spiel beginnt. Der alte Stand bleibt nur als einzelne Sicherung erhalten.',
-        confirmLabel: 'Endgültig zurücksetzen',
+        title: G.t('save.resetTitle'),
+        text: G.t('save.resetText'),
+        confirmLabel: G.t('save.resetConfirm'),
       });
       if (!ok) return;
       this.save.resetAll();
-      G.toast('Spielstand zurückgesetzt.', 'info');
+      G.toast(G.t('save.wasReset'), 'info');
       this.close();
     }
   }

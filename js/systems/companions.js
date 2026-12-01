@@ -44,13 +44,13 @@
     unlockText(def) {
       const u = def.unlock;
       switch (u.type) {
-        case 'shop': return `Im Shop für ${u.price.toLocaleString('de-DE')} Glüglü`;
-        case 'boss': return `Besiege ${G.enemies[u.bossId].name}`;
+        case 'shop': return G.t('companions.unlockShop', { price: u.price.toLocaleString('de-DE') });
+        case 'boss': return G.t('companions.unlockBoss', { name: G.enemies[u.bossId].name });
         case 'challenge': {
           const c = G.questData.challenges.find((x) => x.id === u.id);
-          return `Herausforderung „${c ? c.name : u.id}“ (${c ? c.text : ''})`;
+          return G.t('companions.unlockChallenge', { name: c ? c.name : u.id, text: c ? c.text : '' });
         }
-        case 'secret': return 'Geheimer Erfolg';
+        case 'secret': return G.t('quest.kindSecret');
         default: return '';
       }
     }
@@ -77,9 +77,9 @@
 
     buyError(id) {
       const def = this.data.byId[id];
-      if (!def || def.unlock.type !== 'shop') return 'Nicht im Shop erhältlich.';
-      if (this.owned[id]) return 'Bereits freigeschaltet.';
-      if (this.progression.glueglue < def.unlock.price) return 'Nicht genug Glüglü.';
+      if (!def || def.unlock.type !== 'shop') return G.t('error.notInShop');
+      if (this.owned[id]) return G.t('error.alreadyOwned');
+      if (this.progression.glueglue < def.unlock.price) return G.t('error.noGlueglue');
       return null;
     }
 

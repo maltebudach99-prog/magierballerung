@@ -29,11 +29,11 @@
     if (cmp) for (const k of Object.keys(cmp.stats)) keys.add(k);
 
     let html = `<div class="tt-name r-text-${item.rarity}">${esc(inv.displayName ? inv.displayName(item) : item.name)}</div>`;
-    html += `<div class="tt-sub">${rarity.name} · ${d.typeNames[item.type]} · Item-Stufe ${item.ilvl}</div>`;
-    if (equippedSlot) html += `<div class="tt-equipped">✔ Ausgerüstet (${d.slots[equippedSlot].name})</div>`;
+    html += `<div class="tt-sub">${G.t('inv.ttSub', { rarity: rarity.name, type: d.typeNames[item.type], ilvl: item.ilvl })}</div>`;
+    if (equippedSlot) html += `<div class="tt-equipped">${G.t('inv.ttEquipped', { slot: d.slots[equippedSlot].name })}</div>`;
     if (item.classId) {
       const ok = item.classId === playerClassId;
-      html += `<div class="${ok ? 'tt-class' : 'tt-bad'}">Nur für ${esc(G.classes[item.classId].name)}</div>`;
+      html += `<div class="${ok ? 'tt-class' : 'tt-bad'}">${G.t('inv.ttClassOnly', { name: esc(G.classes[item.classId].name) })}</div>`;
     }
     html += '<ul class="tt-stats">';
     for (const k of d.statOrder) {
@@ -45,7 +45,7 @@
         const delta = v - (cmp.stats[k] || 0);
         if (Math.abs(delta) >= 0.05) diff = ` <span class="${delta > 0 ? 'up' : 'down'}">(${fmtStat(k, delta)})</span>`;
       }
-      const inactive = def.classes && !def.classes.includes(playerClassId) ? ' class="inactive" title="Wirkt nicht für deine Klasse"' : '';
+      const inactive = def.classes && !def.classes.includes(playerClassId) ? ` class="inactive" title="${G.t('inv.ttInactive')}"` : '';
       html += v > 0 ? `<li${inactive}>${fmtStat(k, v)} ${def.name}${diff}</li>` : `<li class="missing">${def.name}${diff}</li>`;
     }
     html += '</ul>';
@@ -56,10 +56,10 @@
       if (u) html += `<div class="tt-flavor">„${esc(u.flavor)}“</div>`;
     }
     const scoreDiff = cmp ? item.score - cmp.score : null;
-    html += `<div class="tt-foot"><span>Stärke ${item.score}${scoreDiff !== null && scoreDiff !== 0 ? ` <span class="${scoreDiff > 0 ? 'up' : 'down'}">(${scoreDiff > 0 ? '+' : '−'}${Math.abs(scoreDiff)})</span>` : ''}</span><span class="tt-gold">${inv.sellValue(item)} Glüglü</span></div>`;
-    if (cmp) html += `<div class="tt-cmp">Vergleich mit: <span class="r-text-${cmp.rarity}">${esc(inv.displayName ? inv.displayName(cmp) : cmp.name)}</span></div>`;
-    else if (!equippedSlot) html += '<div class="tt-cmp">Platz ist leer – wäre eine Verbesserung.</div>';
-    if (item.locked) html += '<div class="tt-cmp">🔒 Gesperrt (wird nie verkauft)</div>';
+    html += `<div class="tt-foot"><span>${G.t('inv.ttScore', { score: item.score })}${scoreDiff !== null && scoreDiff !== 0 ? ` <span class="${scoreDiff > 0 ? 'up' : 'down'}">(${scoreDiff > 0 ? '+' : '−'}${Math.abs(scoreDiff)})</span>` : ''}</span><span class="tt-gold">${G.t('common.glueglue', { amount: inv.sellValue(item) })}</span></div>`;
+    if (cmp) html += `<div class="tt-cmp">${G.t('inv.ttCompare')} <span class="r-text-${cmp.rarity}">${esc(inv.displayName ? inv.displayName(cmp) : cmp.name)}</span></div>`;
+    else if (!equippedSlot) html += `<div class="tt-cmp">${G.t('inv.ttEmptySlot')}</div>`;
+    if (item.locked) html += `<div class="tt-cmp">${G.t('inv.ttLocked')}</div>`;
     return html;
   }
 
@@ -281,8 +281,8 @@
         this._lookPreview = this._previewLook();
         const hover = this.hoverId ? this.inv.get(this.hoverId) : null;
         const info = G.equipmentLook ? G.equipmentLook.setInfo(this._lookPreview) : null;
-        let cap = hover && !this.inv.isEquipped(hover.id) ? `Vorschau: <span class="r-text-${hover.rarity}">${esc(hover.name)}</span>` : '';
-        if (info && info.count >= 2) cap += `${cap ? ' · ' : ''}<span class="${info.full ? 'set-full' : ''}">Set ${esc(info.name)} ${info.count}/4${info.full ? ' – Set-Aura!' : ''}</span>`;
+        let cap = hover && !this.inv.isEquipped(hover.id) ? G.t('inv.preview', { name: `<span class="r-text-${hover.rarity}">${esc(hover.name)}</span>` }) : '';
+        if (info && info.count >= 2) cap += `${cap ? ' · ' : ''}<span class="${info.full ? 'set-full' : ''}">${G.t('inv.set', { name: esc(info.name), count: info.count })}${info.full ? G.t('inv.setAura') : ''}</span>`;
         this.dollCaption.innerHTML = cap;
       }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -331,7 +331,7 @@
       for (const k of d.statOrder) {
         if (t[k] > 0) html += `<div class="tot-row"><span>${d.stats[k].name}</span><span>${fmtStat(k, t[k])}</span></div>`;
       }
-      if (!html) html = '<div class="muted">Noch keine Ausrüstung angelegt.</div>';
+      if (!html) html = `<div class="muted">${G.t('inv.noEquipment')}</div>`;
       for (const p of t.passives) html += `<div class="tot-passive">✦ ${esc(d.passives[p].name)}</div>`;
       this.totalsEl.innerHTML = html;
     }
@@ -360,7 +360,7 @@
         else if (cmp < 0) badges += '<span class="b-down">▼</span>';
         parts.push(`<div class="${cls}" data-id="${it.id}"><span class="ii-icon">${it.icon}</span><span class="ii-lvl">${it.ilvl}</span>${badges}</div>`);
       }
-      this.gridEl.innerHTML = parts.length ? parts.join('') : '<div class="inv-empty">Keine Items für diesen Filter.</div>';
+      this.gridEl.innerHTML = parts.length ? parts.join('') : `<div class="inv-empty">${G.t('inv.emptyFilter')}</div>`;
       this.countEl.textContent = `${inv.count} / ${G.itemData.capacity}${list.length !== inv.count ? ` · ${list.length} angezeigt` : ''}`;
       this.countEl.classList.toggle('full', inv.isFull());
       if (this.cleanupMode) this._renderCleanupInfo();
@@ -369,7 +369,7 @@
     _renderDetail() {
       const item = this.selectedId ? this.inv.get(this.selectedId) : null;
       if (!item) {
-        this.detailEl.innerHTML = '<div class="muted">Item anklicken für Details · Doppelklick oder Rechtsklick: an-/ablegen</div>';
+        this.detailEl.innerHTML = `<div class="muted">${G.t('inv.detailHint')}</div>`;
         return;
       }
       const inv = this.inv;
@@ -377,21 +377,21 @@
       const error = item.type === 'ring' ? inv.equipError(item, 'ring1') : inv.equipError(item, item.type);
       let actions = '';
       if (slot) {
-        actions += '<button type="button" data-action="unequip">Ablegen</button>';
+        actions += `<button type="button" data-action="unequip">${G.t('inv.unequip')}</button>`;
       } else if (item.type === 'ring') {
-        actions += `<button type="button" data-action="equip-ring1" ${error ? 'disabled' : ''}>Als Ring 1</button>`;
-        actions += `<button type="button" data-action="equip-ring2" ${error ? 'disabled' : ''}>Als Ring 2</button>`;
+        actions += `<button type="button" data-action="equip-ring1" ${error ? 'disabled' : ''}>${G.t('inv.asRing', { n: 1 })}</button>`;
+        actions += `<button type="button" data-action="equip-ring2" ${error ? 'disabled' : ''}>${G.t('inv.asRing', { n: 2 })}</button>`;
       } else {
-        actions += `<button type="button" data-action="equip" ${error ? 'disabled' : ''}>Ausrüsten</button>`;
+        actions += `<button type="button" data-action="equip" ${error ? 'disabled' : ''}>${G.t('shop.equip')}</button>`;
       }
-      actions += `<button type="button" data-action="sell" ${slot || item.locked ? 'disabled' : ''}>Verkaufen (${inv.sellValue(item)} Glüglü)</button>`;
-      actions += `<button type="button" data-action="lock">${item.locked ? 'Entsperren' : 'Sperren'}</button>`;
+      actions += `<button type="button" data-action="sell" ${slot || item.locked ? 'disabled' : ''}>${G.t('shop.sell', { amount: inv.sellValue(item) })}</button>`;
+      actions += `<button type="button" data-action="lock">${item.locked ? G.t('inv.unlock') : G.t('inv.lock')}</button>`;
       // Transmog: Aussehen dieses Items auf dem passenden Platz zeigen (Werte bleiben vom angelegten Item)
       if (inv.setTransmog) {
         const tSlot = item.type === 'ring' ? (slot || 'ring1') : item.type;
-        if (slot && inv.transmog[slot]) actions += '<button type="button" data-action="transmog-reset">Aussehen zurücksetzen</button>';
+        if (slot && inv.transmog[slot]) actions += `<button type="button" data-action="transmog-reset">${G.t('inv.transmogReset')}</button>`;
         else if (!slot && inv.equippedItem(tSlot) && inv.canTransmog(item, tSlot)) {
-          actions += `<button type="button" data-action="transmog" title="Werte bleiben vom angelegten Item">${inv.transmog[tSlot] === item.id ? '✧ Aussehen aktiv' : 'Aussehen übernehmen'}</button>`;
+          actions += `<button type="button" data-action="transmog" title="${G.t('inv.transmogHint')}">${inv.transmog[tSlot] === item.id ? G.t('inv.transmogActive') : G.t('inv.transmog')}</button>`;
         }
       }
       this.detailEl.innerHTML = `<div class="detail-info r-box-${item.rarity}">${itemInfoHtml(item, inv, this.player.classId)}</div><div class="detail-actions">${actions}${error && !slot ? `<span class="tt-bad">${esc(error)}</span>` : ''}</div>`;
@@ -447,7 +447,7 @@
         case 'transmog': {
           const tSlot = item.type === 'ring' ? 'ring1' : item.type;
           if (inv.transmog[tSlot] === item.id) inv.setTransmog(tSlot, null);
-          else if (inv.setTransmog(tSlot, item.id)) G.toast(`Aussehen übernommen: ${item.name}`, 'success');
+          else if (inv.setTransmog(tSlot, item.id)) G.toast(G.t('inv.transmogDone', { name: item.name }), 'success');
           break;
         }
         case 'transmog-reset':
@@ -457,16 +457,16 @@
           let confirmed = false;
           if (inv.isProtected(item)) {
             confirmed = await G.confirmDialog({
-              title: item.rarity === 'mimo' ? 'MIMO-Item verkaufen?' : 'Legendäres Item verkaufen?',
-              text: `„${item.name}“ ist ${item.rarity === 'mimo' ? 'ein extrem seltenes MIMO-Item' : 'legendär'}. Verkaufen kann nicht rückgängig gemacht werden.`,
-              confirmLabel: `Für ${inv.sellValue(item)} Glüglü verkaufen`,
+              title: item.rarity === 'mimo' ? G.t('sell.mimoTitle') : G.t('sell.legendaryTitle'),
+              text: item.rarity === 'mimo' ? G.t('sell.mimoText', { name: item.name }) : G.t('sell.legendaryText', { name: item.name }),
+              confirmLabel: G.t('sell.confirm', { amount: inv.sellValue(item) }),
             });
             if (!confirmed) return;
           }
           const gold = inv.sellOne(item.id, confirmed);
           if (gold > 0) {
             this.progression.addGlueglue(gold);
-            G.toast(`Verkauft: ${item.name} (+${gold} Glüglü)`, 'success');
+            G.toast(G.t('sell.done', { name: item.name, amount: gold }), 'success');
           }
           break;
         }
@@ -500,7 +500,7 @@
     _toggleMark(id) {
       const item = this.inv.get(id);
       if (!item || !this._markable(item)) {
-        if (item && this.inv.isProtected(item)) G.toast('Legendäre und MIMO-Items können nicht markiert werden.', 'info');
+        if (item && this.inv.isProtected(item)) G.toast(G.t('inv.cannotMark'), 'info');
         return;
       }
       if (this.marked.has(id)) this.marked.delete(id);
@@ -514,7 +514,7 @@
         const it = this.inv.get(id);
         if (it) total += this.inv.sellValue(it);
       }
-      this.cleanupInfo.textContent = `${this.marked.size} markiert (schwächer als Ausrüstung oder doppelt) · Wert ${total} Glüglü · Klick zum (Ent-)Markieren`;
+      this.cleanupInfo.textContent = G.t('inv.cleanupInfo', { count: this.marked.size, total });
       document.getElementById('inv-cleanup-sell').disabled = this.marked.size === 0;
     }
 
@@ -524,14 +524,14 @@
       let total = 0;
       for (const id of ids) total += this.inv.sellValue(this.inv.get(id));
       const ok = await G.confirmDialog({
-        title: `${ids.length} Items verkaufen?`,
-        text: `Du erhältst ${total} Glüglü. Legendäre und MIMO-Items, ausgerüstete und gesperrte Items sind nie dabei.`,
-        confirmLabel: 'Alle verkaufen',
+        title: G.t('inv.cleanupTitle', { count: ids.length }),
+        text: G.t('inv.cleanupText', { total }),
+        confirmLabel: G.t('inv.cleanupConfirm'),
       });
       if (!ok) return;
       const gold = this.inv.sellMany(ids);
       this.progression.addGlueglue(gold);
-      G.toast(`${ids.length} Items verkauft (+${gold} Glüglü)`, 'success');
+      G.toast(G.t('inv.cleanupDone', { count: ids.length, amount: gold }), 'success');
       this._exitCleanup(true);
       this._changed();
     }

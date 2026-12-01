@@ -47,9 +47,9 @@
 
     buyError(id) {
       const perk = this.byId[id];
-      if (!perk) return 'Unbekannter Bonus.';
-      if (this.rank(id) >= perk.maxRank) return 'Höchster Rang erreicht.';
-      if (this.points < perk.cost) return 'Nicht genug Prestige-Punkte.';
+      if (!perk) return G.t('error.unknownPerk');
+      if (this.rank(id) >= perk.maxRank) return G.t('error.perkMaxed');
+      if (this.points < perk.cost) return G.t('error.noPrestigePoints');
       return null;
     }
 

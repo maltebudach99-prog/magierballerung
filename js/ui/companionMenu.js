@@ -11,26 +11,36 @@
     return String(Math.round(v * 10) / 10).replace('.', ',');
   }
 
-  const TYPE_NAMES = { coin: 'Glüglü', item: 'Items', heal: 'Heilkugeln', mana: 'Manakugeln' };
+  const TYPE_NAMES = {
+    coin: () => G.t('companions.typeCoin'),
+    item: () => G.t('companions.typeItem'),
+    heal: () => G.t('companions.typeHeal'),
+    mana: () => G.t('companions.typeMana'),
+  };
 
   // Fähigkeiten als lesbare Liste
   function abilityLines(def) {
     const a = def.attack;
     const lines = [];
-    lines.push(`⚔️ Angriff: ${num(a.damage)} Schaden alle ${num(a.cooldown)} s (${a.kind === 'melee' ? 'Nahkampf' : 'Fernkampf'}, Reichweite ${a.range})${a.projectile && a.projectile.splashRadius ? ', mit Explosion' : ''}`);
+    lines.push(G.t('companions.attack', {
+      damage: num(a.damage),
+      cooldown: num(a.cooldown),
+      kind: a.kind === 'melee' ? G.t('companions.melee') : G.t('companions.ranged'),
+      range: a.range,
+    }) + (a.projectile && a.projectile.splashRadius ? G.t('companions.withExplosion') : ''));
     const e = a.effects || {};
-    if (e.burn) lines.push(`🔥 Setzt in Brand (${num(e.burn.dps)}/s)`);
-    if (e.slow) lines.push(`❄️ Verlangsamt um ${Math.round((1 - e.slow.factor) * 100)} %`);
-    if (e.bleed) lines.push(`🩸 Verursacht Blutung (${num(e.bleed.dps)}/s)`);
-    if (def.collector) lines.push(`🧲 Sammelt ${def.collector.types.map((t) => TYPE_NAMES[t]).join(', ')} ein`);
-    if (def.itemFind) lines.push(`🔍 +${Math.round(def.itemFind.chance * 100)} % Item-Drops, +${Math.round(def.itemFind.rarity * 100)} % bessere Seltenheit`);
+    if (e.burn) lines.push(G.t('companions.burn', { dps: num(e.burn.dps) }));
+    if (e.slow) lines.push(G.t('companions.slow', { percent: Math.round((1 - e.slow.factor) * 100) }));
+    if (e.bleed) lines.push(G.t('companions.bleed', { dps: num(e.bleed.dps) }));
+    if (def.collector) lines.push(G.t('companions.collects', { types: def.collector.types.map((t) => TYPE_NAMES[t]()).join(', ') }));
+    if (def.itemFind) lines.push(G.t('companions.itemFind', { chance: Math.round(def.itemFind.chance * 100), rarity: Math.round(def.itemFind.rarity * 100) }));
     const p = def.passive || {};
-    if (p.damageMult) lines.push(`✨ Passiv: +${Math.round(p.damageMult * 100)} % Schaden`);
-    if (p.moveSpeedMult) lines.push(`✨ Passiv: +${Math.round(p.moveSpeedMult * 100)} % Bewegungsgeschwindigkeit`);
-    if (p.critChanceAdd) lines.push(`✨ Passiv: +${Math.round(p.critChanceAdd * 100)} % Krit-Chance`);
-    if (p.armorAdd) lines.push(`✨ Passiv: +${p.armorAdd} Rüstung`);
-    if (p.glueglueMult) lines.push(`✨ Passiv: +${Math.round(p.glueglueMult * 100)} % Glüglü aus Münzen`);
-    if (p.hpRegen) lines.push(`✨ Passiv: heilt ${num(p.hpRegen * 100)} % Leben pro Sekunde`);
+    if (p.damageMult) lines.push(G.t('companions.passiveDamage', { percent: Math.round(p.damageMult * 100) }));
+    if (p.moveSpeedMult) lines.push(G.t('companions.passiveSpeed', { percent: Math.round(p.moveSpeedMult * 100) }));
+    if (p.critChanceAdd) lines.push(G.t('companions.passiveCrit', { percent: Math.round(p.critChanceAdd * 100) }));
+    if (p.armorAdd) lines.push(G.t('companions.passiveArmor', { armor: p.armorAdd }));
+    if (p.glueglueMult) lines.push(G.t('companions.passiveGlueglue', { percent: Math.round(p.glueglueMult * 100) }));
+    if (p.hpRegen) lines.push(G.t('companions.passiveRegen', { percent: num(p.hpRegen * 100) }));
     return lines;
   }
 
@@ -93,15 +103,15 @@
       if (action === 'buy') {
         const ok = await G.confirmDialog({
           title: `${def.name} kaufen?`,
-          text: `Kostet ${def.unlock.price.toLocaleString('de-DE')} Glüglü.`,
-          confirmLabel: 'Kaufen',
+          text: G.t('companions.buyText', { price: def.unlock.price.toLocaleString('de-DE') }),
+          confirmLabel: G.t('companions.buy'),
           danger: false,
         });
         if (!ok) return;
-        if (cs.buy(id)) G.toast(`${def.name} ist jetzt dein Begleiter!`, 'success');
+        if (cs.buy(id)) G.toast(G.t('companions.bought', { name: def.name }), 'success');
       } else if (action === 'activate') {
         cs.setActive(id);
-        G.toast(`${def.name} begleitet dich jetzt.`, 'success');
+        G.toast(G.t('companions.activated', { name: def.name }), 'success');
       } else if (action === 'dismiss') {
         cs.setActive(null);
       }
@@ -111,26 +121,26 @@
 
     render() {
       const cs = this.companions;
-      this.goldEl.textContent = `${this.progression.glueglue.toLocaleString('de-DE')} Glüglü`;
+      this.goldEl.textContent = G.t('common.glueglue', { amount: this.progression.glueglue.toLocaleString('de-DE') });
       const parts = [];
       for (const def of G.companionData.companions) {
         const owned = cs.isOwned(def.id);
         const active = cs.activeId === def.id;
         let button;
-        if (active) button = `<button type="button" data-action="dismiss" data-id="${def.id}">Aktiv – wegschicken</button>`;
-        else if (owned) button = `<button type="button" class="comp-activate" data-action="activate" data-id="${def.id}">Aktivieren</button>`;
+        if (active) button = `<button type="button" data-action="dismiss" data-id="${def.id}">${G.t('companions.dismiss')}</button>`;
+        else if (owned) button = `<button type="button" class="comp-activate" data-action="activate" data-id="${def.id}">${G.t('companions.activate')}</button>`;
         else if (def.unlock.type === 'shop') {
           const err = cs.buyError(def.id);
-          button = `<button type="button" class="shop-buy ${err ? 'poor' : ''}" data-action="buy" data-id="${def.id}" ${err ? `disabled title="${esc(err)}"` : ''}><span class="coin-sm"></span> ${def.unlock.price.toLocaleString('de-DE')} Glüglü</button>`;
-        } else button = '<button type="button" disabled>Gesperrt</button>';
+          button = `<button type="button" class="shop-buy ${err ? 'poor' : ''}" data-action="buy" data-id="${def.id}" ${err ? `disabled title="${esc(err)}"` : ''}><span class="coin-sm"></span> ${G.t('common.glueglue', { amount: def.unlock.price.toLocaleString('de-DE') })}</button>`;
+        } else button = `<button type="button" disabled>${G.t('companions.locked')}</button>`;
         parts.push(
           `<div class="comp-card ${owned ? '' : 'locked'} ${active ? 'active' : ''}" style="--comp-color:${def.visual.glow}">` +
             `<canvas class="comp-preview" width="200" height="140" data-preview="${def.id}"></canvas>` +
-            `<h2>${def.icon} ${esc(def.name)}${active ? ' <span class="world-here">Aktiv</span>' : ''}</h2>` +
+            `<h2>${def.icon} ${esc(def.name)}${active ? ` <span class="world-here">${G.t('companions.active')}</span>` : ''}</h2>` +
             `<div class="comp-role">${esc(def.role)}</div>` +
             `<p class="muted">${esc(def.description)}</p>` +
             `<ul class="comp-abilities">${abilityLines(def).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` +
-            `<div class="comp-unlock ${owned ? 'done' : ''}">${owned ? '✔ Freigeschaltet' : `🔒 ${esc(cs.unlockText(def))}`}</div>` +
+            `<div class="comp-unlock ${owned ? 'done' : ''}">${owned ? G.t('companions.unlocked') : `🔒 ${esc(cs.unlockText(def))}`}</div>` +
             button +
           `</div>`
         );

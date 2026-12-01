@@ -44,7 +44,7 @@
 
     unlockText(w) {
       if (!w.unlock) return '';
-      return `Besiege den Boss von „${this.data.byId[w.unlock.world].name}“ (Welle ${w.unlock.bestWave} schaffen).`;
+      return G.t('worlds.unlockHint', { world: this.data.byId[w.unlock.world].name, wave: w.unlock.bestWave });
     }
 
     // Nach jeder geschafften Welle: neu freigeschaltete Welten melden

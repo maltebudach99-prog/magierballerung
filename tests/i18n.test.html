@@ -31,7 +31,7 @@
       const keys = Object.keys(de);
       assert(keys.length > 50, 'zu wenige Schlüssel: ' + keys.length);
       for (const k of keys) {
-        assert(/^[a-z]+(\.[A-Za-z0-9]+)+$/.test(k), `Schlüssel „${k}“ hat nicht die Form bereich.name`);
+        assert(/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/.test(k), `Schlüssel „${k}“ hat nicht die Form bereich.name`);
         const v = de[k];
         if (typeof v === 'object') {
           assert(v && typeof v.one === 'string' && v.one && typeof v.other === 'string' && v.other, `Mehrzahl „${k}“ unvollständig`);
@@ -105,12 +105,65 @@
         }
         for (const m of src.matchAll(/G\.t\(\s*(?!['"])([^)\s]{0,30})/g)) dynamic.push(`${f}: G.t(${m[1]}`);
       }
+      // Feste Texte in index.html (data-i18n, data-i18n-title, -aria, -placeholder)
+      for (const m of html.matchAll(/data-i18n(?:-title|-aria|-placeholder)?="([^"]+)"/g)) {
+        if (!used.has(m[1])) used.set(m[1], 'index.html');
+      }
       assert(dynamic.length === 0, 'Schlüssel nicht als fester Text (nicht prüfbar): ' + dynamic.join(' | '));
       const missing = [...used].filter(([k]) => de[k] === undefined).map(([k, f]) => `${k} (${f})`);
       assert(missing.length === 0, 'fehlen in de.js: ' + missing.join(', '));
       const unused = Object.keys(de).filter((k) => !used.has(k));
       assert(unused.length === 0, 'in de.js, aber nirgends verwendet: ' + unused.join(', '));
       return `${used.size} Schlüssel in ${new Set(used.values()).size} Dateien`;
+    });
+
+    await test('index.html: Texte wortgleich zu de.js, kein sichtbarer Text ohne Schlüssel', async () => {
+      let html;
+      try {
+        html = await (await fetch('../index.html')).text();
+      } catch (e) {
+        return 'übersprungen – kein Dateizugriff';
+      }
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const diffs = [];
+      for (const el of doc.querySelectorAll('[data-i18n]')) {
+        if (el.children.length) diffs.push(`${el.dataset.i18n}: Element enthält weitere Elemente`);
+        else if (el.textContent.trim() !== G.t(el.dataset.i18n)) diffs.push(`${el.dataset.i18n}: „${el.textContent.trim()}“`);
+      }
+      const attrs = [['i18nTitle', 'title'], ['i18nAria', 'aria-label'], ['i18nPlaceholder', 'placeholder']];
+      for (const [ds, attr] of attrs) {
+        const sel = '[data-' + ds.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']';
+        for (const el of doc.querySelectorAll(sel)) {
+          if (el.getAttribute(attr) !== G.t(el.dataset[ds])) diffs.push(`${el.dataset[ds]} (${attr}): „${el.getAttribute(attr)}“`);
+        }
+      }
+      assert(diffs.length === 0, 'HTML weicht von de.js ab: ' + diffs.join(' | '));
+      // Sichtbare Texte ohne Schlüssel finden (translate="no" = absichtlich nicht übersetzt, z. B. Tastennamen)
+      const words = /[A-Za-zÄÖÜäöüß]{2,}/;
+      const loose = [];
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const p = n.parentElement;
+        if (!words.test(n.textContent) || p.closest('script, [translate="no"]')) continue;
+        if (!p.closest('[data-i18n]')) loose.push(n.textContent.trim().slice(0, 40));
+      }
+      for (const el of doc.body.querySelectorAll('[title], [aria-label], [placeholder]')) {
+        if (el.closest('[translate="no"]')) continue;
+        for (const [ds, attr] of attrs) {
+          if (el.hasAttribute(attr) && words.test(el.getAttribute(attr)) && !el.dataset[ds]) loose.push(`${attr}="${el.getAttribute(attr)}"`);
+        }
+      }
+      assert(loose.length === 0, 'Ohne data-i18n: ' + loose.join(' | '));
+      return `${doc.querySelectorAll('[data-i18n],[data-i18n-title],[data-i18n-aria]').length} Elemente`;
+    });
+
+    await test('G.i18n.apply setzt Texte und Attribute aus de.js', () => {
+      const box = document.createElement('div');
+      box.innerHTML = '<p data-i18n="pause.title">alt</p><button data-i18n-title="inv.close" data-i18n-aria="hudButton.menu" title="x">✕</button>';
+      G.i18n.apply(box);
+      assert(box.querySelector('p').textContent === 'Pause', 'Text');
+      const b = box.querySelector('button');
+      assert(b.title === 'Schließen (I / Esc)' && b.getAttribute('aria-label') === 'Menü' && b.textContent === '✕', 'Attribute');
     });
 
     const passed = results.filter((r) => r.ok).length;

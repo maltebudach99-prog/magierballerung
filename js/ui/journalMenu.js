@@ -17,24 +17,24 @@
     const d = Math.floor(min / 1440);
     const h = Math.floor((min % 1440) / 60);
     const m = min % 60;
-    if (d > 0) return `${d} ${d === 1 ? 'Tag' : 'Tagen'} ${h} Std.`;
-    if (h > 0) return `${h} Std. ${m} Min.`;
-    return `${m} Min.`;
+    if (d > 0) return G.t('time.daysHours', { count: d, hours: h });
+    if (h > 0) return G.t('time.hoursMinutes', { hours: h, minutes: m });
+    return G.t('time.minutes', { minutes: m });
   }
 
   function playTime(sec) {
     const h = Math.floor(sec / 3600);
     const m = Math.floor((sec % 3600) / 60);
-    return `${h} Std. ${m} Min.`;
+    return G.t('time.hoursMinutes', { hours: h, minutes: m });
   }
 
   // Belohnung als kurze Chips (für Karten und Benachrichtigungen)
   function rewardParts(r) {
     const parts = [];
-    if (r.glueglue) parts.push(`+${num(r.glueglue)} Glüglü`);
-    if (r.xp) parts.push(`+${num(r.xp)} XP`);
-    if (r.item) parts.push(`${r.item.rarity === 'legendary' ? 'Legendäres' : r.item.rarity === 'mimo' ? 'MIMO-' : 'Episches'} Item`);
-    if (r.title) parts.push(`Titel „${G.questData.titles[r.title]}“`);
+    if (r.glueglue) parts.push(G.t('reward.glueglue', { amount: num(r.glueglue) }));
+    if (r.xp) parts.push(G.t('reward.xp', { amount: num(r.xp) }));
+    if (r.item) parts.push(r.item.rarity === 'legendary' ? G.t('reward.itemLegendary') : r.item.rarity === 'mimo' ? G.t('reward.itemMimo') : G.t('reward.itemEpic'));
+    if (r.title) parts.push(G.t('reward.title', { title: G.questData.titles[r.title] }));
     return parts;
   }
 
@@ -44,7 +44,7 @@
 
   function progressBar(progress, target, done, metric) {
     const frac = Math.min(1, progress / target);
-    const fmt = (v) => (metric === 'playTime' ? `${Math.floor(v / 60)} Min.` : num(v));
+    const fmt = (v) => (metric === 'playTime' ? G.t('time.minutes', { minutes: Math.floor(v / 60) }) : num(v));
     return `<div class="q-progress"><div class="q-bar"><div class="q-fill ${done ? 'done' : ''}" style="width:${frac * 100}%"></div></div>` +
       `<span class="q-count">${fmt(progress)} / ${fmt(target)}</span></div>`;
   }
@@ -134,7 +134,7 @@
       if (!input) return;
       this.stats.setName(input.value);
       if (this.onChanged) this.onChanged();
-      G.toast(`Name gespeichert: ${this.stats.playerName}`, 'success');
+      G.toast(G.t('journal.nameSaved', { name: this.stats.playerName }), 'success');
       this.render();
     }
 
@@ -154,7 +154,7 @@
     _questCard(info, extraClass) {
       const d = info.def;
       return `<div class="q-card ${info.done ? 'done' : ''} ${extraClass || ''}">` +
-        `<div class="q-head"><strong>${esc(d.name)}</strong>${info.done ? '<span class="q-done">✔ Abgeschlossen</span>' : ''}</div>` +
+        `<div class="q-head"><strong>${esc(d.name)}</strong>${info.done ? `<span class="q-done">${G.t('journal.done')}</span>` : ''}</div>` +
         `<div class="q-text">${esc(d.text)}</div>` +
         progressBar(info.progress, info.target, info.done, d.metric) +
         `<div class="q-rewards">${rewardChips(d.reward)}</div></div>`;
@@ -164,9 +164,9 @@
       const q = this.quests;
       const daily = q.daily.quests.map((x) => this._questCard(q.periodProgress(x))).join('');
       const weekly = q.weekly.quests.map((x) => this._questCard(q.periodProgress(x), 'weekly')).join('');
-      return `<section class="j-section"><h2>Tägliche Quests <span class="j-reset">Neue Quests in ${duration(q.timeUntilDailyReset())}</span></h2><div class="q-grid">${daily}</div></section>` +
-        `<section class="j-section"><h2>Wöchentliche Quests <span class="j-reset">Neue Quests in ${duration(q.timeUntilWeeklyReset())}</span></h2><div class="q-grid">${weekly}</div></section>` +
-        '<p class="muted small">Belohnungen werden beim Abschluss sofort gutgeschrieben.</p>';
+      return `<section class="j-section"><h2>${G.t('journal.daily')} <span class="j-reset">${G.t('journal.newQuestsIn', { time: duration(q.timeUntilDailyReset()) })}</span></h2><div class="q-grid">${daily}</div></section>` +
+        `<section class="j-section"><h2>${G.t('journal.weekly')} <span class="j-reset">${G.t('journal.newQuestsIn', { time: duration(q.timeUntilWeeklyReset()) })}</span></h2><div class="q-grid">${weekly}</div></section>` +
+        `<p class="muted small">${G.t('journal.rewardNote')}</p>`;
     }
 
     _renderChallenges() {
@@ -178,9 +178,9 @@
       list.sort((a, b) => a.done - b.done || b.progress / b.target - a.progress / a.target);
       const locked = lockedPrestige.map((d) =>
         `<div class="q-card challenge locked-prestige"><div class="q-head"><strong>🔱 ${esc(d.name)}</strong></div>` +
-        `<div class="q-text">${esc(d.text)}</div><div class="q-locked">Verfügbar ab Prestige ${d.requiresPrestige}</div>` +
+        `<div class="q-text">${esc(d.text)}</div><div class="q-locked">${G.t('journal.requiresPrestige', { level: d.requiresPrestige })}</div>` +
         `<div class="q-rewards">${rewardChips(d.reward)}</div></div>`).join('');
-      return `<section class="j-section"><h2>Herausforderungen <span class="j-reset">${done} / ${list.length} geschafft</span></h2>` +
+      return `<section class="j-section"><h2>${G.t('journal.challenges')} <span class="j-reset">${G.t('journal.challengesDone', { done, total: list.length })}</span></h2>` +
         `<div class="q-grid">${list.map((x) => this._questCard(x, 'challenge')).join('')}${locked}</div></section>`;
     }
 
@@ -189,14 +189,14 @@
       const all = G.questData.secrets;
       const unlocked = all.filter((s) => q.secretsDone[s.id]);
       const lockedCount = all.length - unlocked.length;
-      let html = `<section class="j-section"><h2>Geheime Erfolge <span class="j-reset">${unlocked.length} / ${all.length} entdeckt</span></h2><div class="q-grid">`;
+      let html = `<section class="j-section"><h2>${G.t('journal.secrets')} <span class="j-reset">${G.t('journal.secretsFound', { found: unlocked.length, total: all.length })}</span></h2><div class="q-grid">`;
       for (const s of unlocked) {
         html += `<div class="q-card secret done"><div class="q-head"><strong>🏆 ${esc(s.name)}</strong><span class="q-done">${esc(new Date(q.secretsDone[s.id]).toLocaleDateString('de-DE'))}</span></div>` +
           `<div class="q-text">${esc(s.text)}</div><div class="q-rewards">${rewardChips(s.reward)}</div></div>`;
       }
       // Gesperrte Erfolge verraten weder Namen noch Bedingung
       for (let i = 0; i < lockedCount; i++) {
-        html += '<div class="q-card secret locked"><div class="q-head"><strong>❓ ???</strong></div><div class="q-text">Geheimer Erfolg – wird erst nach der Freischaltung angezeigt.</div></div>';
+        html += `<div class="q-card secret locked"><div class="q-head"><strong>❓ ???</strong></div><div class="q-text">${G.t('journal.secretHidden')}</div></div>`;
       }
       return `${html}</div></section>`;
     }
@@ -206,35 +206,35 @@
       const titles = this.quests.unlockedTitles();
       const all = Object.keys(G.questData.titles).length;
       const current = s.selectedTitle && G.questData.titles[s.selectedTitle] ? G.questData.titles[s.selectedTitle] : '';
-      let html = `<section class="j-section"><h2>Profil</h2>` +
+      let html = `<section class="j-section"><h2>${G.t('journal.profile')}</h2>` +
         `<div class="profile-preview"><div class="pp-name">${esc(s.playerName)}</div><div class="pp-title">${esc(current || '–')}</div></div>` +
-        `<label class="profile-name">Name <input id="journal-name" type="text" maxlength="20" value="${esc(s.playerName)}"></label>` +
-        `<button type="button" id="journal-name-save">Speichern</button></section>` +
-        `<section class="j-section"><h2>Titel <span class="j-reset">${titles.length} / ${all} freigeschaltet</span></h2><div class="title-list">` +
-        `<button type="button" class="title-btn ${s.selectedTitle === null ? 'active' : ''}" data-title="">Kein Titel</button>`;
+        `<label class="profile-name">${G.t('journal.name')} <input id="journal-name" type="text" maxlength="20" value="${esc(s.playerName)}"></label>` +
+        `<button type="button" id="journal-name-save">${G.t('journal.save')}</button></section>` +
+        `<section class="j-section"><h2>${G.t('journal.titles')} <span class="j-reset">${G.t('journal.titlesUnlocked', { count: titles.length, total: all })}</span></h2><div class="title-list">` +
+        `<button type="button" class="title-btn ${s.selectedTitle === null ? 'active' : ''}" data-title="">${G.t('journal.noTitle')}</button>`;
       for (const id of titles) {
         html += `<button type="button" class="title-btn ${s.selectedTitle === id ? 'active' : ''}" data-title="${id}">${esc(G.questData.titles[id])}</button>`;
       }
-      return `${html}</div><p class="muted small">Weitere Titel gibt es für Herausforderungen und geheime Erfolge. Der gewählte Titel steht unter deinem Namen.</p></section>`;
+      return `${html}</div><p class="muted small">${G.t('journal.titlesNote')}</p></section>`;
     }
 
     _renderStats() {
       const s = this.stats;
       const r = s.itemsByRarity;
       const tiles = [
-        ['Höchste Stufe', num(Math.max(s.highestLevel, this.progression.level)), '⭐'],
-        ['Höchste Welle', num(s.highestWave), '🌊'],
-        ['Getötete Monster', num(s.monstersKilled), '⚔️', `davon ${num(s.elitesKilled)} Elite`],
-        ['Besiegte Bosse', num(s.bossesKilled + s.minibossesKilled), '👑', `${num(s.bossesKilled)} Endbosse · ${num(s.minibossesKilled)} Mini-Bosse`],
-        ['Gefundene Items', num(s.itemsFound), '🎒', `${num(r.normal)} Normal · ${num(r.epic)} Episch · ${num(r.legendary)} Legendär`],
-        ['Geöffnete Kisten', num(s.chestsOpened), '🧰'],
-        ['Gesammeltes Glüglü', num(s.glueglueEarned), '🪙'],
-        ['Gefundene MIMO-Items', num(r.mimo), '✦'],
-        ['Spielzeit', playTime(this.playStats.playTime), '⏱️'],
-        ['Prestige-Stufe', num(s.prestige), '🔱', 'Prestige ist noch nicht freigeschaltet'],
-        ['Abgeschlossene Wellen', num(s.wavesCompleted), '✅'],
-        ['Eingesetzte Fähigkeiten', num(s.abilitiesUsed), '✨'],
-        ['Niederlagen', num(s.deaths), '💀'],
+        [G.t('stats.highestLevel'), num(Math.max(s.highestLevel, this.progression.level)), '⭐'],
+        [G.t('stats.highestWave'), num(s.highestWave), '🌊'],
+        [G.t('stats.monsters'), num(s.monstersKilled), '⚔️', G.t('stats.monstersSub', { elites: num(s.elitesKilled) })],
+        [G.t('stats.bosses'), num(s.bossesKilled + s.minibossesKilled), '👑', G.t('stats.bossesSub', { bosses: num(s.bossesKilled), minibosses: num(s.minibossesKilled) })],
+        [G.t('stats.items'), num(s.itemsFound), '🎒', G.t('stats.itemsSub', { normal: num(r.normal), epic: num(r.epic), legendary: num(r.legendary) })],
+        [G.t('stats.chests'), num(s.chestsOpened), '🧰'],
+        [G.t('stats.glueglue'), num(s.glueglueEarned), '🪙'],
+        [G.t('stats.mimo'), num(r.mimo), '✦'],
+        [G.t('stats.playTime'), playTime(this.playStats.playTime), '⏱️'],
+        [G.t('stats.prestige'), num(s.prestige), '🔱', G.t('stats.prestigeLocked')],
+        [G.t('stats.waves'), num(s.wavesCompleted), '✅'],
+        [G.t('stats.abilities'), num(s.abilitiesUsed), '✨'],
+        [G.t('stats.deaths'), num(s.deaths), '💀'],
       ];
       return `<section class="j-section"><h2>Statistik</h2><div class="stat-grid">${tiles
         .map(([label, value, icon, sub]) => `<div class="stat-tile"><span class="st-icon">${icon}</span><span class="st-value">${value}</span><span class="st-label">${label}</span>${sub ? `<span class="st-sub">${esc(sub)}</span>` : ''}</div>`)
@@ -250,15 +250,15 @@
         const cls = G.classes[run.classId];
         const title = run.title && G.questData.titles[run.title] ? G.questData.titles[run.title] : '';
         rows += `<tr class="${cur && run.id === cur.id ? 'current' : ''}"><td class="lb-rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td>` +
-          `<td>${run.prestige ? `<span class="lb-prestige" title="Prestige ${run.prestige}">🔱${run.prestige}</span> ` : ''}${esc(cls.name)}${title ? `<span class="lb-title">${esc(title)}</span>` : ''}</td><td class="num">${run.wave}</td>` +
+          `<td>${run.prestige ? `<span class="lb-prestige" title="${G.t('leaderboard.prestige', { level: run.prestige })}">🔱${run.prestige}</span> ` : ''}${esc(cls.name)}${title ? `<span class="lb-title">${esc(title)}</span>` : ''}</td><td class="num">${run.wave}</td>` +
           `<td>${run.world && G.worldData ? esc(G.worldData.byId[run.world].name) : '–'}</td><td class="num">${run.level}</td>` +
           `<td>${esc(new Date(run.date).toLocaleDateString('de-DE'))}</td></tr>`;
       });
       const curRank = cur ? lb.rankOf(cur.id) : 0;
-      const note = cur && curRank > top.length ? `<p class="muted small">Aktueller Durchlauf: Platz ${curRank} (Welle ${cur.wave}, Stufe ${cur.level}).</p>` : '';
-      return `<section class="j-section"><h2>Rangliste <span class="j-reset">Beste Durchläufe auf diesem Gerät</span></h2>` +
-        (top.length ? `<table class="lb-table"><thead><tr><th>Platz</th><th>Klasse</th><th>Welle</th><th>Welt</th><th>Stufe</th><th>Datum</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Noch keine Durchläufe.</p>') +
-        `${note}<p class="muted small">Ein Durchlauf reicht vom Klassenstart bis zum Zurücksetzen des Spielstands. Die Rangliste bleibt beim Zurücksetzen erhalten.</p></section>`;
+      const note = cur && curRank > top.length ? `<p class="muted small">${G.t('leaderboard.current', { rank: curRank, wave: cur.wave, level: cur.level })}</p>` : '';
+      return `<section class="j-section"><h2>${G.t('leaderboard.title')} <span class="j-reset">${G.t('leaderboard.subtitle')}</span></h2>` +
+        (top.length ? `<table class="lb-table"><thead><tr><th>${G.t('leaderboard.colRank')}</th><th>${G.t('leaderboard.colClass')}</th><th>${G.t('leaderboard.colWave')}</th><th>${G.t('leaderboard.colWorld')}</th><th>${G.t('leaderboard.colLevel')}</th><th>${G.t('leaderboard.colDate')}</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">${G.t('leaderboard.empty')}</p>`) +
+        `${note}<p class="muted small">${G.t('leaderboard.note')}</p></section>`;
     }
   }
 

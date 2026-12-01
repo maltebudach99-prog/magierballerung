@@ -35,16 +35,16 @@
   <canvas id="game"></canvas>
 
   <div class="hud-buttons">
-    <button id="patchnotes-button" class="hud-button" type="button" title="Patchnotes (N)" aria-label="Patchnotes">📰<span class="hud-key">N</span></button>
-    <button id="prestige-button" class="hud-button" type="button" title="Prestige (P)" aria-label="Prestige">🔱<span class="hud-key">P</span></button>
-    <button id="crafting-button" class="hud-button" type="button" title="Crafting (H)" aria-label="Crafting">⚒️<span class="hud-key">H</span></button>
-    <button id="worlds-button" class="hud-button" type="button" title="Weltkarte (M)" aria-label="Weltkarte">🗺️<span class="hud-key">M</span></button>
-    <button id="companions-button" class="hud-button" type="button" title="Begleiter (C)" aria-label="Begleiter">🐾<span class="hud-key">C</span></button>
-    <button id="journal-button" class="hud-button" type="button" title="Quests & Erfolge (J)" aria-label="Quests und Erfolge">📜<span class="hud-key">J</span></button>
-    <button id="shop-button" class="hud-button" type="button" title="Glüglü-Shop (B)" aria-label="Glüglü-Shop">🛒<span class="hud-key">B</span></button>
-    <button id="inventory-button" class="hud-button" type="button" title="Inventar (I)" aria-label="Inventar">🎒<span class="hud-key">I</span></button>
-    <button id="skills-button" class="hud-button" type="button" title="Fähigkeiten und Talente (K)" aria-label="Fähigkeiten und Talente">✦<span class="hud-key">K</span></button>
-    <button id="menu-button" class="hud-button" type="button" title="Menü öffnen (Esc)" aria-label="Menü">☰<span class="hud-key">Esc</span></button>
+    <button id="patchnotes-button" class="hud-button" type="button" title="Patchnotes (N)" aria-label="Patchnotes" data-i18n-title="hudButton.patchnotesTitle" data-i18n-aria="hudButton.patchnotes">📰<span class="hud-key" translate="no">N</span></button>
+    <button id="prestige-button" class="hud-button" type="button" title="Prestige (P)" aria-label="Prestige" data-i18n-title="hudButton.prestigeTitle" data-i18n-aria="hudButton.prestige">🔱<span class="hud-key" translate="no">P</span></button>
+    <button id="crafting-button" class="hud-button" type="button" title="Crafting (H)" aria-label="Crafting" data-i18n-title="hudButton.craftingTitle" data-i18n-aria="hudButton.crafting">⚒️<span class="hud-key" translate="no">H</span></button>
+    <button id="worlds-button" class="hud-button" type="button" title="Weltkarte (M)" aria-label="Weltkarte" data-i18n-title="hudButton.worldsTitle" data-i18n-aria="hudButton.worlds">🗺️<span class="hud-key" translate="no">M</span></button>
+    <button id="companions-button" class="hud-button" type="button" title="Begleiter (C)" aria-label="Begleiter" data-i18n-title="hudButton.companionsTitle" data-i18n-aria="hudButton.companions">🐾<span class="hud-key" translate="no">C</span></button>
+    <button id="journal-button" class="hud-button" type="button" title="Quests & Erfolge (J)" aria-label="Quests und Erfolge" data-i18n-title="hudButton.journalTitle" data-i18n-aria="hudButton.journal">📜<span class="hud-key" translate="no">J</span></button>
+    <button id="shop-button" class="hud-button" type="button" title="Glüglü-Shop (B)" aria-label="Glüglü-Shop" data-i18n-title="hudButton.shopTitle" data-i18n-aria="hudButton.shop">🛒<span class="hud-key" translate="no">B</span></button>
+    <button id="inventory-button" class="hud-button" type="button" title="Inventar (I)" aria-label="Inventar" data-i18n-title="hudButton.inventoryTitle" data-i18n-aria="hudButton.inventory">🎒<span class="hud-key" translate="no">I</span></button>
+    <button id="skills-button" class="hud-button" type="button" title="Fähigkeiten und Talente (K)" aria-label="Fähigkeiten und Talente" data-i18n-title="hudButton.skillsTitle" data-i18n-aria="hudButton.skills">✦<span class="hud-key" translate="no">K</span></button>
+    <button id="menu-button" class="hud-button" type="button" title="Menü öffnen (Esc)" aria-label="Menü" data-i18n-title="hudButton.menuTitle" data-i18n-aria="hudButton.menu">☰<span class="hud-key" translate="no">Esc</span></button>
   </div>
   <div id="toast-container" aria-live="polite"></div>
   <!-- Touch: Fähigkeits-Buttons (nur auf Touch-Geräten sichtbar, js/ui/touchControls.js) -->
@@ -52,77 +52,77 @@
 
   <div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
     <div class="panel">
-      <h1 id="menu-title">Pause</h1>
+      <h1 id="menu-title" data-i18n="pause.title">Pause</h1>
       <p id="menu-info" class="muted"></p>
 
       <div class="menu-view" data-view="main">
-        <button type="button" data-action="resume">Weiterspielen</button>
-        <button type="button" data-action="save">Jetzt speichern</button>
-        <button type="button" data-action="show-settings">Einstellungen</button>
-        <button type="button" data-action="show-export">Spielstand exportieren</button>
-        <button type="button" data-action="show-import">Spielstand importieren</button>
-        <button type="button" data-action="restore-backup" id="btn-restore" class="hidden">Sicherung wiederherstellen</button>
-        <button type="button" data-action="reset" class="danger">Spielstand zurücksetzen</button>
+        <button type="button" data-action="resume" data-i18n="pause.resume">Weiterspielen</button>
+        <button type="button" data-action="save" data-i18n="pause.save">Jetzt speichern</button>
+        <button type="button" data-action="show-settings" data-i18n="pause.settings">Einstellungen</button>
+        <button type="button" data-action="show-export" data-i18n="pause.export">Spielstand exportieren</button>
+        <button type="button" data-action="show-import" data-i18n="pause.import">Spielstand importieren</button>
+        <button type="button" data-action="restore-backup" id="btn-restore" class="hidden" data-i18n="pause.restore">Sicherung wiederherstellen</button>
+        <button type="button" data-action="reset" class="danger" data-i18n="pause.reset">Spielstand zurücksetzen</button>
       </div>
 
       <div class="menu-view hidden" data-view="settings">
-        <h2>Einstellungen</h2>
+        <h2 data-i18n="pause.settings">Einstellungen</h2>
         <div class="settings-list">
-          <label class="setting-row"><span>Gesamtlautstärke</span><input type="range" min="0" max="100" step="5" data-setting="masterVolume"><output data-for="masterVolume"></output></label>
-          <label class="setting-row"><span>Effekte &amp; Kampf</span><input type="range" min="0" max="100" step="5" data-setting="sfxVolume"><output data-for="sfxVolume"></output></label>
-          <label class="setting-row"><span>Menüs</span><input type="range" min="0" max="100" step="5" data-setting="uiVolume"><output data-for="uiVolume"></output></label>
-          <div class="setting-row"><span>Effektqualität</span>
+          <label class="setting-row"><span data-i18n="settings.masterVolume">Gesamtlautstärke</span><input type="range" min="0" max="100" step="5" data-setting="masterVolume"><output data-for="masterVolume"></output></label>
+          <label class="setting-row"><span data-i18n="settings.sfxVolume">Effekte &amp; Kampf</span><input type="range" min="0" max="100" step="5" data-setting="sfxVolume"><output data-for="sfxVolume"></output></label>
+          <label class="setting-row"><span data-i18n="settings.uiVolume">Menüs</span><input type="range" min="0" max="100" step="5" data-setting="uiVolume"><output data-for="uiVolume"></output></label>
+          <div class="setting-row"><span data-i18n="settings.quality">Effektqualität</span>
             <div class="chips" data-setting="quality">
-              <button type="button" class="chip" data-value="low">Niedrig</button>
-              <button type="button" class="chip" data-value="medium">Mittel</button>
-              <button type="button" class="chip" data-value="high">Hoch</button>
+              <button type="button" class="chip" data-value="low" data-i18n="settings.qualityLow">Niedrig</button>
+              <button type="button" class="chip" data-value="medium" data-i18n="settings.qualityMedium">Mittel</button>
+              <button type="button" class="chip" data-value="high" data-i18n="settings.qualityHigh">Hoch</button>
             </div>
           </div>
-          <label class="setting-row setting-check"><span>Schadenszahlen anzeigen</span><input type="checkbox" data-setting="damageNumbers"></label>
-          <label class="setting-row setting-check"><span>Bildschirmwackeln</span><input type="checkbox" data-setting="screenShake"></label>
+          <label class="setting-row setting-check"><span data-i18n="settings.damageNumbers">Schadenszahlen anzeigen</span><input type="checkbox" data-setting="damageNumbers"></label>
+          <label class="setting-row setting-check"><span data-i18n="settings.screenShake">Bildschirmwackeln</span><input type="checkbox" data-setting="screenShake"></label>
         </div>
-        <p class="muted small">Einstellungen werden sofort gespeichert und bleiben auch beim Zurücksetzen des Spielstands erhalten.</p>
-        <button type="button" data-action="back">Zurück</button>
+        <p class="muted small" data-i18n="settings.note">Einstellungen werden sofort gespeichert und bleiben auch beim Zurücksetzen des Spielstands erhalten.</p>
+        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
       </div>
 
       <div class="menu-view hidden" data-view="export">
-        <h2>Spielstand exportieren</h2>
-        <p class="muted">Kopiere den Code oder lade ihn als Datei herunter.</p>
+        <h2 data-i18n="pause.export">Spielstand exportieren</h2>
+        <p class="muted" data-i18n="export.hint">Kopiere den Code oder lade ihn als Datei herunter.</p>
         <textarea id="export-text" rows="6" readonly spellcheck="false"></textarea>
         <div class="row">
-          <button type="button" data-action="copy-export">Kopieren</button>
-          <button type="button" data-action="download-export">Als Datei herunterladen</button>
+          <button type="button" data-action="copy-export" data-i18n="export.copy">Kopieren</button>
+          <button type="button" data-action="download-export" data-i18n="export.download">Als Datei herunterladen</button>
         </div>
-        <button type="button" data-action="back">Zurück</button>
+        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
       </div>
 
       <div class="menu-view hidden" data-view="import">
-        <h2>Spielstand importieren</h2>
-        <p class="muted">Füge einen Spielstand-Code ein oder wähle eine Spielstand-Datei.</p>
-        <textarea id="import-text" rows="6" spellcheck="false" placeholder="MAGIERBALLERUNG-SAVE:…"></textarea>
+        <h2 data-i18n="pause.import">Spielstand importieren</h2>
+        <p class="muted" data-i18n="import.hint">Füge einen Spielstand-Code ein oder wähle eine Spielstand-Datei.</p>
+        <textarea id="import-text" rows="6" spellcheck="false" placeholder="MAGIERBALLERUNG-SAVE:…" translate="no"></textarea>
         <div class="row">
-          <label class="button">Datei wählen<input type="file" id="import-file" accept=".txt,.json,text/plain,application/json" hidden></label>
-          <button type="button" data-action="do-import">Importieren</button>
+          <label class="button"><span data-i18n="import.chooseFile">Datei wählen</span><input type="file" id="import-file" accept=".txt,.json,text/plain,application/json" hidden></label>
+          <button type="button" data-action="do-import" data-i18n="import.button">Importieren</button>
         </div>
         <p id="import-error" class="error" role="alert"></p>
-        <button type="button" data-action="back">Zurück</button>
+        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
       </div>
 
-      <p class="muted small">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste · Fähigkeiten: 1–4 / Q E R F · Fähigkeiten und Talente: K · Inventar: I · Shop: B · Quests: J · Welten: M · Begleiter: C · Crafting: H · Prestige: P · Patchnotes: N · Einstellungen: O · Menü: Esc · Debug: F3 · Handy: links ziehen = bewegen, rechts halten = angreifen, runde Buttons = Fähigkeiten</p>
+      <p class="muted small" data-i18n="pause.controls">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste · Fähigkeiten: 1–4 / Q E R F · Fähigkeiten und Talente: K · Inventar: I · Shop: B · Quests: J · Welten: M · Begleiter: C · Crafting: H · Prestige: P · Patchnotes: N · Einstellungen: O · Menü: Esc · Debug: F3 · Handy: links ziehen = bewegen, rechts halten = angreifen, runde Buttons = Fähigkeiten</p>
     </div>
   </div>
 
   <div id="class-select" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="class-select-title">
     <div class="class-select-inner">
-      <h1 id="class-select-title">Wähle deine Klasse</h1>
+      <h1 id="class-select-title" data-i18n="classSelect.title">Wähle deine Klasse</h1>
       <div id="class-cards"></div>
-      <p class="muted small">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste (gedrückt halten für Dauerangriff) · Handy: links ziehen = bewegen, rechts tippen und halten = zielen und angreifen</p>
+      <p class="muted small" data-i18n="classSelect.controls">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste (gedrückt halten für Dauerangriff) · Handy: links ziehen = bewegen, rechts tippen und halten = zielen und angreifen</p>
     </div>
   </div>
 
   <div id="upgrade-choice" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
     <div class="upgrade-inner">
-      <h1 id="upgrade-title">Wähle eine Verbesserung</h1>
+      <h1 id="upgrade-title" data-i18n="upgrade.title">Wähle eine Verbesserung</h1>
       <div id="upgrade-cards"></div>
     </div>
   </div>
@@ -130,7 +130,7 @@
   <div id="skill-tree" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="panel skill-panel">
       <div id="skill-content"></div>
-      <p class="muted small">Fähigkeiten wirken mit 1–4 oder Q/E/R/F · Reiter wechseln: T · Schließen: K oder Esc</p>
+      <p class="muted small" data-i18n="skills.footer">Fähigkeiten wirken mit 1–4 oder Q/E/R/F · Reiter wechseln: T · Schließen: K oder Esc</p>
     </div>
   </div>
 
@@ -138,47 +138,47 @@
     <div class="inv-panel">
       <aside class="inv-left">
         <div class="inv-head">
-          <h1 id="inv-title">Inventar</h1>
+          <h1 id="inv-title" data-i18n="inv.title">Inventar</h1>
         </div>
-        <h2>Ausrüstung</h2>
+        <h2 data-i18n="inv.equipment">Ausrüstung</h2>
         <div id="inv-equip" class="inv-equip"></div>
-        <h2>Werte durch Ausrüstung</h2>
+        <h2 data-i18n="inv.totals">Werte durch Ausrüstung</h2>
         <div id="inv-totals" class="inv-totals"></div>
-        <p class="muted small">Rechtsklick auf einen Platz: ablegen</p>
+        <p class="muted small" data-i18n="inv.unequipHint">Rechtsklick auf einen Platz: ablegen</p>
       </aside>
       <section class="inv-right">
         <div class="inv-toolbar">
           <div id="inv-rarity-filter" class="chips">
-            <button type="button" class="chip active" data-rarity="all">Alle</button>
-            <button type="button" class="chip r-chip-normal" data-rarity="normal">Normal</button>
-            <button type="button" class="chip r-chip-epic" data-rarity="epic">Episch</button>
-            <button type="button" class="chip r-chip-legendary" data-rarity="legendary">Legendär</button>
-            <button type="button" class="chip r-chip-mimo" data-rarity="mimo">MIMO</button>
+            <button type="button" class="chip active" data-rarity="all" data-i18n="inv.filterAll">Alle</button>
+            <button type="button" class="chip r-chip-normal" data-rarity="normal" data-i18n="rarity.normal">Normal</button>
+            <button type="button" class="chip r-chip-epic" data-rarity="epic" data-i18n="rarity.epic">Episch</button>
+            <button type="button" class="chip r-chip-legendary" data-rarity="legendary" data-i18n="rarity.legendary">Legendär</button>
+            <button type="button" class="chip r-chip-mimo" data-rarity="mimo" data-i18n="rarity.mimo">MIMO</button>
           </div>
-          <select id="inv-type-filter" aria-label="Typ">
-            <option value="all">Alle Typen</option>
-            <option value="weapon">Waffen</option>
-            <option value="helmet">Helme</option>
-            <option value="armor">Rüstungen</option>
-            <option value="boots">Schuhe</option>
-            <option value="amulet">Amulette</option>
-            <option value="ring">Ringe</option>
+          <select id="inv-type-filter" aria-label="Typ" data-i18n-aria="inv.typeLabel">
+            <option value="all" data-i18n="inv.typeAll">Alle Typen</option>
+            <option value="weapon" data-i18n="inv.typeWeapon">Waffen</option>
+            <option value="helmet" data-i18n="inv.typeHelmet">Helme</option>
+            <option value="armor" data-i18n="inv.typeArmor">Rüstungen</option>
+            <option value="boots" data-i18n="inv.typeBoots">Schuhe</option>
+            <option value="amulet" data-i18n="inv.typeAmulet">Amulette</option>
+            <option value="ring" data-i18n="inv.typeRing">Ringe</option>
           </select>
-          <select id="inv-sort" aria-label="Sortierung">
-            <option value="score">Stärke</option>
-            <option value="rarity">Seltenheit</option>
-            <option value="type">Typ</option>
-            <option value="new">Neueste</option>
+          <select id="inv-sort" aria-label="Sortierung" data-i18n-aria="inv.sortLabel">
+            <option value="score" data-i18n="inv.sortScore">Stärke</option>
+            <option value="rarity" data-i18n="inv.sortRarity">Seltenheit</option>
+            <option value="type" data-i18n="inv.sortType">Typ</option>
+            <option value="new" data-i18n="inv.sortNew">Neueste</option>
           </select>
-          <label class="inv-check"><input type="checkbox" id="inv-dup-only"> Nur Doppelte</label>
+          <label class="inv-check"><input type="checkbox" id="inv-dup-only"> <span data-i18n="inv.duplicatesOnly">Nur Doppelte</span></label>
           <span id="inv-count" class="inv-count"></span>
-          <button type="button" id="inv-cleanup" class="inv-cleanup-btn">🧹 Aufräumen</button>
-          <button type="button" id="inv-close" class="inv-close" title="Schließen (I / Esc)">✕</button>
+          <button type="button" id="inv-cleanup" class="inv-cleanup-btn" data-i18n="inv.cleanup">🧹 Aufräumen</button>
+          <button type="button" id="inv-close" class="inv-close" title="Schließen (I / Esc)" data-i18n-title="inv.close">✕</button>
         </div>
         <div id="inv-cleanup-bar" class="inv-cleanup-bar hidden">
           <span id="inv-cleanup-info"></span>
-          <button type="button" id="inv-cleanup-sell" class="danger">Markierte verkaufen</button>
-          <button type="button" id="inv-cleanup-cancel">Abbrechen</button>
+          <button type="button" id="inv-cleanup-sell" class="danger" data-i18n="inv.cleanupSell">Markierte verkaufen</button>
+          <button type="button" id="inv-cleanup-cancel" data-i18n="common.cancel">Abbrechen</button>
         </div>
         <div id="inv-grid" class="inv-grid"></div>
         <div id="inv-detail" class="inv-detail"></div>
@@ -191,16 +191,16 @@
     <div class="shop-panel">
       <header class="shop-head">
         <div class="shop-title-box">
-          <h1 id="shop-title">Glüglü-Shop</h1>
-          <p class="muted">Kisten öffnen – alle Chancen offen in Prozent.</p>
+          <h1 id="shop-title" data-i18n="shop.title">Glüglü-Shop</h1>
+          <p class="muted" data-i18n="shop.subtitle">Kisten öffnen – alle Chancen offen in Prozent.</p>
         </div>
         <div class="shop-wallet"><span class="coin"></span><span id="shop-gold"></span></div>
         <div class="shop-luck">
-          <div class="luck-label">🍀 Glücksbonus <strong id="shop-luck-value"></strong></div>
+          <div class="luck-label"><span data-i18n="shop.luck">🍀 Glücksbonus</span> <strong id="shop-luck-value"></strong></div>
           <div class="luck-bar"><div id="shop-luck-fill" class="luck-fill"></div></div>
-          <div class="luck-help">+5 % nach jeder Kiste ohne Episch oder besser (max. +100 %). Erhöht Episch, Legendär (×1,5) und MIMO (×2). Wird nach einem epischen oder besseren Fund zurückgesetzt.</div>
+          <div class="luck-help" data-i18n="shop.luckHelp">+5 % nach jeder Kiste ohne Episch oder besser (max. +100 %). Erhöht Episch, Legendär (×1,5) und MIMO (×2). Wird nach einem epischen oder besseren Fund zurückgesetzt.</div>
         </div>
-        <button type="button" id="shop-close" class="inv-close" title="Schließen (B / Esc)">✕</button>
+        <button type="button" id="shop-close" class="inv-close" title="Schließen (B / Esc)" data-i18n-title="shop.close">✕</button>
       </header>
       <div id="shop-chests" class="shop-chests"></div>
     </div>
@@ -211,23 +211,23 @@
       <div id="stage-chest-wrap" class="stage-chest-wrap"></div>
       <div id="stage-particles" class="stage-particles"></div>
       <div id="stage-result" class="stage-result hidden"></div>
-      <div class="stage-hint">Klicken zum Überspringen</div>
+      <div class="stage-hint" data-i18n="shop.skipHint">Klicken zum Überspringen</div>
     </div>
   </div>
 
   <div id="journal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="journal-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="journal-title">Quests &amp; Erfolge</h1>
+        <h1 id="journal-title" data-i18n="journal.title">Quests &amp; Erfolge</h1>
         <nav id="journal-tabs" class="journal-tabs">
-          <button type="button" data-tab="quests">📜 Quests</button>
-          <button type="button" data-tab="challenges">🎯 Herausforderungen</button>
-          <button type="button" data-tab="secrets">🏆 Erfolge</button>
-          <button type="button" data-tab="profile">🎖️ Profil &amp; Titel</button>
-          <button type="button" data-tab="stats">📊 Statistik</button>
-          <button type="button" data-tab="leaderboard">🥇 Rangliste</button>
+          <button type="button" data-tab="quests" data-i18n="journal.tabQuests">📜 Quests</button>
+          <button type="button" data-tab="challenges" data-i18n="journal.tabChallenges">🎯 Herausforderungen</button>
+          <button type="button" data-tab="secrets" data-i18n="journal.tabSecrets">🏆 Erfolge</button>
+          <button type="button" data-tab="profile" data-i18n="journal.tabProfile">🎖️ Profil &amp; Titel</button>
+          <button type="button" data-tab="stats" data-i18n="journal.tabStats">📊 Statistik</button>
+          <button type="button" data-tab="leaderboard" data-i18n="journal.tabLeaderboard">🥇 Rangliste</button>
         </nav>
-        <button type="button" id="journal-close" class="inv-close" title="Schließen (J / Esc)">✕</button>
+        <button type="button" id="journal-close" class="inv-close" title="Schließen (J / Esc)" data-i18n-title="journal.close">✕</button>
       </header>
       <div id="journal-content" class="journal-content"></div>
     </div>
@@ -236,9 +236,9 @@
   <div id="worlds" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="worlds-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="worlds-title">🗺️ Weltkarte</h1>
-        <p class="muted" style="flex:1;margin:0">Jede Welt hat eigene Monster, einen eigenen Boss und eigenen Fortschritt. Besiege den Boss einer Welt, um die nächste freizuschalten.</p>
-        <button type="button" id="worlds-close" class="inv-close" title="Schließen (M / Esc)">✕</button>
+        <h1 id="worlds-title" data-i18n="worlds.title">🗺️ Weltkarte</h1>
+        <p class="muted" style="flex:1;margin:0" data-i18n="worlds.subtitle">Jede Welt hat eigene Monster, einen eigenen Boss und eigenen Fortschritt. Besiege den Boss einer Welt, um die nächste freizuschalten.</p>
+        <button type="button" id="worlds-close" class="inv-close" title="Schließen (M / Esc)" data-i18n-title="worlds.close">✕</button>
       </header>
       <div id="worlds-grid" class="worlds-grid journal-content"></div>
     </div>
@@ -247,10 +247,10 @@
   <div id="companions" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="companions-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="companions-title">🐾 Begleiter</h1>
-        <p class="muted" style="flex:1;margin:0">Ein Begleiter ist aktiv und folgt dir. Freischaltung über den Shop, Bosse oder Erfolge.</p>
+        <h1 id="companions-title" data-i18n="companions.title">🐾 Begleiter</h1>
+        <p class="muted" style="flex:1;margin:0" data-i18n="companions.subtitle">Ein Begleiter ist aktiv und folgt dir. Freischaltung über den Shop, Bosse oder Erfolge.</p>
         <div class="shop-wallet small-wallet"><span class="coin"></span><span id="companions-gold"></span></div>
-        <button type="button" id="companions-close" class="inv-close" title="Schließen (C / Esc)">✕</button>
+        <button type="button" id="companions-close" class="inv-close" title="Schließen (C / Esc)" data-i18n-title="companions.close">✕</button>
       </header>
       <div id="companions-grid" class="companions-grid journal-content"></div>
     </div>
@@ -259,14 +259,14 @@
   <div id="crafting" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="crafting-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="crafting-title">⚒️ Crafting</h1>
+        <h1 id="crafting-title" data-i18n="crafting.title">⚒️ Crafting</h1>
         <nav id="crafting-tabs" class="journal-tabs">
-          <button type="button" data-tab="recipes">📜 Rezepte</button>
-          <button type="button" data-tab="upgrade">⬆️ Verbessern</button>
-          <button type="button" data-tab="materials">🧺 Materialien</button>
+          <button type="button" data-tab="recipes" data-i18n="crafting.tabRecipes">📜 Rezepte</button>
+          <button type="button" data-tab="upgrade" data-i18n="crafting.tabUpgrade">⬆️ Verbessern</button>
+          <button type="button" data-tab="materials" data-i18n="crafting.tabMaterials">🧺 Materialien</button>
         </nav>
         <div class="shop-wallet small-wallet"><span class="coin"></span><span id="crafting-gold"></span></div>
-        <button type="button" id="crafting-close" class="inv-close" title="Schließen (H / Esc)">✕</button>
+        <button type="button" id="crafting-close" class="inv-close" title="Schließen (H / Esc)" data-i18n-title="crafting.close">✕</button>
       </header>
       <div id="crafting-content" class="journal-content"></div>
     </div>
@@ -275,9 +275,9 @@
   <div id="prestige" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="prestige-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="prestige-title">🔱 Prestige</h1>
-        <p class="muted" style="flex:1;margin:0">Ab Stufe 100: neu beginnen, stärker werden. Prestige-Punkte bringen dauerhafte Boni.</p>
-        <button type="button" id="prestige-close" class="inv-close" title="Schließen (P / Esc)">✕</button>
+        <h1 id="prestige-title" data-i18n="prestige.title">🔱 Prestige</h1>
+        <p class="muted" style="flex:1;margin:0" data-i18n="prestige.subtitle">Ab Stufe 100: neu beginnen, stärker werden. Prestige-Punkte bringen dauerhafte Boni.</p>
+        <button type="button" id="prestige-close" class="inv-close" title="Schließen (P / Esc)" data-i18n-title="prestige.close">✕</button>
       </header>
       <div id="prestige-content" class="journal-content"></div>
     </div>
@@ -286,9 +286,9 @@
   <div id="patchnotes" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="patchnotes-title">
     <div class="journal-panel">
       <header class="journal-head">
-        <h1 id="patchnotes-title">📰 Patchnotes</h1>
+        <h1 id="patchnotes-title" data-i18n="patchnotes.title">📰 Patchnotes</h1>
         <p id="patchnotes-subtitle" class="muted" style="flex:1;margin:0"></p>
-        <button type="button" id="patchnotes-close" class="inv-close" title="Schließen (N / Esc)">✕</button>
+        <button type="button" id="patchnotes-close" class="inv-close" title="Schließen (N / Esc)" data-i18n-title="patchnotes.close">✕</button>
       </header>
       <div id="patchnotes-content" class="journal-content"></div>
     </div>
@@ -296,10 +296,10 @@
 
   <div id="defeat" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="defeat-title">
     <div class="panel panel-small defeat-panel">
-      <h1 id="defeat-title">Du bist gefallen!</h1>
+      <h1 id="defeat-title" data-i18n="defeat.title">Du bist gefallen!</h1>
       <p id="defeat-wave"></p>
-      <p class="muted">XP, Stufe und Glüglü bleiben erhalten. Die Welle beginnt von vorn.</p>
-      <button type="button" id="defeat-retry">Welle neu starten</button>
+      <p class="muted" data-i18n="defeat.hint">XP, Stufe und Glüglü bleiben erhalten. Die Welle beginnt von vorn.</p>
+      <button type="button" id="defeat-retry" data-i18n="defeat.retry">Welle neu starten</button>
     </div>
   </div>
 
@@ -308,7 +308,7 @@
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
       <div class="row">
-        <button type="button" id="confirm-cancel">Abbrechen</button>
+        <button type="button" id="confirm-cancel" data-i18n="common.cancel">Abbrechen</button>
         <button type="button" id="confirm-ok" class="danger"></button>
       </div>
     </div>

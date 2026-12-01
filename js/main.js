@@ -3,6 +3,7 @@
   'use strict';
   const G = window.G;
   const cfg = G.config;
+  G.i18n.apply(document); // feste Texte aus index.html über G.t (data-i18n)
 
   // ----- Canvas -----
   const canvas = document.getElementById('game');

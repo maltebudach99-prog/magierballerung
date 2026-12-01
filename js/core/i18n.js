@@ -73,6 +73,15 @@
     languages() {
       return Object.keys(G.langData);
     },
+    // Feste Texte im HTML: data-i18n (Textinhalt), data-i18n-title, data-i18n-aria, data-i18n-placeholder.
+    // Einmal beim Start bzw. nach einem Sprachwechsel – nie im Game Loop.
+    apply(root) {
+      const scope = root || document;
+      for (const el of scope.querySelectorAll('[data-i18n]')) el.textContent = G.t(el.dataset.i18n);
+      for (const el of scope.querySelectorAll('[data-i18n-title]')) el.title = G.t(el.dataset.i18nTitle);
+      for (const el of scope.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', G.t(el.dataset.i18nAria));
+      for (const el of scope.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = G.t(el.dataset.i18nPlaceholder);
+    },
     missing, // Schlüssel, die bisher in keiner Sprache gefunden wurden
   };
 })();

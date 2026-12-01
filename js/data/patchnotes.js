@@ -12,7 +12,7 @@
       title: 'Meisterschaft',
       sections: {
         Verbesserungen: [
-          'Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.',
+          'Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.',
         ],
       },
     },

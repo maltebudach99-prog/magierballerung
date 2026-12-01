@@ -7,7 +7,7 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 ## 0.3 (in Arbeit) – Meisterschaft
 
 ### Verbesserungen
-- Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
+- Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
 
 ## 0.2 (01.12.2026) – Talente
 

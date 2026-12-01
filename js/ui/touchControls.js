@@ -153,7 +153,7 @@
         let html = '';
         for (let i = 0; i < slots.length; i++) {
           const def = slots[i] ? this.abilityData.byId[slots[i]] : null;
-          html += `<button type="button" class="touch-ability${def ? '' : ' empty'}" data-slot="${i}" aria-label="${def ? def.name : 'Leerer Platz'}">${def ? def.icon : ''}<span class="hud-key">${i + 1}</span></button>`;
+          html += `<button type="button" class="touch-ability${def ? '' : ' empty'}" data-slot="${i}" aria-label="${def ? def.name : G.t('touch.emptySlot')}">${def ? def.icon : ''}<span class="hud-key">${i + 1}</span></button>`;
         }
         this.buttonsRoot.innerHTML = html;
         this._cooling = [];

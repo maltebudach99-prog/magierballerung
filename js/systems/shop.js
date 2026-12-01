@@ -45,10 +45,10 @@
     // null = kann gekauft werden, sonst Begründung
     buyError(chestId) {
       const chest = this.data.byId[chestId];
-      if (!chest) return 'Unbekannte Kiste.';
-      if (!this.player.classId) return 'Wähle zuerst eine Klasse.';
-      if (this.progression.glueglue < chest.price) return 'Nicht genug Glüglü.';
-      if (this.inventory.isFull()) return 'Inventar voll – verkaufe zuerst etwas.';
+      if (!chest) return G.t('error.unknownChest');
+      if (!this.player.classId) return G.t('error.chooseClass');
+      if (this.progression.glueglue < chest.price) return G.t('error.noGlueglue');
+      if (this.inventory.isFull()) return G.t('error.inventoryFull');
       return null;
     }
 

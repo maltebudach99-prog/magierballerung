@@ -67,7 +67,7 @@
       if (action === 'buy') {
         if (p.buy(id)) G.toast(`${p.byId[id].name} verbessert!`, 'success');
       } else if (action === 'respec') {
-        const ok = await G.confirmDialog({ title: 'Prestige-Punkte neu verteilen?', text: 'Alle ausgegebenen Punkte werden kostenlos zurückerstattet.', confirmLabel: 'Zurückerstatten', danger: false });
+        const ok = await G.confirmDialog({ title: G.t('prestige.respecTitle'), text: G.t('prestige.respecText'), confirmLabel: G.t('prestige.respecConfirm'), danger: false });
         if (!ok) return;
         p.respec();
       } else if (action === 'prestige') {
@@ -76,16 +76,16 @@
         const d = G.prestigeData;
         // Sicherheitsabfrage, zweistufig: erst Übersicht, dann endgültige Bestätigung
         const first = await G.confirmDialog({
-          title: `Prestige ${p.level + 1} durchführen?`,
-          text: `Du erhältst ${pts} Prestige-Punkte. Zurückgesetzt: ${d.resets.join('; ')}. Erhalten bleiben: ${d.keeps.join('; ')}.`,
-          confirmLabel: 'Weiter',
+          title: G.t('prestige.confirmTitle', { level: p.level + 1 }),
+          text: G.t('prestige.confirmText', { points: pts, resets: d.resets.join('; '), keeps: d.keeps.join('; ') }),
+          confirmLabel: G.t('prestige.confirmNext'),
           danger: true,
         });
         if (!first) return;
         const second = await G.confirmDialog({
-          title: 'Wirklich sicher?',
-          text: 'Das Prestige kann nicht rückgängig gemacht werden. Deine Stufe wird auf 1 zurückgesetzt.',
-          confirmLabel: 'Prestige jetzt durchführen',
+          title: G.t('prestige.sureTitle'),
+          text: G.t('prestige.sureText'),
+          confirmLabel: G.t('prestige.sureConfirm'),
           danger: true,
         });
         if (!second) return;
@@ -106,33 +106,33 @@
       const frac = Math.min(1, level / d.requiredLevel);
 
       let html = `<div class="prestige-hero"><div class="prestige-star">🔱<span>${p.level}</span></div>` +
-        `<div class="prestige-hero-text"><h2>Prestige-Stufe ${p.level}</h2><div class="prestige-points">${p.points} Prestige-Punkt${p.points === 1 ? '' : 'e'} verfügbar</div></div></div>`;
+        `<div class="prestige-hero-text"><h2>${G.t('prestige.level', { level: p.level })}</h2><div class="prestige-points">${G.t('prestige.pointsAvailable', { count: p.points })}</div></div></div>`;
 
-      html += `<section class="j-section"><h2>Neues Prestige</h2>` +
-        `<div class="q-progress"><div class="q-bar"><div class="q-fill ${can ? 'done' : ''}" style="width:${frac * 100}%"></div></div><span class="q-count">Stufe ${level} / ${d.requiredLevel}</span></div>` +
-        (can ? `<p class="up">Bereit! Ein Prestige bringt dir jetzt <strong>${pts} Punkte</strong> (${d.points.base} Grundpunkte, +1 je ${d.points.levelStep} Stufen über ${d.requiredLevel}, +1 je ${d.points.waveStep} Wellen Bestleistung).</p>`
-          : `<p class="muted">Ab Stufe ${d.requiredLevel} möglich.</p>`) +
-        `<div class="prestige-lists"><div><h4>Wird zurückgesetzt</h4><ul class="pl-reset">${d.resets.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` +
-        `<div><h4>Bleibt erhalten</h4><ul class="pl-keep">${d.keeps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>` +
-        `<button type="button" class="prestige-btn danger" data-action="prestige" ${can ? '' : 'disabled'}>🔱 Prestige durchführen</button></section>`;
+      html += `<section class="j-section"><h2>${G.t('prestige.newPrestige')}</h2>` +
+        `<div class="q-progress"><div class="q-bar"><div class="q-fill ${can ? 'done' : ''}" style="width:${frac * 100}%"></div></div><span class="q-count">${G.t('prestige.levelProgress', { level, required: d.requiredLevel })}</span></div>` +
+        (can ? `<p class="up">${G.t('prestige.ready', { points: `<strong>${G.t('prestige.points', { count: pts })}</strong>`, base: d.points.base, levelStep: d.points.levelStep, required: d.requiredLevel, waveStep: d.points.waveStep })}</p>`
+          : `<p class="muted">${G.t('prestige.requires', { level: d.requiredLevel })}</p>`) +
+        `<div class="prestige-lists"><div><h4>${G.t('prestige.resets')}</h4><ul class="pl-reset">${d.resets.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` +
+        `<div><h4>${G.t('prestige.keeps')}</h4><ul class="pl-keep">${d.keeps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div></div>` +
+        `<button type="button" class="prestige-btn danger" data-action="prestige" ${can ? '' : 'disabled'}>${G.t('prestige.doIt')}</button></section>`;
 
-      html += `<section class="j-section"><h2>Permanente Boni <span class="j-reset">gelten für immer, auch nach weiteren Prestiges</span></h2><div class="perk-grid">`;
+      html += `<section class="j-section"><h2>${G.t('prestige.perks')} <span class="j-reset">${G.t('prestige.perksNote')}</span></h2><div class="perk-grid">`;
       for (const perk of d.perks) {
         const rank = p.rank(perk.id);
         const err = p.buyError(perk.id);
         html += `<div class="perk-card"><div class="perk-head"><span class="perk-icon">${perk.icon}</span><strong>${esc(perk.name)}</strong></div>` +
-          `<div class="muted">${esc(perk.text)} pro Rang</div>` +
+          `<div class="muted">${G.t('prestige.perRank', { text: esc(perk.text) })}</div>` +
           `<div class="skill-pips">${Array.from({ length: perk.maxRank }, (_, i) => `<span class="pip ${i < rank ? 'on' : ''}"></span>`).join('')}</div>` +
-          `<button type="button" data-action="buy" data-id="${perk.id}" ${err ? `disabled title="${esc(err)}"` : ''}>${rank >= perk.maxRank ? 'Maximal' : `Kaufen (${perk.cost} Punkt${perk.cost === 1 ? '' : 'e'})`}</button></div>`;
+          `<button type="button" data-action="buy" data-id="${perk.id}" ${err ? `disabled title="${esc(err)}"` : ''}>${rank >= perk.maxRank ? G.t('prestige.maxed') : G.t('prestige.buy', { cost: G.t('prestige.points', { count: perk.cost }) })}</button></div>`;
       }
-      html += `</div><button type="button" class="small-button" data-action="respec" ${Object.keys(p.ranks).length ? '' : 'disabled'}>Punkte neu verteilen</button></section>`;
+      html += `</div><button type="button" class="small-button" data-action="respec" ${Object.keys(p.ranks).length ? '' : 'disabled'}>${G.t('prestige.respec')}</button></section>`;
 
-      html += `<section class="j-section"><h2>Prestige-Titel</h2><div class="title-list">`;
+      html += `<section class="j-section"><h2>${G.t('prestige.titles')}</h2><div class="title-list">`;
       for (const t of d.titles) {
         const have = p.level >= t.level;
-        html += `<span class="title-btn ${have ? 'active' : ''}">${have ? '' : '🔒 '}${esc(G.questData.titles[t.title])} <small>(Prestige ${t.level})</small></span>`;
+        html += `<span class="title-btn ${have ? 'active' : ''}">${have ? '' : '🔒 '}${esc(G.questData.titles[t.title])} <small>${G.t('prestige.titleLevel', { level: t.level })}</small></span>`;
       }
-      html += '</div><p class="muted small">Freigeschaltete Titel wählst du unter Quests → Profil &amp; Titel.</p></section>';
+      html += `</div><p class="muted small">${G.t('prestige.titlesHint')}</p></section>`;
       this.content.innerHTML = html;
     }
   }
