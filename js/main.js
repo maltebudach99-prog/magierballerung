@@ -93,8 +93,8 @@
     inventory,
     itemData: G.itemData,
     onItemSpawn(item) {
-      if (item.rarity === 'mimo') waveHud.showBanner('✦ MIMO-Fund! ✦', item.name, '#ff7ad9');
-      else if (item.rarity === 'legendary') waveHud.showBanner('Legendärer Fund!', item.name, '#ffb020');
+      if (item.rarity === 'mimo') waveHud.showBanner(G.t('banner.mimoFound'), item.name, '#ff7ad9');
+      else if (item.rarity === 'legendary') waveHud.showBanner(G.t('banner.legendaryFound'), item.name, '#ffb020');
       // Wertvolle Funde sofort sichern
       if (G.itemData.rarities[item.rarity].protected) saveManager.save('loot');
     },
@@ -122,12 +122,12 @@
   pickups.onMaterial = (id, n) => crafting.addMaterial(id, n);
   crafting.onMaterial = (id, n) => events.emit('materialFound', { id, count: n });
   crafting.onDiscover = (r) => {
-    waveHud.showBanner('Neues Rezept entdeckt!', `${r.icon} ${r.name} – Crafting mit [H]`, '#ffb36b');
+    waveHud.showBanner(G.t('banner.recipe'), G.t('banner.recipeSub', { icon: r.icon, name: r.name }), '#ffb36b');
     saveManager.save('recipe');
   };
   crafting.onCrafted = (r, res) => {
     events.emit('itemCrafted', { recipe: r.id });
-    if (res.item && res.item.rarity === 'mimo') waveHud.showBanner('✦ MIMO geschmiedet! ✦', res.item.name, '#ff7ad9');
+    if (res.item && res.item.rarity === 'mimo') waveHud.showBanner(G.t('banner.mimoCrafted'), res.item.name, '#ff7ad9');
   };
   crafting.onUpgraded = (item) => events.emit('itemUpgraded', { level: item.upgrade });
 
@@ -146,19 +146,19 @@
         talentFx.onEnemyDeath(e); // Talente: z. B. brennende Gegner explodieren
       },
       onBossEnrage(e) {
-        waveHud.showBanner(`${e.def.name} ist wütend!`, 'Neue Angriffe – pass auf!', '#ff5a3a');
+        waveHud.showBanner(G.t('banner.bossEnraged', { name: e.def.name }), G.t('banner.bossEnragedSub'), '#ff5a3a');
         camera.shake(0.5);
         audio.play('bossAppear', 0.7);
       },
       onBossSpawn(e) {
-        waveHud.showBossIntro(e.def.name, `Endboss · ${worlds.current().name}`);
+        waveHud.showBossIntro(e.def.name, G.t('banner.bossIntro', { world: worlds.current().name }));
       },
       onBossDefeated(e) {
         player.refreshBonuses(true); // Trophäe erhöht Leben → voll heilen
         const t = G.progressionData.bossTrophy;
         waveHud.showBanner(
-          `${e.def.name} besiegt!`,
-          `Trophäe: +${Math.round(t.hpBonus * 100)} % Leben, +${Math.round(t.damageBonus * 100)} % Schaden (dauerhaft)`,
+          G.t('banner.bossDefeated', { name: e.def.name }),
+          G.t('banner.bossDefeatedSub', { hp: Math.round(t.hpBonus * 100), damage: Math.round(t.damageBonus * 100) }),
           '#ffd23f'
         );
         // Erstsieg über den Boss dieser Welt: Sonderbelohnung der Welt
@@ -169,11 +169,15 @@
             const item = itemGen.generate({ rarity: fb.item, ilvl: waves.scaling.itemLevel, classId: player.classId });
             pickups.spawnItem(item, e.x, e.y, 60);
           }
-          waveHud.showBanner(`Erstsieg in ${worlds.current().name}!`, `+${fb.glueglue.toLocaleString('de-DE')} Glüglü und ein besonderes Item`, '#5ee08a');
+          waveHud.showBanner(
+            G.t('banner.firstWin', { world: worlds.current().name }),
+            G.t('banner.firstWinSub', { glueglue: fb.glueglue.toLocaleString('de-DE') }),
+            '#5ee08a'
+          );
         }
         // Erster Sieg über einen Welt-Endboss: +1 Talentpunkt (bleibt auch nach Prestige)
         if (G.talentData.points.bossIds.includes(e.def.id) && progression.bossKills[e.def.id] === 1) {
-          waveHud.showBanner('+1 Talentpunkt!', `Erster Sieg über ${e.def.name} – verteilen mit [K]`, '#ffd23f');
+          waveHud.showBanner(G.t('banner.bossTalent'), G.t('banner.bossTalentSub', { name: e.def.name }), '#ffd23f');
           saveManager.save('talents');
         }
         companions.checkUnlocks(companionUnlockContext());
@@ -193,7 +197,7 @@
   pickups.goldMultProvider = () => companions.glueglueMult() * prestige.glueglueMult();
   enemySystem.dropBonusProvider = () => companions.dropBonus();
   companions.onUnlock = (def) => {
-    waveHud.showBanner('Neuer Begleiter!', `${def.icon} ${def.name} – ansehen mit [C]`, def.visual.glow);
+    waveHud.showBanner(G.t('banner.companion'), G.t('banner.companionSub', { icon: def.icon, name: def.name }), def.visual.glow);
     saveManager.save('companion');
   };
   // Beschworene Verbündete: Klassenbestie, Schattendiener, gerufene Wesen (js/systems/summons.js)
@@ -403,15 +407,20 @@
     world,
     callbacks: {
       onWaveStart(wave, info) {
-        if (info.boss) waveHud.showBanner(`Welle ${wave}`, `Endboss: ${info.boss.name}!`, '#ff5a3a');
-        else if (info.miniboss) waveHud.showBanner(`Welle ${wave}`, `Mini-Boss: ${info.miniboss.name}`, '#ffb07a');
-        else waveHud.showBanner(`Welle ${wave}`, wave === 1 ? 'Überlebe!' : `${info.count} Gegner`, '#ffffff');
+        const title = G.t('wave.title', { wave });
+        if (info.boss) waveHud.showBanner(title, G.t('banner.waveBoss', { name: info.boss.name }), '#ff5a3a');
+        else if (info.miniboss) waveHud.showBanner(title, G.t('banner.waveMiniboss', { name: info.miniboss.name }), '#ffb07a');
+        else waveHud.showBanner(title, wave === 1 ? G.t('banner.waveFirst') : G.t('banner.waveCount', { count: info.count }), '#ffffff');
         events.emit('waveStarted', { wave });
         talentFx.onWaveStart(); // „1× pro Welle“-Talente wieder bereit
         updateRun();
       },
       onWaveComplete(wave) {
-        waveHud.showBanner(`Welle ${wave} geschafft!`, `+${Math.round(G.waveConfig.waveClearHeal * 100)} % Leben`, '#5ee08a');
+        waveHud.showBanner(
+          G.t('banner.waveDone', { wave }),
+          G.t('banner.waveDoneSub', { percent: Math.round(G.waveConfig.waveClearHeal * 100) }),
+          '#5ee08a'
+        );
         events.emit('waveCompleted', { wave });
         talentFx.onWaveEnd();
         worlds.checkUnlocks();
@@ -427,8 +436,7 @@
         summons.clear();
         levelUpFx.clear();
         waveHud.clearBanners();
-        document.getElementById('defeat-wave').textContent =
-          `Du bist in Welle ${wave} gefallen. Höchste geschaffte Welle: ${waves.bestWave}.`;
+        document.getElementById('defeat-wave').textContent = G.t('defeat.text', { wave, best: waves.bestWave });
         defeatOverlay.classList.remove('hidden');
         input.clear();
         loop.setPaused(true, 'defeat');
@@ -449,7 +457,7 @@
   waves.worlds = worlds;
   worlds.waves = waves;
   worlds.onUnlock = (w) => {
-    waveHud.showBanner('Neue Welt freigeschaltet!', `${w.icon} ${w.name} – Weltkarte mit [M]`, '#7fe3ff');
+    waveHud.showBanner(G.t('banner.worldUnlocked'), G.t('banner.worldUnlockedSub', { icon: w.icon, name: w.name }), '#7fe3ff');
   };
 
   // ----- Stufenaufstieg, Verbesserungen, Fähigkeitenbaum -----
@@ -537,9 +545,12 @@
     stats,
     grantReward,
     notify(kind, def, rewardText) {
-      if (kind === 'secret') waveHud.showBanner('🏆 Geheimer Erfolg!', `${def.name} – ${rewardText}`, '#ffd23f');
-      else if (kind === 'challenge') waveHud.showBanner('Herausforderung geschafft!', `${def.name} – ${rewardText}`, '#5ee08a');
-      G.toast(`${kind === 'daily' ? 'Tagesquest' : kind === 'weekly' ? 'Wochenquest' : kind === 'challenge' ? 'Herausforderung' : 'Geheimer Erfolg'} abgeschlossen: ${def.name} (${rewardText})`, 'success', 4500);
+      const sub = G.t('banner.questSub', { name: def.name, reward: rewardText });
+      if (kind === 'secret') waveHud.showBanner(G.t('banner.secret'), sub, '#ffd23f');
+      else if (kind === 'challenge') waveHud.showBanner(G.t('banner.challenge'), sub, '#5ee08a');
+      const kindText = kind === 'daily' ? G.t('quest.kindDaily') : kind === 'weekly' ? G.t('quest.kindWeekly')
+        : kind === 'challenge' ? G.t('quest.kindChallenge') : G.t('quest.kindSecret');
+      G.toast(G.t('toast.questDone', { kind: kindText, name: def.name, reward: rewardText }), 'success', 4500);
       if (kind === 'challenge' || kind === 'secret') companions.checkUnlocks(companionUnlockContext());
       audio.play('quest');
       if (player.classDef) particles.burst('confetti', player.x, player.y - player.radius, 30);
@@ -586,7 +597,7 @@
     camera.snapToTarget();
     companions.snapToPlayer();
     const w = worlds.current();
-    waveHud.showBanner(`${w.icon} ${w.name}`, `Welle ${waves.wave} · Boss: ${G.enemies[w.boss].name}`, '#ffffff');
+    waveHud.showBanner(`${w.icon} ${w.name}`, G.t('banner.worldSwitchSub', { wave: waves.wave, boss: G.enemies[w.boss].name }), '#ffffff');
     updateRun();
     saveManager.save('world');
     return true;
@@ -652,8 +663,10 @@
     leaderboard.startRun(player.classId, undefined, prestige.level);
     updateRun();
     levelUpFx.trigger(player.x, player.y);
-    waveHud.showBanner(`🔱 Prestige ${prestige.level}!`, `+${points} Prestige-Punkte – Boni mit [P] kaufen`, '#ffd23f');
-    for (const t of newTitles) waveHud.showBanner('Neuer Prestige-Titel!', `„${G.questData.titles[t]}“`, '#ffd23f');
+    waveHud.showBanner(G.t('banner.prestige', { level: prestige.level }), G.t('banner.prestigeSub', { points }), '#ffd23f');
+    for (const t of newTitles) {
+      waveHud.showBanner(G.t('banner.prestigeTitle'), G.t('banner.prestigeTitleSub', { title: G.questData.titles[t] }), '#ffd23f');
+    }
     saveManager.save('prestige');
     return true;
   }
@@ -696,15 +709,22 @@
     const d = G.progressionData.perLevel;
     const newTalentPoints = talents.pointsFromLevel(level) - talents.pointsFromLevel(level - gained);
     waveHud.showBanner(
-      `Stufe ${level}!`,
-      `+${Math.round(d.hpBonus * 100)} % Leben, +${Math.round(d.damageBonus * 100)} % Schaden${newTalentPoints > 0 ? `, +${newTalentPoints} Talentpunkt${newTalentPoints > 1 ? 'e' : ''}` : ''}`,
+      G.t('banner.levelUp', { level }),
+      G.t('banner.levelUpSub', { hp: Math.round(d.hpBonus * 100), damage: Math.round(d.damageBonus * 100) }) +
+        (newTalentPoints > 0 ? G.t('banner.levelUpTalents', { count: newTalentPoints }) : ''),
       '#ffd23f'
     );
     // Ränge steigen automatisch: neue Fähigkeiten und Rangaufstiege melden (bei mehreren Stufen auf einmal alle)
     for (let l = level - gained + 1; l <= level; l++) {
       for (const { def, rank } of skillTree.rankUpsAt(l)) {
-        if (rank === 1) waveHud.showBanner('Neue Fähigkeit!', `${def.icon} ${def.name} – Plätze mit [K]`, def.color);
-        else waveHud.showBanner(`${def.icon} ${def.name}: Rang ${rank}`, def.milestones[rank] ? def.milestones[rank].text : 'Stärker geworden', def.color);
+        if (rank === 1) waveHud.showBanner(G.t('banner.newAbility'), G.t('banner.newAbilitySub', { icon: def.icon, name: def.name }), def.color);
+        else {
+          waveHud.showBanner(
+            G.t('banner.rankUp', { icon: def.icon, name: def.name, rank }),
+            def.milestones[rank] ? def.milestones[rank].text : G.t('banner.rankUpDefault'),
+            def.color
+          );
+        }
       }
     }
     skillTree.sync(); // neue Fähigkeiten auf freie Plätze legen
@@ -746,7 +766,7 @@
       input.clear();
       loop.setPaused(false, 'classSelect');
       saveManager.save('class');
-      G.toast(`Du spielst jetzt als ${player.classDef.name}.`, 'success');
+      G.toast(G.t('toast.classChosen', { name: player.classDef.name }), 'success');
       showPatchNotesIfNew();
     },
   });
@@ -813,15 +833,15 @@
     showPatchNotesIfNew();
   });
   saveManager.on('saved', ({ reason }) => {
-    if (reason === 'autosave') G.toast('Automatisch gespeichert.', 'info', 1500);
+    if (reason === 'autosave') G.toast(G.t('toast.autosaved'), 'info', 1500);
   });
   saveManager.on('error', ({ message }) => G.toast(message, 'error', 6000));
 
   const loadResult = saveManager.load();
-  if (loadResult.status === 'loaded') G.toast('Spielstand geladen.', 'success');
-  else if (loadResult.status === 'migrated') G.toast(`Spielstand von Format ${loadResult.fromVersion} aktualisiert.`, 'success');
+  if (loadResult.status === 'loaded') G.toast(G.t('toast.loaded'), 'success');
+  else if (loadResult.status === 'migrated') G.toast(G.t('toast.migrated', { version: loadResult.fromVersion }), 'success');
   else if (loadResult.status === 'new') {
-    G.toast('Neues Spiel gestartet.', 'info');
+    G.toast(G.t('toast.newGame'), 'info');
     saveManager.save('new');
   }
 

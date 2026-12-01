@@ -4,6 +4,11 @@ Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js
 (dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
+## 0.3 (in Arbeit) – Meisterschaft
+
+### Verbesserungen
+- Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
+
 ## 0.2 (01.12.2026) – Talente
 
 ### Neu

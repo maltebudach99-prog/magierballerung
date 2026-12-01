@@ -61,11 +61,11 @@
       // Aktuelle Welle (oben Mitte, groß)
       const boss = waves.isBossWave(waves.wave);
       ctx.font = 'bold 34px system-ui, sans-serif';
-      outlinedText(ctx, `Welle ${waves.wave}`, viewW / 2, 46, boss ? '#ff7a5a' : '#ffffff', 5);
+      outlinedText(ctx, G.t('wave.title', { wave: waves.wave }), viewW / 2, 46, boss ? '#ff7a5a' : '#ffffff', 5);
       ctx.font = '14px system-ui, sans-serif';
       let info = '';
-      if (waves.state === 'countdown') info = `Start in ${Math.ceil(waves.countdown)} …`;
-      else if (waves.state === 'active') info = `Gegner übrig: ${waves.remainingEnemies()}`;
+      if (waves.state === 'countdown') info = G.t('wave.countdown', { seconds: Math.ceil(waves.countdown) });
+      else if (waves.state === 'active') info = G.t('wave.remaining', { count: waves.remainingEnemies() });
       if (info) outlinedText(ctx, info, viewW / 2, 66, '#c9d1d9', 3);
 
       // Großer Lebensbalken für Boss / Mini-Boss
@@ -77,7 +77,7 @@
         const x = (viewW - w) / 2;
         const y = 92;
         ctx.font = `bold ${isBoss ? 18 : 15}px system-ui, sans-serif`;
-        const label = f.enraged ? `${f.def.name} – wütend!` : f.def.name;
+        const label = f.enraged ? G.t('wave.bossEnraged', { name: f.def.name }) : f.def.name;
         outlinedText(ctx, label, viewW / 2, y - 6, isBoss ? '#ffb07a' : '#ffd23f', 4);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
         ctx.fillRect(x - 3, y - 3, w + 6, h + 6);

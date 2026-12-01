@@ -272,12 +272,12 @@
       const P = G.itemData ? G.itemData.passives : null;
       // Passive Effekte der Ausrüstung (MIMO)
       if (this.hasPassive('phase') && Math.random() < P.phase.dodge) {
-        if (this.onPassive) this.onPassive('Ausgewichen!', 'phase');
+        if (this.onPassive) this.onPassive(G.t('msg.dodged'), 'phase');
         return 0;
       }
       if (this.hasPassive('cosmicShield') && this.shieldCooldown <= 0) {
         this.shieldCooldown = P.cosmicShield.cooldown;
-        if (this.onPassive) this.onPassive('Abgewehrt!', 'cosmicShield');
+        if (this.onPassive) this.onPassive(G.t('msg.blocked'), 'cosmicShield');
         return 0;
       }
       if (this.talentFx && this.talentFx.beforeDamaged(amount)) return 0; // z. B. Talent „Parade“
@@ -314,7 +314,7 @@
         this.lastStandCooldown = p.cooldown;
         this.passiveInvuln = p.invuln;
         this.poisonTime = 0;
-        if (this.onPassive) this.onPassive('Letzter Widerstand!', 'lastStand');
+        if (this.onPassive) this.onPassive(G.t('msg.lastStand'), 'lastStand');
         return;
       }
       this._die();
@@ -495,7 +495,7 @@
         } else {
           this.attackCooldown = 0;
           if (this.noManaTimer <= 0) {
-            combat.showText(this.x, this.y - this.radius - 14, 'Kein Mana!', 'info');
+            combat.showText(this.x, this.y - this.radius - 14, G.t('msg.noMana'), 'info');
             this.noManaTimer = this.cfg.noManaHintInterval;
           }
         }

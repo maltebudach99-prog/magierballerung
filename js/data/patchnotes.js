@@ -7,6 +7,16 @@
 
   const versions = [
     {
+      version: '0.3',
+      date: null,
+      title: 'Meisterschaft',
+      sections: {
+        Verbesserungen: [
+          'Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.',
+        ],
+      },
+    },
+    {
       version: '0.2',
       date: '01.12.2026',
       title: 'Talente',

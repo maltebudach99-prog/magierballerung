@@ -210,7 +210,7 @@
         // Volles Inventar: Items bleiben liegen (nur Hinweis)
         if (p.type === 'item' && inventoryFull) {
           if (dist <= pl.radius + d.collectRadius + 10 && this.fullHintTimer <= 0) {
-            this.showText(pl.x, pl.y - pl.radius - 14, 'Inventar voll!', 'info');
+            this.showText(pl.x, pl.y - pl.radius - 14, G.t('msg.inventoryFull'), 'info');
             this.fullHintTimer = 2;
           }
           continue;
@@ -232,7 +232,7 @@
       if (p.type === 'coin') {
         const value = Math.round(p.value * (this.goldMultProvider ? this.goldMultProvider() : 1) * (G.balance ? G.balance.glueglue : 1));
         this.progression.addGlueglue(value);
-        this.showText(pl.x, pl.y - pl.radius - 10, `+${value} Glüglü`, 'gold');
+        this.showText(pl.x, pl.y - pl.radius - 10, G.t('pickup.glueglue', { amount: value }), 'gold');
         if (this.audio) this.audio.play('coin');
       } else if (p.type === 'heal') {
         const healed = pl.heal(pl.maxHp * this.data.healFraction * (1 + (pl._talent ? pl._talent('pickupHeal') : 0))); // Talent: Heilkugeln stärker
@@ -241,7 +241,7 @@
         if (this.particles) this.particles.burst('aura', pl.x, pl.y + pl.radius * 0.5, 8, '#5ee08a');
       } else if (p.type === 'mana') {
         pl.restoreMana(this.data.manaAmount);
-        this.showText(pl.x, pl.y - pl.radius - 10, `+${this.data.manaAmount} Mana`, 'info');
+        this.showText(pl.x, pl.y - pl.radius - 10, G.t('pickup.mana', { amount: this.data.manaAmount }), 'info');
       } else if (p.type === 'item') {
         if (this.inventory.add(p.item)) {
           this.showText(pl.x, pl.y - pl.radius - 14, p.item.name, `item-${p.item.rarity}`);
@@ -250,7 +250,7 @@
       } else if (p.type === 'material') {
         if (this.onMaterial) this.onMaterial(p.material, p.value);
         const m = G.craftingData ? G.craftingData.materials[p.material] : null;
-        if (m) this.showText(pl.x, pl.y - pl.radius - 12, `+${p.value} ${m.name}`, `item-${m.tier}`);
+        if (m) this.showText(pl.x, pl.y - pl.radius - 12, G.t('pickup.material', { count: p.value, name: m.name }), `item-${m.tier}`);
       }
     }
 

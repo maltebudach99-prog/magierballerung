@@ -23,7 +23,9 @@
     ctx.font = 'bold 14px system-ui, sans-serif';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
-    const levelText = prestigeLevel > 0 ? `🔱${prestigeLevel} · Stufe ${progression.level}` : `Stufe ${progression.level}`;
+    const levelText = prestigeLevel > 0
+      ? G.t('hud.levelPrestige', { prestige: prestigeLevel, level: progression.level })
+      : G.t('hud.level', { level: progression.level });
     ctx.strokeText(levelText, x, y + 12);
     ctx.fillStyle = '#e6edf3';
     ctx.fillText(levelText, x, y + 12);
@@ -37,7 +39,7 @@
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#a57a00';
     ctx.stroke();
-    const gText = `${progression.glueglue} Glüglü`;
+    const gText = G.t('hud.glueglue', { amount: progression.glueglue });
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.strokeText(gText, coinX + 12, y + 12);
@@ -48,7 +50,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const need = progression.xpToNext();
-    bar(ctx, x, y + 20, w, 14, progression.xp / need, '#9b59ff', `XP ${progression.xp} / ${need}`);
+    bar(ctx, x, y + 20, w, 14, progression.xp / need, '#9b59ff', G.t('hud.xp', { xp: progression.xp, need }));
   }
 
   function renderHud(ctx, player, viewWidth, viewHeight, progression, prestigeLevel) {
@@ -66,12 +68,12 @@
       let sx = x + 90;
       if (player.poisonTime > 0) {
         ctx.fillStyle = '#7ddc3a';
-        ctx.fillText(`Vergiftet (${Math.ceil(player.poisonTime)} s)`, sx, y);
+        ctx.fillText(G.t('hud.poisoned', { seconds: Math.ceil(player.poisonTime) }), sx, y);
         sx += 110;
       }
       if (player.slowTime > 0) {
         ctx.fillStyle = '#6fc3ff';
-        ctx.fillText(`Verlangsamt (${Math.ceil(player.slowTime)} s)`, sx, y);
+        ctx.fillText(G.t('hud.slowed', { seconds: Math.ceil(player.slowTime) }), sx, y);
       }
     }
 
@@ -88,10 +90,10 @@
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    bar(ctx, x, y, w, 18, player.hp / player.maxHp, '#d64545', `Leben ${Math.ceil(player.hp)} / ${player.maxHp}`);
+    bar(ctx, x, y, w, 18, player.hp / player.maxHp, '#d64545', G.t('hud.hp', { hp: Math.ceil(player.hp), max: player.maxHp }));
     y += 22;
     if (player.maxMana > 0) {
-      bar(ctx, x, y, w, 18, player.mana / player.maxMana, '#3d7be0', `Mana ${Math.floor(player.mana)} / ${player.maxMana}`);
+      bar(ctx, x, y, w, 18, player.mana / player.maxMana, '#3d7be0', G.t('hud.mana', { mana: Math.floor(player.mana), max: player.maxMana }));
       y += 22;
     }
     // Angriffsbereitschaft (füllt sich während der Abklingzeit)
@@ -213,7 +215,7 @@
       ctx.globalAlpha = pulse;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-      const txt = `${points} Talentpunkt${points > 1 ? 'e' : ''} frei – [K] Talente`;
+      const txt = G.t('hud.talentPoints', { count: points });
       ctx.strokeText(txt, viewW / 2, y0 - 8);
       ctx.fillStyle = '#ffd23f';
       ctx.fillText(txt, viewW / 2, y0 - 8);
@@ -257,7 +259,9 @@
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-    const txt = `🎒 ${inventory.count}/${d.capacity} [I]${full ? ' – voll!' : ''}`;
+    const txt = full
+      ? G.t('hud.inventoryFull', { count: inventory.count, capacity: d.capacity })
+      : G.t('hud.inventory', { count: inventory.count, capacity: d.capacity });
     const tx = x0 + d.slotOrder.length * (size + gap) + 4;
     ctx.strokeText(txt, tx, y0 + size / 2);
     ctx.fillStyle = full ? '#ff7b72' : '#c9d1d9';
@@ -300,7 +304,7 @@
     ctx.textBaseline = 'top';
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.fillStyle = '#8b949e';
-    ctx.fillText('QUESTS [J]', x, y);
+    ctx.fillText(G.t('hud.quests'), x, y);
     y += 16;
     for (let i = 0; i < active.length && i < 4; i++) {
       const info = quests.periodProgress(active[i]);
@@ -308,7 +312,7 @@
       ctx.fillStyle = '#e6edf3';
       ctx.fillText(info.def.name, x, y);
       const label = info.def.metric === 'playTime'
-        ? `${Math.floor(info.progress / 60)}/${Math.floor(info.target / 60)} Min.`
+        ? G.t('hud.questMinutes', { progress: Math.floor(info.progress / 60), target: Math.floor(info.target / 60) })
         : `${Math.floor(info.progress)}/${info.target}`;
       ctx.textAlign = 'right';
       ctx.fillStyle = '#8b949e';
