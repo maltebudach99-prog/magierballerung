@@ -13,7 +13,7 @@
 - Fahrplan: docs/roadmap.md beachten. Neue Systeme so bauen, dass sie zu späteren Patches passen (Mehrsprachigkeit, Controller, Desktop-Version). Nach jedem veröffentlichten Patch den Status in der Roadmap aktualisieren.
 
 ## Release-Regeln (verbindlich)
-- Live = Branch `main` (GitHub Pages, https://maltebudach99-prog.github.io/magierballerung/). Version 0.3.1 ist der stabile Live-Stand (Tags `v0.0`, `v0.1`, `v0.2`, `v0.3`, `v0.3.1`).
+- Live = Branch `main` (GitHub Pages, https://maltebudach99-prog.github.io/magierballerung/). Version 0.3.2 ist der stabile Live-Stand (Tags `v0.0`, `v0.1`, `v0.2`, `v0.3`, `v0.3.1`, `v0.3.2`).
 - Die Live-Version bleibt unverändert, bis der Nutzer ausdrücklich „Patch hochladen“ sagt. NIE selbstständig auf `main` pushen, mergen oder deployen – auch nicht kurz oder zum Testen.
 - Gearbeitet wird auf einem Patch-Branch von `main` (aktuell `patch/0.4`, eingestellt als `$devBranch` in `publish.ps1`; der Ordner `Ausgaben/` mit lokalen Arbeitsnotizen wird nie hochgeladen). Der ältere Branch `dev` wird nicht mehr benutzt. Lokal ist kein Git installiert: Repository-Aktionen laufen über `publish.ps1` (gh CLI). Ohne Schalter lädt es nur auf den Patch-Branch; direkte Uploads auf `main` lehnt es ab. Zu Beginn den Stand prüfen: `publish.ps1 -DryRun` (gegen den Patch-Branch) bzw. `-DryRun -Branch main` (gegen Live).
 - Tag `v0.0` markiert den Live-Stand 0.0 (Setzen/Pushen von Tags nur nach Rückfrage).

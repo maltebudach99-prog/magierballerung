@@ -2,7 +2,7 @@
 
 Ziel: Bis **Version 1.0** ein fertiges, kleines, hochwertiges Spiel auf **Steam** veröffentlichen, danach ggf. als **App** (Android/iOS).
 
-Stand: 01.12.2026 · Live-Version: 0.3.1 (Tag `v0.3.1`) · in Arbeit: 0.4 (Branch `patch/0.4`)
+Stand: 01.12.2026 · Live-Version: 0.3.2 (Tag `v0.3.2`) · in Arbeit: 0.4 (Branch `patch/0.4`)
 
 > Dieser Fahrplan ist eine Richtschnur, kein Vertrag. Inhalte dürfen zwischen Patches verschoben werden. Qualität geht vor Menge: lieber eine Klasse später als eine halbe.
 
@@ -68,6 +68,11 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - ✔ Legendäre Items seltener (Ziel ca. 1 pro 10 Wellen; Gegner-Gewichte ×0,35, Welt-Bonus Legendär ×1), Kistenpreise Holz-/Legendäre Truhe angehoben
 - ✔ Gegner zäher (`balance.js` Leben ×1,2, Schaden ×1,15), Heilkugel 15 % statt 20 %
 - Grundlage: `docs/feedback-0.4.md` Abschnitt 1c
+
+### 0.3.2 – Hotfix „Mehr Druck“ – ✔ veröffentlicht 01.12.2026 (Tag `v0.3.2`)
+- ✔ Standardgegner +35 % Tempo und +0,5 % pro Welle (Deckel 90 % der langsamsten Klasse), Nahkampf-Reichweite +50 %
+- ✔ Mehr Gegner gleichzeitig (28 + 1,5/Welle, max. 80), schnelleres Erscheinen, Umzingelung ab Welle 4
+- ✔ Heilung am Wellenende 10 % statt 25 %; Gegnerschaden unverändert
 
 ### 0.4 – Controller & neue Welt (keine neue Klasse) – in Arbeit
 - Neue Welt **Sturmgipfel** kommt VOR die MIMO-Dimension (Entwurf: `docs/welten/sturmgipfel.md`, Feedback: `docs/feedback-0.4.md`)

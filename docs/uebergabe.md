@@ -5,13 +5,13 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 `docs/art-direction.md`.
 
 ## Stand
-- Live: **0.3.1 „Balance-Hotfix“** auf `main` (Tag `v0.3.1`, Commit c982ecd) – https://maltebudach99-prog.github.io/magierballerung/
+- Live: **0.3.2 „Mehr Druck“** auf `main` (Tag `v0.3.2`, Commit c217b61) – https://maltebudach99-prog.github.io/magierballerung/
 - Arbeitsbranch: **`patch/0.4`** (`$devBranch` in `publish.ps1`); enthält bisher nur, was auch live ist, plus Doku
 - Speicherformat `CURRENT_VERSION` 13; Fixtures `tests/fixtures/save-v0.0.js`, `-v0.1.js`, `-v0.2.js` (nie ändern)
-- Tests: 20 Seiten, 417/417 grün beim Release 0.3.1
+- Tests: 20 Seiten, 420/420 grün beim Release 0.3.2
 - `Ausgaben/` = lokale Arbeitsnotizen des Nutzers: nie hochladen (in `publish.ps1` ausgeschlossen), nie löschen
 
-## Hotfix 0.3.2 „Mehr Druck“ (vorbereitet auf `patch/0.4`)
+## Hotfix 0.3.2 „Mehr Druck“ (veröffentlicht 01.12.2026)
 - Spieltest nach 0.3.1: Standardgegner keine Bedrohung (zu langsam, zu wenige, zu viel Heilung)
 - `js/data/enemies.js`: Standardgegner (normal/strong/ranged/magic + Elite) Tempo +35 %, höchstens 171; Nahkampf-
   Reichweite +50 % (Ausholzeiten gleich); schnelle Typen und Bosse unverändert
@@ -19,7 +19,8 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
   (eingerechnet in `waves.scalingFor` → `Enemy.spawn`; Bosse bekommen kein Tempo pro Welle), maxAlive 28 + 1,5/Welle
   (max. 80), Spawn 0,8 s / min. 0,25 s, `waveClearHeal` 0,1, `encircle` (Ring ab Welle 4, 35 %, 8–12 Gegner, Abstand
   420, Warnung 1,2 s vorher, nie in Bosswellen/zweimal hintereinander) – Logik in `waves._planEncircle/encircle`
-- Leistung: 80 Gegner ≈ 0,02 ms Logik, 1–3 ms Zeichnen pro Bild (Desktop) → auf dem Handy prüfen
+- Leistung: 80 Gegner ≈ 0,02 ms Logik, 1–3 ms Zeichnen pro Bild (Desktop) → **offen: auf dem Handy prüfen**, notfalls
+  `maxAliveCap` für schmale Bildschirme senken; nach dem nächsten Spieltest Druck/Balance über die Daten nachjustieren
 - Tests: `enemies.test` (Tempo/Deckel, Standard < langsamste Klasse, Ausholen ≥ 0,2 s, Umzingelung)
 
 ## Hotfix 0.3.1 (veröffentlicht 01.12.2026)
