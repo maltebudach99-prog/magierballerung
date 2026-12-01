@@ -4,7 +4,7 @@
 // e   Entität: { x, y, prevX, prevY, radius, facing, anim, cooldown, lunge }
 // def Werte:   { speed, attack: { kind, damage, cooldown, range, arc?, aggro?, projectile?, effects? }, visual: { glow } }
 // env Umfeld (wird wiederverwendet, keine Allokation pro Tick):
-//     { player, enemies, combat, opts, homeX, homeY, damageMult, speedMult, focus, snap }
+//     { player, enemies, combat, opts, homeX, homeY, damageMult, speedMult, attackSpeedMult?, critMultAdd?, focus, snap }
 //     focus: festes Ziel (z. B. Befehl „Fass!“), snap(e): zu weit weg → zum Spieler setzen
 (function () {
   'use strict';
@@ -67,14 +67,16 @@
     if (!target) return;
     const gap = Math.sqrt((target.x - e.x) ** 2 + (target.y - e.y) ** 2) - target.radius - e.radius;
     if (a.kind === 'melee' ? gap > a.range : gap > a.range + target.radius) return; // noch nicht nah genug
-    e.cooldown = a.cooldown / (env.speedMult || 1);
+    // Angriffstempo getrennt vom Lauftempo (Talente), sonst wie bisher über speedMult
+    e.cooldown = a.cooldown / (env.attackSpeedMult || env.speedMult || 1);
     const angle = Math.atan2(target.y - e.y, target.x - e.x);
     e.facing = angle;
     e.lunge = 0.2;
+    e.lastTarget = target; // für Talente („Ziel der Bestie“)
     const o = env.opts;
     o.noProc = true;
     o.critChance = p.getCritChance();
-    o.critMultiplier = p.getCritMultiplier();
+    o.critMultiplier = p.getCritMultiplier() + (env.critMultAdd || 0);
     o.effects = a.effects || null;
     const damage = a.damage * p.getDamageMultiplier() * (env.damageMult || 1);
     if (a.kind === 'projectile') {

@@ -219,7 +219,7 @@
           this._collect(p);
           p.item = null;
           this.pool.releaseAt(i);
-        } else if (dist < d.magnetRadius) {
+        } else if (dist < d.magnetRadius * (1 + (pl._talent ? pl._talent('pickupRadius') : 0))) { // Talent: größerer Sammelradius
           const step = Math.min(dist, d.magnetSpeed * dt);
           p.x += (dx / dist) * step;
           p.y += (dy / dist) * step;
@@ -235,7 +235,7 @@
         this.showText(pl.x, pl.y - pl.radius - 10, `+${value} Glüglü`, 'gold');
         if (this.audio) this.audio.play('coin');
       } else if (p.type === 'heal') {
-        const healed = pl.heal(pl.maxHp * this.data.healFraction);
+        const healed = pl.heal(pl.maxHp * this.data.healFraction * (1 + (pl._talent ? pl._talent('pickupHeal') : 0))); // Talent: Heilkugeln stärker
         if (healed > 0) this.showText(pl.x, pl.y - pl.radius - 10, `+${Math.round(healed)}`, 'heal');
         if (this.audio) this.audio.play('pickup');
         if (this.particles) this.particles.burst('aura', pl.x, pl.y + pl.radius * 0.5, 8, '#5ee08a');

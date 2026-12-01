@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Talentbäume</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Talentbäume (echte Daten)</h1>
+  <p class="note">Jeder Baum wird in drei Aufbauten gespielt, sodass jedes Talent mindestens einmal aktiv ist. Dazu gezielte Prüfungen der Schlüsselsteine.</p>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/talents.js"></script>
+  <script src="../js/data/upgrades.js"></script>
+  <script src="../js/data/summons.js"></script>
+  <script src="../js/data/companions.js"></script>
+  <script src="../js/data/effects.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/upgrades.js"></script>
+  <script src="../js/systems/allyAI.js"></script>
+  <script src="../js/systems/summons.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script src="../js/systems/talents.js"></script>
+  <script src="../js/systems/abilities.js"></script>
+  <script src="../js/systems/talentEffects.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const TD = G.talentData;
+    const AD = G.abilityData;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+
+    // Komplette Kampfumgebung mit echten Talentdaten, Stufe 90 + alle Endbosse = 30 Punkte
+    function makeEnv(classId, level = 90) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      for (const id of TD.points.bossIds) progression.bossKills[id] = 1;
+      const player = new G.Player(cfg.player, W, H);
+      const talents = new G.TalentSystem({ data: TD, progression, classProvider: () => player.classId });
+      const skillTree = new G.SkillTree({ data: AD, progression });
+      skillTree.mods = talents;
+      player.bonusSource = progression;
+      player.skillTree = skillTree;
+      player.talents = talents;
+      skillTree.setClass(classId);
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText() {} });
+      let fx = null;
+      let summonsRef = null;
+      // wie main.js: Seelen und Talente bei jedem besiegten Gegner
+      const sys = new G.EnemySystem({ world, player, progression, pickups, showText() {}, callbacks: { onKilled: (e) => { if (summonsRef) summonsRef.onEnemyKilled(e); if (fx) fx.onEnemyDeath(e); } } });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const summons = new G.SummonSystem({ data: G.summonData, player, combat, enemySystem: sys });
+      summonsRef = summons;
+      const abilities = new G.AbilitySystem({ player, combat, enemySystem: sys, world, skillTree, data: AD });
+      abilities.summons = summons;
+      fx = new G.TalentEffectSystem({ talents, player, combat, abilities, enemySystem: sys, summons });
+      combat.talentFx = fx;
+      combat.onTrail = (trail, x, y) => fx.spawnZone(trail.zone, x, y);
+      combat.onImpact = (imp) => fx.onImpact(imp);
+      player.talentFx = fx;
+      abilities.talentFx = fx;
+      summons.talentFx = fx;
+      talents.onChanged = () => { skillTree.sync(); player.refreshBonuses(false); };
+      skillTree.sync();
+      player.refreshBonuses(true);
+      return { world, progression, skillTree, talents, player, combat, sys, abilities, summons, fx };
+    }
+    const tree = (classId, treeId) => TD.byClass[classId].find((t) => t.id === treeId);
+    // Baum füllen: geteilte Ebenen nach Variante (0 = erstes, 1 = zweites, 2 = 3/2 aufgeteilt), Wahl-Ebenen: Variante
+    function fill(env, tr, variant, picks) {
+      tr.tiers.forEach((list, i) => {
+        const tier = TD.tiers[i];
+        if (tier.kind === 'split') {
+          for (let k = 0; k < tier.points; k++) {
+            const idx = variant === 2 ? (k < 3 ? 0 : 1) : variant;
+            assert(env.talents.add(list[idx].id), `${tr.id} E${i + 1}: ${list[idx].id}`);
+          }
+        } else {
+          const id = (picks && picks[i]) || list[variant % list.length].id;
+          assert(env.talents.add(id), `${tr.id} E${i + 1}: ${id}`);
+        }
+      });
+    }
+    function pick(env, classId, treeId, keyId, extra) {
+      const tr = tree(classId, treeId);
+      fill(env, tr, 0, Object.assign({ 5: keyId }, extra || {}));
+      env.fx.update(0);
+    }
+    function enemy(env, dx, dy, id = 'zombie', hp = 1e6) {
+      const e = env.sys.spawnEnemy(id, env.player.x + dx, env.player.y + dy, S1);
+      for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+      e.maxHp = e.hp = hp;
+      e.speed = 0;
+      return e;
+    }
+    const noInput = { mouse: { leftDown: false }, readMoveAxis: () => ({ x: 0, y: 0 }) };
+    function tick(env, seconds, opts) {
+      const o = opts || {};
+      const aim = o.aim || { x: env.player.x + 200, y: env.player.y };
+      const n = Math.round(seconds / DT);
+      for (let i = 0; i < n; i++) {
+        if (o.move) env.player.x += o.move;
+        if (o.attackEvery && i % o.attackEvery === 0) env.combat.performAttack(env.player);
+        if (o.castEvery && i % o.castEvery === 0) for (let s = 0; s < 4; s++) { env.player.mana = env.player.maxMana; env.abilities.tryCast(s, aim); }
+        env.abilities.update(DT, aim);
+        env.fx.update(DT);
+        env.summons.update(DT);
+        env.sys.update(DT);
+        env.combat.update(DT);
+        if (o.playerUpdate !== false) env.player.update(DT, noInput, aim, env.combat);
+      }
+    }
+    const O = (extra) => Object.assign({ critChance: 0, critMultiplier: 1.5, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' }, extra || {});
+
+    // =================== Jedes Talent im Kampf ===================
+
+    for (const classId of Object.keys(TD.byClass)) {
+      for (const tr of TD.byClass[classId]) {
+        test(`${G.classes[classId].name} – ${tr.name}: 3 Aufbauten spielen ohne Fehler`, () => {
+          let hits = 0;
+          for (let v = 0; v < 3; v++) {
+            const env = makeEnv(classId);
+            fill(env, tr, v);
+            env.fx.onWaveStart();
+            const foes = [];
+            for (let k = 0; k < 8; k++) foes.push(enemy(env, 90 + (k % 4) * 60, -120 + Math.floor(k / 4) * 240, k === 0 ? 'deathKnight' : 'goblin', k < 2 ? 1e6 : 400));
+            foes.forEach((f) => f.applyStatus({ burn: { dps: 1, duration: 9 }, poison: { dps: 1, duration: 9 }, slow: { factor: 0.8, duration: 9 } }));
+            try {
+              tick(env, 3, { attackEvery: 12, castEvery: 30, move: v === 1 ? 1 : 0 });
+              env.player.takeDamage(env.player.maxHp * 0.3, null, foes[2].alive ? foes[2] : null);
+              env.player.takeDamage(env.player.maxHp * 0.5);
+              env.player.takeDamage(env.player.maxHp * 5); // tödlich: Rettungs-Talente
+              if (env.player.dead) env.player.revive();
+              tick(env, 3, { attackEvery: 12, castEvery: 30 });
+            } catch (err) {
+              throw new Error(`Aufbau ${v + 1}: ${err.message} ${(err.stack || '').split('\n')[1] || ''}`);
+            }
+            hits += foes.filter((f) => f.hp < f.maxHp).length;
+            assert(isFinite(env.player.hp) && isFinite(env.player.getDamageMultiplier()), 'ungültige Werte');
+          }
+          assert(hits > 0, 'kein Gegner getroffen');
+          return `${hits} getroffene Gegner`;
+        });
+      }
+    }
+
+    // =================== Magier ===================
+
+    test('Feuer – Splitterfeuer: Feuerbälle teilen sich in 3 Splitter', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'fire', 'mf_splinter');
+      enemy(env, 300, 0);
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('fireball', 0);
+      env.abilities.tryCast(0, { x: env.player.x + 300, y: env.player.y });
+      const before = env.combat.projectiles.active.length;
+      let after = before;
+      for (let i = 0; i < 60 && after <= before - 0; i++) { env.combat.update(DT); after = env.combat.projectiles.active.length; if (after > before) break; }
+      assert(after >= before + 2, `keine Splitter (${before} → ${after})`);
+    });
+
+    test('Feuer – Glutkern: 5 Brennstapel lassen das Ziel explodieren', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'fire', 'mf_emberCore');
+      const t = enemy(env, 500, 0), n = enemy(env, 540, 0);
+      for (let k = 0; k < 5; k++) env.combat.dealDamage(t, 1, O({ effects: { burn: { dps: 5, duration: 5 } } }));
+      assert(n.hp < n.maxHp && !(t.burnTime > 0), 'keine Explosion');
+    });
+
+    test('Feuer – Sonnenherz: alle 10 s ist der nächste Zauber verstärkt', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'fire', 'mf_sunHeart');
+      tick(env, 10.1, { playerUpdate: false });
+      assert(env.abilities.empower && env.abilities.empower.free && env.abilities.empower.damageMult === 2, 'keine Verstärkung');
+    });
+
+    test('Frost – Nullpunkt: drei Verlangsamungen frieren ein; Wintersturm schaltet die Fähigkeit frei', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'frost', 'mi_zeroPoint');
+      const t = enemy(env, 500, 0);
+      for (let k = 0; k < 3; k++) env.combat.dealDamage(t, 1, O({ effects: { slow: { factor: 0.7, duration: 1 } } }));
+      assert(t.hasStatus('frozen'), 'nicht eingefroren');
+      const env2 = makeEnv('mage');
+      pick(env2, 'mage', 'frost', 'mi_winterStorm');
+      assert(env2.skillTree.isUnlocked('winterStorm') && env2.skillTree.grantedAbilities().length === 1, 'Wintersturm nicht freigeschaltet');
+    });
+
+    test('Arkan – Manabrand: doppelte Manakosten, Schaden je nach Mana', () => {
+      const env = makeEnv('mage');
+      const cost0 = env.player.getManaCostMultiplier();
+      const dmg0 = env.player.getDamageMultiplier();
+      pick(env, 'mage', 'arcane', 'ma_manaBurn');
+      env.fx._recomputeDynamic();
+      near(env.player.getManaCostMultiplier(), cost0 * 2, 1e-9, 'Kosten ×2'); // E5-Punkte liegen auf Arkane Präzision, nicht auf Ruhe
+      const full = env.player.getDamageMultiplier();
+      env.player.mana = 0;
+      env.fx._recomputeDynamic();
+      assert(full > env.player.getDamageMultiplier() && env.player.getDamageMultiplier() >= dmg0, 'Schaden hängt nicht am Mana');
+    });
+
+    test('Arkan – Arkane Kaskade: jede 5. Fähigkeit feuert 5 zielsuchende Geschosse', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'arcane', 'ma_cascade');
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('iceNova', 0);
+      for (let k = 0; k < 5; k++) { env.abilities.cooldowns.iceNova = 0; env.player.mana = env.player.maxMana; env.abilities.tryCast(0, { x: env.player.x + 100, y: env.player.y }); }
+      const homing = env.combat.projectiles.active.filter((p) => p.homing > 0).length;
+      assert(homing === 5, 'zielsuchende Geschosse: ' + homing);
+    });
+
+    test('Arkan – Zeitkrümmung: alle Gegner verlangsamt, Abklingzeiten schneller', () => {
+      const env = makeEnv('mage');
+      pick(env, 'mage', 'arcane', 'ma_timeWarp');
+      const t = enemy(env, 900, 0);
+      tick(env, 20.05, { playerUpdate: false });
+      assert(t.slowTime > 0 && env.player._talent('cooldownRate') > 0, 'Zeitkrümmung wirkt nicht');
+    });
+
+    // =================== Krieger ===================
+
+    test('Schutz – Vergeltung: erlittener Schaden lädt Schild und Schockwelle', () => {
+      const env = makeEnv('warrior');
+      pick(env, 'warrior', 'protection', 'wp_retribution');
+      const e = enemy(env, 80, 0);
+      env.player.takeDamage(200);
+      assert(env.player.shield > 0, 'kein Schild');
+      tick(env, 3.2, { playerUpdate: false });
+      assert(e.hp < e.maxHp, 'keine Schockwelle');
+    });
+
+    test('Schutz – Rüstungsschlag: Schaden steigt mit der Rüstung, Angriffstempo sinkt', () => {
+      const env = makeEnv('warrior');
+      const as0 = env.player.getAttackSpeedMultiplier();
+      const d0 = env.player.getDamageMultiplier();
+      pick(env, 'warrior', 'protection', 'wp_armorStrike');
+      env.fx._recomputeDynamic();
+      assert(env.player.getAttackSpeedMultiplier() < as0, 'Angriffstempo');
+      assert(env.player.getDamageMultiplier() > d0 * (1 + Math.min(120, env.player.getArmor()) * 0.005) - 0.01, 'Schaden aus Rüstung');
+    });
+
+    test('Berserker – Blutsturm und Endlose Wut', () => {
+      const env = makeEnv('warrior');
+      pick(env, 'warrior', 'berserker', 'wb_bloodStorm');
+      const t = enemy(env, 500, 0), n = enemy(env, 540, 0);
+      for (let k = 0; k < 5; k++) env.combat.dealDamage(t, 1, O({ effects: { bleed: { dps: 5, duration: 5 } } }));
+      assert(n.hp < n.maxHp, 'Blutsturm platzt nicht');
+      const env2 = makeEnv('warrior');
+      pick(env2, 'warrior', 'berserker', 'wb_endlessRage');
+      env2.skillTree.slots.fill(null);
+      env2.skillTree.equip('berserk', 0);
+      env2.abilities.tryCast(0, { x: 0, y: 0 });
+      const rem = env2.abilities.buffs[0].remaining;
+      for (let k = 0; k < 3; k++) env2.combat.dealDamage(enemy(env2, 600, k * 40, 'goblin', 1), 10, O());
+      near(env2.abilities.buffs[0].remaining, rem + 1.5, 1e-6, 'Verlängerung');
+    });
+
+    test('Berserker – Rasende Klingen: Treffer stapeln Angriffstempo', () => {
+      const env = makeEnv('warrior');
+      pick(env, 'warrior', 'berserker', 'wb_frenziedBlades');
+      const as0 = env.player.getAttackSpeedMultiplier();
+      const t = enemy(env, 500, 0);
+      for (let k = 0; k < 12; k++) env.combat.dealDamage(t, 1, O());
+      env.fx.update(DT);
+      near(env.player.getAttackSpeedMultiplier(), as0 * 1.5, as0 * 0.01, 'bis +50 %');
+    });
+
+    // =================== Waldläufer ===================
+
+    test('Treffsicherheit – Sturmköcher und Meisterschuss', () => {
+      const env = makeEnv('ranger');
+      pick(env, 'ranger', 'marksman', 'rm_stormQuiver');
+      const before = () => env.combat.projectiles.active.length;
+      for (let k = 0; k < 4; k++) env.combat.performAttack(env.player);
+      const b4 = before();
+      env.combat.performAttack(env.player);
+      assert(before() - b4 >= 5 + 1, 'kein Pfeilfächer');
+      const env2 = makeEnv('ranger');
+      pick(env2, 'ranger', 'marksman', 'rm_masterShot');
+      for (let k = 0; k < 10; k++) env2.combat.performAttack(env2.player);
+      const master = env2.combat.projectiles.active.filter((p) => p.kind === 'preciseArrow' && p.guaranteedCrit && p.pierce === -1);
+      assert(master.length === 1, 'Meisterschuss fehlt');
+    });
+
+    test('Treffsicherheit – Tödliche Serie: Krits stapeln Krit-Schaden', () => {
+      const env = makeEnv('ranger');
+      pick(env, 'ranger', 'marksman', 'rm_deadlyStreak');
+      const cm0 = env.player.getCritMultiplier();
+      const t = enemy(env, 500, 0);
+      for (let k = 0; k < 10; k++) env.combat.dealDamage(t, 1, O({ guaranteedCrit: true }));
+      env.fx.update(DT);
+      near(env.player.getCritMultiplier(), cm0 + 8 * 0.06, 1e-6, 'Serie');
+    });
+
+    test('Fallensteller – Kettenreaktion, Pestbringer, Fallenmeister', () => {
+      const env = makeEnv('ranger');
+      pick(env, 'ranger', 'trapper', 'rt_chainReaction');
+      const a = enemy(env, 500, 0, 'goblin', 5), b = enemy(env, 560, 0, 'goblin', 5), c = enemy(env, 620, 0);
+      env.combat.dealDamage(a, 50, O({ splash: true }));
+      tick(env, 0.2, { playerUpdate: false });
+      assert(!b.alive && c.hp < c.maxHp, 'keine Kettenreaktion');
+      const env2 = makeEnv('ranger');
+      pick(env2, 'ranger', 'trapper', 'rt_plagueBringer');
+      const src = enemy(env2, 500, 0, 'goblin', 5), nb = enemy(env2, 560, 0);
+      src.applyStatus({ poison: { dps: 5, duration: 5 } });
+      env2.combat.dealDamage(src, 50, O());
+      tick(env2, 0.1, { playerUpdate: false });
+      assert(nb.poisonTime > 0, 'Gift springt nicht über');
+      const env3 = makeEnv('ranger');
+      pick(env3, 'ranger', 'trapper', 'rt_trapMaster');
+      env3.skillTree.slots.fill(null);
+      env3.skillTree.equip('explosiveArrow', 0);
+      env3.abilities.tryCast(0, { x: env3.player.x + 200, y: env3.player.y });
+      assert(env3.fx.traps.active.some((t) => t.kind === 'masterTrap'), 'keine Falle am Zielort');
+    });
+
+    test('Fallensteller – Minenfeld: alle 4 s eine Mine, höchstens 5', () => {
+      const env = makeEnv('ranger');
+      pick(env, 'ranger', 'trapper', 'rt_chainReaction', { 3: 'rt_minefield' });
+      tick(env, 25, { playerUpdate: false });
+      assert(env.fx.traps.active.filter((t) => t.kind === 'mine').length === 5, 'Minen: ' + env.fx.traps.active.length);
+    });
+
+    test('Wildnis – Wirbelsturm, Elementarköcher, Ruhelos', () => {
+      const env = makeEnv('ranger');
+      pick(env, 'ranger', 'wild', 'rw_whirlwind');
+      for (let i = 0; i < 400; i++) { env.player.x += 5; env.fx.update(DT); }
+      assert(env.fx.hasBuff('tornadoReady'), 'Wind nicht voll');
+      env.combat.performAttack(env.player);
+      assert(env.combat.projectiles.active.some((p) => p.kind === 'piercingArrow' && p.radius === 16) && !env.fx.hasBuff('tornadoReady'), 'kein Tornado-Pfeil');
+      const env2 = makeEnv('ranger');
+      pick(env2, 'ranger', 'wild', 'rw_elementQuiver');
+      const t = enemy(env2, 500, 0), n = enemy(env2, 540, 0);
+      env2.combat.dealDamage(t, 1, O());
+      assert(t.burnTime > 0, '1. Treffer: Brennen');
+      env2.combat.dealDamage(t, 1, O());
+      assert(t.slowTime > 0, '2. Treffer: Frost');
+      env2.combat.dealDamage(t, 1, O());
+      assert(t.poisonTime > 0 && n.hp < n.maxHp, '3. Treffer: Gift + Explosion');
+      const env3 = makeEnv('ranger');
+      pick(env3, 'ranger', 'wild', 'rw_restless');
+      for (let i = 0; i < 400; i++) { env3.player.x += 3; env3.fx.update(DT); }
+      assert(env3.fx.hudItems().stacks[0].count >= 6, 'Ruhelos stapelt nicht');
+    });
+
+    // =================== Nekromant ===================
+
+    // Diener sofort auf das Spielfeld (wie nach Schattenruf), ohne Seelen zu brauchen
+    const raise = (env, n, id = 'goblin') => {
+      for (let k = 0; k < n; k++) { const e = enemy(env, 200 + k * 30, 300, id, 1); e.alive = false; env.summons.raiseFrom(e, 20, 1); }
+    };
+
+    test('Fluchfeld verflucht (Grundlage für Herrscher-Talente)', () => {
+      const env = makeEnv('necromancer');
+      const t = enemy(env, 200, 0);
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('curseField', 0);
+      env.abilities.tryCast(0, { x: t.x, y: t.y });
+      tick(env, 0.5, { playerUpdate: false });
+      assert(t.hasStatus('curse'), 'nicht verflucht');
+    });
+
+    test('Armee – Opfergabe: alle Diener explodieren, heilen und schaden', () => {
+      const env = makeEnv('necromancer');
+      pick(env, 'necromancer', 'army', 'na_endless', { 3: 'na_offering' });
+      assert(env.skillTree.isUnlocked('sacrifice'), 'Opfergabe nicht freigeschaltet');
+      raise(env, 3);
+      const target = enemy(env, 230, 300);
+      env.player.hp = env.player.maxHp * 0.5;
+      const hp0 = env.player.hp;
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('sacrifice', 0);
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) === 'ok', 'nicht gewirkt');
+      assert(env.summons.count('servant') === 0 && env.player.hp > hp0 && target.hp < target.maxHp, 'Opfergabe wirkt nicht');
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) !== 'ok', 'ohne Diener gewirkt');
+    });
+
+    test('Armee – Seelenschmiede: jeder 10. Diener ruft einen Schattenkoloss; Hauptmann nur einmal', () => {
+      const env = makeEnv('necromancer');
+      pick(env, 'necromancer', 'army', 'na_forge', { 3: 'na_captain' });
+      raise(env, 10);
+      const colossi = env.summons.active.filter((s) => s.def.name === 'Schattenkoloss').length;
+      const captains = env.summons.active.filter((s) => s.tag === 'captain').length;
+      assert(colossi === 1, 'Kolosse: ' + colossi);
+      assert(captains === 1, 'Hauptleute: ' + captains);
+    });
+
+    test('Armee – Endlose Armee und Legion: dauerhafte Diener, Maximum abgerundet', () => {
+      const env = makeEnv('necromancer');
+      const max0 = env.skillTree.getAbilityStats('shadowCall').maxMinions;
+      pick(env, 'necromancer', 'army', 'na_endless'); // Aufbau enthält auch 5 Punkte Legion (+2)
+      const s = env.skillTree.getAbilityStats('shadowCall');
+      near(s.maxMinions, max0 + 2 - 1, 1e-9, 'Maximum (Legion +2, Endlose Armee −1)');
+      assert(s.duration > 1e6, 'Dauer ' + s.duration);
+      const env2 = makeEnv('necromancer');
+      fill(env2, tree('necromancer', 'army'), 0, { 5: 'na_flood' }); // E3: 5 Punkte Legion, ohne Endlose Armee
+      near(env2.skillTree.getAbilityStats('shadowCall').maxMinions, max0 + 2, 1e-9, 'Legion +2');
+    });
+
+    test('Schattenkrieger – Einsamer Schatten: keine Diener, Schaden je freiem Platz, Seelen heilen', () => {
+      const env = makeEnv('necromancer');
+      const d0 = env.player.getDamageMultiplier();
+      pick(env, 'necromancer', 'shadowWarrior', 'nw_lone');
+      raise(env, 1);
+      assert(env.summons.count('servant') === 0, 'Diener trotz Einsamer Schatten');
+      env.fx._recomputeDynamic();
+      const slots = Math.floor(env.skillTree.getAbilityStats('shadowCall').maxMinions);
+      assert(env.player.getDamageMultiplier() > d0 * (1 + 0.04 * slots) * 0.99, 'Schaden je freiem Platz');
+      env.player.hp = env.player.maxHp * 0.5;
+      const e = enemy(env, 5, 0, 'goblin', 1);
+      e.alive = false;
+      env.summons.onEnemyKilled(e);
+      const hp = env.player.hp;
+      env.summons.update(DT);
+      assert(env.player.hp > hp, 'Seele heilt nicht');
+    });
+
+    test('Schattenkrieger – Schattentanz und Doppelschritt', () => {
+      const env = makeEnv('necromancer');
+      pick(env, 'necromancer', 'shadowWarrior', 'nw_dance', { 3: 'nw_double' });
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('shadowStep', 0);
+      assert(env.abilities.tryCast(0, { x: env.player.x + 100, y: env.player.y }) === 'ok', '1. Schritt');
+      tick(env, 0.3, { playerUpdate: false });
+      assert(env.abilities.tryCast(0, { x: env.player.x + 100, y: env.player.y }) === 'ok', '2. Aufladung');
+      assert(env.summons.active.some((s) => s.def.name === 'Schattenklon'), 'kein Schattenklon');
+      const cd = env.abilities.cooldownFor('shadowStep');
+      env.combat.dealDamage(enemy(env, 500, 0), 1, O({ guaranteedCrit: true }));
+      near(env.abilities.cooldownFor('shadowStep'), Math.max(0, cd - 1), 1e-9, 'Krit verkürzt');
+    });
+
+    test('Herrscher – Schwächefluch, Würgegriff, Verdammnis, Seelenkrone', () => {
+      const env = makeEnv('necromancer');
+      pick(env, 'necromancer', 'ruler', 'nr_crown', { 1: 'nr_weakness', 3: 'nr_damnation' });
+      const t = enemy(env, 100, 0);
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('rulersHand', 0);
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      assert(t.hasStatus('weakness') && t.markDealt < 1, 'Schwächefluch');
+      const souls0 = env.summons.souls.active.length;
+      const c = enemy(env, 400, 0, 'goblin', 1);
+      c.applyMark({ id: 'curse', duration: 5, taken: 1, dealt: 1 });
+      env.combat.dealDamage(c, 10, O());
+      tick(env, 0.05, { playerUpdate: false });
+      assert(env.summons.souls.active.length >= souls0 + 2, 'keine zusätzliche Seele');
+      const crown = env.fx.hudItems().stacks.find((s) => s.id === 'crown');
+      const c0 = crown.count; // der verfluchte Gegner oben war schon ein Kill
+      for (let k = 0; k < 3; k++) env.combat.dealDamage(enemy(env, 600, k * 40, 'goblin', 1), 10, O());
+      assert(crown.count === c0 + 3, 'Seelenkrone: ' + crown.count);
+      const near1 = enemy(env, 40, 0);
+      env.player.takeDamage(10);
+      assert(crown.count === c0 + 2 && near1.hp < near1.maxHp, 'Seele explodiert nicht');
+      const env2 = makeEnv('necromancer');
+      pick(env2, 'necromancer', 'ruler', 'nr_crown', { 1: 'nr_choke' });
+      const p2 = enemy(env2, 150, 0);
+      p2.speed = 0;
+      env2.skillTree.slots.fill(null);
+      env2.skillTree.equip('rulersHand', 0);
+      env2.abilities.tryCast(0, { x: 0, y: 0 });
+      tick(env2, 0.2, { playerUpdate: false });
+      assert(p2.x < env2.player.x + 150, 'Würgegriff zieht nicht');
+    });
+
+    // =================== Bestienzähmer ===================
+
+    test('Rudel – Zwillingsbestie, Uralte Bestie, Rudelsturm', () => {
+      const env = makeEnv('beastmaster');
+      pick(env, 'beastmaster', 'pack', 'bp_ancient', { 3: 'bp_twin' });
+      tick(env, 0.2, { playerUpdate: false });
+      assert(env.summons.count('beast') === 2, 'Bestien: ' + env.summons.count('beast'));
+      for (let k = 0; k < 4; k++) env.combat.dealDamage(enemy(env, 600, k * 40, 'goblin', 1), 10, O());
+      env.fx.update(DT);
+      near(env.player._talent('beastScale'), 0.2, 1e-9, 'Bestie wächst');
+      env.fx.onWaveEnd();
+      env.fx.update(DT);
+      assert(env.player._talent('beastScale') === 0, 'schrumpft nicht');
+      const env2 = makeEnv('beastmaster');
+      pick(env2, 'beastmaster', 'pack', 'bp_packStorm');
+      tick(env2, 15.05, { playerUpdate: false });
+      assert(env2.summons.count('conjured') === 5, 'Rudelsturm: ' + env2.summons.count('conjured'));
+    });
+
+    test('Rudel – Schutzinstinkt holt die Bestie und betäubt', () => {
+      const env = makeEnv('beastmaster');
+      pick(env, 'beastmaster', 'pack', 'bp_ancient', { 1: 'bp_instinct' });
+      tick(env, 0.1, { playerUpdate: false });
+      const b = env.summons.beast();
+      b.x += 600;
+      const foe = enemy(env, 60, 0);
+      env.player.hp = env.player.maxHp * 0.41;
+      env.player.takeDamage(env.player.maxHp * 0.5); // Rüstung auf Stufe 90 schluckt viel
+      assert(Math.hypot(b.x - env.player.x, b.y - env.player.y) < 120 && foe.stunTime > 0, 'Schutzinstinkt');
+    });
+
+    test('Jagd – Beute markieren: Bestie +25 % an markierten Zielen; Tödliches Gespann', () => {
+      const env = makeEnv('beastmaster');
+      pick(env, 'beastmaster', 'hunt', 'bh_duo', { 1: 'bh_mark' });
+      const t = enemy(env, 400, 0);
+      const ally = O({ noProc: true, source: 'ally', allyKind: 'beast', critChance: 0 });
+      const before = env.combat.dealDamage(t, 100, ally);
+      env.combat.dealDamage(t, 1, O()); // Normalangriff markiert
+      assert(t.hasStatus('prey'), 'nicht markiert');
+      near(env.combat.dealDamage(t, 100, ally), before * 1.25, 1, 'Bestie gegen Beute');
+      const m = env.fx.hudItems().meters.find((x) => x.id === 'duo');
+      assert(m && m.value < 4, 'Gespann-Anzeige');
+    });
+
+    test('Jagd – Jagdhorn: 20 Kills, dann Wut für Bestie und Wölfe', () => {
+      const env = makeEnv('beastmaster');
+      pick(env, 'beastmaster', 'hunt', 'bh_horn');
+      const b0 = env.player._talent('beastDamage');
+      for (let k = 0; k < 20; k++) env.combat.dealDamage(enemy(env, 600, (k % 10) * 30, 'goblin', 1), 10, O());
+      env.fx.update(DT);
+      near(env.player._talent('beastDamage'), b0 + 0.5, 1e-9, 'Wut');
+    });
+
+    test('Urinstinkt – Bestienform (Verwandlung), Blutmond (Heilung aus Blutungen), Urschrei (Rückstoß)', () => {
+      const env = makeEnv('beastmaster');
+      pick(env, 'beastmaster', 'primal', 'bu_beastForm');
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('beastForm', 0);
+      const normal = env.player.getBasicAttack();
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      env.abilities.update(DT, { x: 0, y: 0 });
+      assert(env.player.getBasicAttack() !== normal && env.player.buffs.transformScale > 1, 'keine Verwandlung');
+      const env2 = makeEnv('beastmaster');
+      pick(env2, 'beastmaster', 'primal', 'bu_bloodMoon', { 1: 'bu_roar' });
+      const t = enemy(env2, 500, 0);
+      for (let k = 0; k < 3; k++) env2.combat.dealDamage(t, 1, O({ effects: { bleed: { dps: 20, duration: 5 } } }));
+      assert(t.bleedStacks === 3, 'Blutung stapelt nicht');
+      env2.player.hp = env2.player.maxHp * 0.5;
+      const hp = env2.player.hp;
+      tick(env2, 0.5, { playerUpdate: false });
+      assert(env2.player.hp > hp, 'Blutmond heilt nicht');
+      const close = env2.sys.spawnEnemy('goblin', env2.player.x + 80, env2.player.y, S1);
+      close.speed = 0;
+      tick(env2, 0.1, { playerUpdate: false });
+      const x0 = close.x;
+      env2.skillTree.slots.fill(null);
+      env2.skillTree.equip('sicEm', 0);
+      env2.abilities.tryCast(0, { x: close.x, y: close.y });
+      tick(env2, 0.2, { playerUpdate: false });
+      assert(close.x > x0 + 10 || !close.alive, 'Urschrei schleudert nicht zurück');
+    });
+
+    test('Schutz – Schildstoß stößt Gegner tatsächlich zurück (Rückstoß bei Talent-Treffern)', () => {
+      const env = makeEnv('warrior');
+      pick(env, 'warrior', 'protection', 'wp_retribution', { 3: 'wp_shieldBash' });
+      const e = env.sys.spawnEnemy('orcBrute', env.player.x + 90, env.player.y, S1);
+      e.speed = 0;
+      e.maxHp = e.hp = 1e6;
+      tick(env, 0.6, { playerUpdate: false }); // Erscheinen abwarten
+      const x0 = e.x;
+      env.skillTree.slots.fill(null);
+      env.skillTree.equip('shieldWall', 0);
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      tick(env, 0.2, { playerUpdate: false });
+      assert(e.x > x0 + 10, `kein Rückstoß (${x0.toFixed(0)} → ${e.x.toFixed(0)})`);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

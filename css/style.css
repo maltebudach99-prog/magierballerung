@@ -801,6 +801,46 @@ body:has(#class-select:not(.hidden)) .hud-button:not(#menu-button) { display: no
 .skill-branch h2 { margin: 0; font-size: 17px; }
 .skill-branch p { margin: 2px 0 0; font-size: 13px; }
 
+/* Fähigkeiten & Talente (Patch 0.2): Reiter, Bäume, Ebenen, Detailfeld */
+.skill-tabs, .talent-tree-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.skill-tab { padding: 8px 14px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #c9d1d9; font-weight: 600; min-height: 40px; }
+.skill-tab.active { border-color: #ffd23f; color: #ffd23f; background: #1c2230; }
+.talent-bar { margin: 10px 0 4px; }
+.talent-bar p { margin: 2px 0; }
+.talent-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 12px; }
+.talent-page { min-height: 36px; padding: 4px 12px; }
+.talent-page.active { --skill-color: #ffd23f; }
+.talent-trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.talent-trees.narrow { grid-template-columns: 1fr; margin-top: 8px; }
+.talent-tree { background: #0f141b; border: 1px solid #30363d; border-top: 3px solid var(--skill-color); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.talent-tree > p { margin: 0 0 4px; }
+.talent-tree-head { display: flex; align-items: baseline; gap: 8px; }
+.talent-tree-head strong { flex: 1; font-size: 16px; color: var(--skill-color); }
+.talent-count { color: #ffd23f; font-weight: 700; font-size: 13px; }
+.talent-tier { display: grid; grid-template-columns: 30px 1fr; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid #1d2430; }
+.talent-tier.locked .talent-items { opacity: 0.45; }
+.talent-tier-label { font-weight: 700; color: #8b949e; font-size: 12px; text-align: center; }
+.tier-keystone .talent-tier-label { color: #ff7ad9; }
+.talent-items { display: flex; gap: 6px; flex-wrap: wrap; }
+.talent-lock { grid-column: 2; }
+.talent { display: flex; align-items: center; gap: 6px; flex: 1 1 120px; min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #c9d1d9; text-align: left; font-size: 13px; }
+.talent .talent-icon { font-size: 18px; font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
+.talent .talent-name { flex: 1; }
+.talent .talent-pts { font-size: 12px; color: #8b949e; font-weight: 700; }
+.talent.can { border-color: #5ee08a; }
+.talent.picked { border-color: var(--skill-color); background: #1c2230; color: #fff; box-shadow: 0 0 8px rgba(255, 210, 63, 0.25); }
+.talent.picked .talent-pts { color: #ffd23f; }
+.talent.keystone { border-style: dashed; }
+.talent.keystone.picked { border-style: solid; border-color: #ff7ad9; box-shadow: 0 0 10px rgba(255, 122, 217, 0.35); }
+.talent.selected { outline: 2px solid #ffd23f; outline-offset: 1px; }
+.talent-detail { position: sticky; bottom: 0; margin-top: 12px; padding: 12px; border-radius: 10px; background: #111824; border: 1px solid #30363d; border-left: 4px solid var(--skill-color, #ffd23f); display: flex; flex-direction: column; gap: 6px; }
+.talent-detail p { margin: 0; font-size: 13px; }
+.talent-detail .skill-card-head strong { color: var(--skill-color, #ffd23f); }
+.talent-detail .skill-actions > button { min-width: 48px; min-height: 40px; }
+@media (max-width: 900px) and (min-width: 640px) {
+  .talent { flex-basis: 100%; }
+}
+
 /* Klassenwahl mit 5 Klassen: Karten gleich breit, letzte Reihe zentriert */
 #class-cards { display: flex; flex-wrap: wrap; justify-content: center; }
 #class-cards > .class-card { flex: 0 1 340px; min-width: 280px; }

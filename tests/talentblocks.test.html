@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Talent-Bausteine</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Talent-Bausteine (Patch 0.2, Etappe B)</h1>
+  <p class="note">Jeder Baustein wird mit eigenen Testdaten geprüft – unabhängig von den echten Talentbäumen.</p>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/talents.js"></script>
+  <script src="../js/data/upgrades.js"></script>
+  <script src="../js/data/summons.js"></script>
+  <script src="../js/data/effects.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/upgrades.js"></script>
+  <script src="../js/systems/allyAI.js"></script>
+  <script src="../js/systems/summons.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script src="../js/systems/talents.js"></script>
+  <script src="../js/systems/abilities.js"></script>
+  <script src="../js/systems/talentEffects.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const TD = G.talentData;
+    const AD = G.abilityData;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+
+    // Testbaum: E1 zwei leere Talente, E2 = das zu prüfende Talent (+ 2 leere), restliche Ebenen leer
+    const blank = (id) => ({ id, name: id, icon: '•', text: 'leer', valuePerPoint: 1, perPoint: {} });
+    function makeData(classId, talent) {
+      const filler = (n) => [0, 1, 2].slice(0, n).map((k) => blank(`${talent.id}_f${n}${k}${Math.random()}`));
+      const tree = {
+        id: 'test', name: 'Test', icon: '🧪', description: 'Test',
+        tiers: [[blank(talent.id + '_a'), blank(talent.id + '_b')], [Object.assign({ name: talent.id, icon: '•', text: 'Test' }, talent), ...filler(2)],
+          filler(2), filler(3), filler(2), filler(3)],
+      };
+      const byId = {};
+      tree.tiers.forEach((list, i) => list.forEach((t) => { byId[t.id] = { talent: t, tree, tierIndex: i, classId }; }));
+      return { points: TD.points, tiers: TD.tiers, pages: 2, byClass: { [classId]: [tree] }, byId };
+    }
+
+    // Spielumgebung mit Gegnern, Verbündeten, Fähigkeiten und genau einem Test-Talent (aktiv gewählt)
+    function makeEnv(classId, talent, level = 60) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      for (const id of TD.points.bossIds) progression.bossKills[id] = 1; // 6 Talentpunkte auch auf niedriger Stufe
+      const player = new G.Player(cfg.player, W, H);
+      const data = talent ? makeData(classId, talent) : { points: TD.points, tiers: TD.tiers, pages: 2, byClass: {}, byId: {} };
+      const talents = new G.TalentSystem({ data, progression, classProvider: () => player.classId });
+      const skillTree = new G.SkillTree({ data: AD, progression });
+      skillTree.mods = talents;
+      player.bonusSource = progression;
+      player.skillTree = skillTree;
+      player.talents = talents;
+      skillTree.setClass(classId);
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText() {} });
+      let fx = null;
+      const sys = new G.EnemySystem({ world, player, progression, pickups, showText() {}, callbacks: { onKilled: (e) => fx && fx.onEnemyDeath(e) } });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const summons = new G.SummonSystem({ data: G.summonData, player, combat, enemySystem: sys });
+      const abilities = new G.AbilitySystem({ player, combat, enemySystem: sys, world, skillTree, data: AD });
+      abilities.summons = summons;
+      fx = new G.TalentEffectSystem({ talents, player, combat, abilities, enemySystem: sys, summons });
+      combat.talentFx = fx;
+      combat.onTrail = (trail, x, y) => fx.spawnZone(trail.zone, x, y);
+      combat.onImpact = (imp) => fx.onImpact(imp);
+      player.talentFx = fx;
+      abilities.talentFx = fx;
+      summons.talentFx = fx;
+      if (talent) {
+        const tree = data.byClass[classId][0];
+        for (let k = 0; k < 5; k++) assert(talents.add(tree.tiers[0][0].id), 'Füller');
+        assert(talents.add(talent.id), 'Test-Talent nicht wählbar');
+      }
+      skillTree.sync();
+      player.refreshBonuses(true);
+      fx.update(0);
+      return { world, progression, skillTree, talents, player, combat, sys, abilities, summons, fx };
+    }
+    function enemy(env, dx, dy, id = 'zombie', hp = 1e6) {
+      const e = env.sys.spawnEnemy(id, env.player.x + dx, env.player.y + dy, S1);
+      for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+      e.maxHp = e.hp = hp;
+      e.speed = 0;
+      return e;
+    }
+    function tick(env, seconds, aim) {
+      const a = aim || { x: env.player.x + 200, y: env.player.y };
+      const n = Math.round(seconds / DT);
+      for (let i = 0; i < n; i++) { env.abilities.update(DT, a); env.fx.update(DT); env.sys.update(DT); env.combat.update(DT); env.player.update(DT, { mouse: { leftDown: false }, readMoveAxis: () => ({ x: 0, y: 0 }) }, a, env.combat); }
+    }
+    const O = (extra) => Object.assign({ critChance: 0, critMultiplier: 1.5, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' }, extra || {});
+    function slotOf(env, id) { env.skillTree.slots.fill(null); assert(env.skillTree.equip(id, 0), id + ' nicht belegbar'); return 0; }
+
+    // =================== Entscheidungen 9, 10, 13 und Fehlerbehebung ===================
+
+    test('Entscheidung 9: Schaden über Zeit wächst mit dem Spielerschaden', () => {
+      const env = makeEnv('warrior', null, 50);
+      const e = enemy(env, 600, 0);
+      const mult = env.player.getDamageMultiplier();
+      assert(mult > 1.5, 'Stufe 50 sollte deutlich mehr Schaden geben');
+      env.combat.dealDamage(e, 1, O({ effects: { bleed: { dps: 10, duration: 3 } } }));
+      near(e.bleedDps, 10 * mult, 1e-6, 'Blutung');
+      return `Blutung 10/s → ${e.bleedDps.toFixed(1)}/s auf Stufe 50`;
+    });
+
+    test('Entscheidung 10: Betäubung bricht Boss-Vorwarnungen nicht mehr ab (normale Gegner schon)', () => {
+      const env = makeEnv('warrior', null, 10);
+      const boss = env.sys.spawnEnemy('boneKing', env.player.x + 500, env.player.y, S1);
+      const mob = enemy(env, -500, 0, 'goblin');
+      for (const e of [boss, mob]) { e.state = 'windup'; e.action = e.def.attack; e.stateTime = 1; }
+      boss.applyStatus({ stun: { duration: 1 } });
+      mob.applyStatus({ stun: { duration: 1 } });
+      assert(boss.state === 'windup' && boss.stunTime > 0, 'Boss-Vorwarnung abgebrochen');
+      assert(mob.state === 'move', 'normaler Gegner nicht unterbrochen');
+    });
+
+    test('Entscheidung 13: Lebensraub nur aus eigenen Treffern, nicht von Verbündeten', () => {
+      const env = makeEnv('warrior', null, 10);
+      env.player.buffs.lifesteal = 0.5;
+      env.player.hp = 10;
+      const e = enemy(env, 600, 0);
+      env.combat.dealDamage(e, 100, O({ noProc: true, source: 'ally', allyKind: 'beast' }));
+      assert(env.player.hp === 10, 'Verbündeter heilt per Lebensraub');
+      env.combat.dealDamage(e, 100, O());
+      assert(env.player.hp > 10, 'eigener Treffer heilt nicht');
+    });
+
+    test('Fehlerbehebung: nach „Fass!“ lösen Fähigkeiten wieder Effekte aus (noProc wird zurückgesetzt)', () => {
+      const env = makeEnv('beastmaster', null, 30);
+      const o = env.abilities._fillOpts(env.skillTree.getAbilityStats('spearThrow'));
+      o.noProc = true; // so hat commandBeast das gemeinsame Objekt hinterlassen
+      const o2 = env.abilities._fillOpts(env.skillTree.getAbilityStats('spearThrow'));
+      assert(o2.noProc === false && o2.source === 'ability' && o2.abilityId === 'spearThrow', JSON.stringify({ noProc: o2.noProc, source: o2.source }));
+    });
+
+    // =================== Bedingter Schaden / Krit / Werte ===================
+
+    test('Bedingter Schaden gegen Zustand, Krit gegen Zustand, Element-Schaden', () => {
+      const env = makeEnv('warrior', {
+        id: 't_cond', damageMods: [{ if: { targetStatus: 'burn' }, mult: 1.5 }],
+        critMods: [{ if: { targetStatus: 'slow' }, add: 1 }], stats: { fireDamage: 0.5 },
+      });
+      const a = enemy(env, 600, 0), b = enemy(env, -600, 0);
+      a.applyStatus({ burn: { dps: 1, duration: 9 } });
+      near(env.combat.dealDamage(a, 100, O()), 150, 1, 'gegen Brennende');
+      near(env.combat.dealDamage(b, 100, O()), 100, 1, 'ohne Zustand');
+      b.applyStatus({ slow: { factor: 0.5, duration: 9 } });
+      near(withRandom(0.99, () => env.combat.dealDamage(b, 100, O())), 150, 1, 'Krit gegen Verlangsamte');
+      near(env.combat.dealDamage(a, 100, O({ element: 'fire' })), 225, 1, 'Feuerschaden');
+    });
+
+    test('Laufende Werte: Stillstand gibt Schadensminderung, Bewegung beendet sie', () => {
+      const env = makeEnv('warrior', { id: 't_stand', conditional: [{ if: { standing: 1 }, stats: { damageTaken: -0.5 } }] });
+      const before = env.player.takeDamage(100);
+      env.player.hp = env.player.maxHp;
+      tick(env, 1.2);
+      const standing = env.player.takeDamage(100);
+      near(standing, before * 0.5, 0.01, 'Stillstand');
+      env.player.x += 50;
+      env.fx.update(DT);
+      env.player.hp = env.player.maxHp;
+      near(env.player.takeDamage(100), before, 0.01, 'nach Bewegung');
+    });
+
+    test('Laufende Werte nach Maß: +Schaden je fehlende 10 % Leben (gedeckelt)', () => {
+      const env = makeEnv('warrior', { id: 't_scale', conditional: [{ stats: { damage: 0.04 }, scale: { by: 'missingHp', per: 0.1, max: 10 } }] });
+      const full = env.player.getDamageMultiplier();
+      env.player.hp = env.player.maxHp * 0.5;
+      env.fx._recomputeDynamic();
+      near(env.player.getDamageMultiplier(), full / 1 * (1 + 0.2) , full * 0.01, '50 % Leben → +20 %');
+    });
+
+    // =================== Gegner: Stapel, Markierungen, eingefroren ===================
+
+    test('Stapelbare Zustände: Brennen bis 3×, Anzeige der Stapel', () => {
+      const env = makeEnv('warrior', { id: 't_stack', stats: { burnStacks: 3 } }, 1);
+      const e = enemy(env, 600, 0);
+      const dmg = env.player.getDamageMultiplier();
+      for (let k = 0; k < 5; k++) env.combat.dealDamage(e, 1, O({ effects: { burn: { dps: 10, duration: 5 } } }));
+      assert(e.burnStacks === 3, 'Stapel ' + e.burnStacks);
+      near(e.burnDps, 30 * dmg, 1e-6, 'dps × Stapel');
+      assert(e.hasStatus('burn'));
+    });
+
+    test('Markierung/Fluch: mehr erlittener Schaden, weniger verursachter Schaden, läuft ab', () => {
+      const env = makeEnv('warrior', null, 1);
+      const e = enemy(env, 600, 0);
+      env.combat.dealDamage(e, 1, O({ effects: { mark: { id: 'curse', duration: 2, taken: 1.5, dealt: 0.5, color: '#8f6bff' } } }));
+      assert(e.hasStatus('curse') && e.hasStatus('marked'), 'Markierung fehlt');
+      near(env.combat.dealDamage(e, 100, O()), 150, 1, 'erlittener Schaden');
+      assert(e.markDealt === 0.5, 'verursachter Schaden');
+      tick(env, 2.2);
+      assert(!e.hasStatus('curse') && e.markTaken === 1 && e.markDealt === 1, 'läuft nicht ab');
+    });
+
+    test('Eingefroren: Betäubung durch Eis ist erkennbar', () => {
+      const env = makeEnv('warrior', null, 1);
+      const a = enemy(env, 600, 0), b = enemy(env, -600, 0);
+      env.combat.dealDamage(a, 1, O({ element: 'ice', effects: { stun: { duration: 1 } } }));
+      env.combat.dealDamage(b, 1, O({ effects: { stun: { duration: 1 } } }));
+      assert(a.hasStatus('frozen') && !b.hasStatus('frozen'), 'eingefroren');
+    });
+
+    // =================== Auslöser ===================
+
+    test('Gegnertod mit Zustand: brennende Gegner explodieren (Ketten pro Tick begrenzt)', () => {
+      const env = makeEnv('warrior', { id: 't_death', effects: [{ on: 'enemyDeath', if: { targetStatus: 'burn' }, do: { type: 'explode', radius: 120, damage: 40 } }] }, 1);
+      const victim = enemy(env, 600, 0, 'goblin', 5);
+      const near1 = enemy(env, 660, 0);
+      victim.applyStatus({ burn: { dps: 1, duration: 5 } });
+      env.combat.dealDamage(victim, 100, O());
+      tick(env, 0.1);
+      assert(near1.hp < near1.maxHp, 'keine Explosion');
+      const other = enemy(env, -600, 0, 'goblin', 5);
+      env.combat.dealDamage(other, 100, O());
+      const hp = near1.hp;
+      tick(env, 0.1);
+      assert(near1.hp === hp, 'Gegner ohne Brennen explodiert');
+    });
+
+    test('Getötet durch Explosion (Kettenreaktion) und Übertragen von Gift beim Tod', () => {
+      const env = makeEnv('warrior', { id: 't_spread', effects: [{ on: 'enemyDeath', if: { targetStatus: 'poison' }, do: { type: 'spreadStatus', status: 'poison', count: 2, radius: 200 } }] }, 1);
+      const src = enemy(env, 600, 0, 'goblin', 5);
+      const n1 = enemy(env, 650, 0), n2 = enemy(env, 600, 60), far = enemy(env, -600, 0);
+      src.applyStatus({ poison: { dps: 7, duration: 5 } });
+      env.combat.dealDamage(src, 100, O({ splash: true }));
+      assert(src.lastHitSplash, 'Explosionstreffer nicht markiert');
+      tick(env, 0.1);
+      assert(n1.poisonTime > 0 && n2.poisonTime > 0 && !(far.poisonTime > 0), 'Gift nicht übertragen');
+    });
+
+    test('Zähler pro Ziel: 3× verlangsamt in 4 s → eingefroren', () => {
+      const env = makeEnv('warrior', { id: 't_nullpt', effects: [{ on: 'statusApplied', perTarget: { status: 'slow', count: 3, window: 4 }, do: { type: 'status', effects: { stun: { duration: 1.5, freeze: true } } } }] }, 1);
+      const e = enemy(env, 600, 0);
+      const slow = O({ effects: { slow: { factor: 0.7, duration: 1 } } });
+      env.combat.dealDamage(e, 1, slow);
+      env.combat.dealDamage(e, 1, slow);
+      assert(!e.hasStatus('frozen'), 'zu früh');
+      env.combat.dealDamage(e, 1, slow);
+      assert(e.hasStatus('frozen'), 'nicht eingefroren');
+    });
+
+    test('Erlittener Treffer mit Angreifer (Dornen), Lebensschwelle (einmal bis zum Erholen)', () => {
+      const env = makeEnv('warrior', { id: 't_hurt', effects: [
+        { on: 'hurt', if: { categories: ['normal'] }, do: { type: 'status', effects: { slow: { factor: 0.5, duration: 2 } } } },
+        { on: 'hpBelow', threshold: 0.3, do: { type: 'heal', fraction: 0.25 } },
+      ] }, 10);
+      const att = enemy(env, 30, 0, 'goblin');
+      env.player.takeDamage(10, null, att);
+      assert(att.slowTime > 0, 'Angreifer nicht verlangsamt');
+      env.player.hp = env.player.maxHp * 0.35;
+      env.player.takeDamage(env.player.maxHp * 0.1);
+      const healed = env.player.hp;
+      assert(healed > env.player.maxHp * 0.4, 'keine Heilung unter 30 %');
+      env.player.hp = env.player.maxHp * 0.2;
+      env.player.takeDamage(1);
+      assert(env.player.hp < env.player.maxHp * 0.25, 'Schwelle ohne Erholung erneut ausgelöst');
+      env.player.hp = env.player.maxHp;
+      tick(env, 0.1);
+      env.player.hp = env.player.maxHp * 0.31;
+      env.player.takeDamage(env.player.maxHp * 0.05);
+      assert(env.player.hp > env.player.maxHp * 0.4, 'nach Erholung nicht wieder bereit');
+    });
+
+    test('Rettung bei tödlichem Treffer: 1× pro Welle, danach erst nach Wellenstart', () => {
+      const env = makeEnv('warrior', { id: 't_phoenix', effects: [{ on: 'lethal', oncePerWave: true, do: [{ type: 'revive', hp: 0.3, invuln: 0.5 }, { type: 'nova', radius: 100, damage: 50 }] }] }, 10);
+      env.player.takeDamage(1e9);
+      assert(!env.player.dead && Math.abs(env.player.hp - env.player.maxHp * 0.3) < 1, 'nicht gerettet');
+      env.player.passiveInvuln = 0;
+      env.player.takeDamage(1e9);
+      assert(env.player.dead, 'zweimal pro Welle gerettet');
+      env.player.revive();
+      env.fx.onWaveStart();
+      env.player.takeDamage(1e9);
+      assert(!env.player.dead, 'nach Wellenstart nicht wieder bereit');
+    });
+
+    test('Unbeugsam: kann für die Dauer nicht unter 1 Leben fallen', () => {
+      const env = makeEnv('warrior', { id: 't_undying', effects: [{ on: 'lethal', oncePerWave: true, do: { type: 'undying', duration: 2 } }] }, 10);
+      env.player.takeDamage(1e9);
+      env.player.takeDamage(1e9);
+      assert(!env.player.dead && env.player.hp >= 1, 'gestorben');
+      tick(env, 2.2);
+      env.player.takeDamage(1e9);
+      assert(env.player.dead, 'Unbeugsam endet nicht');
+    });
+
+    test('Takt (alle X s) + Schild fängt Schaden ab und läuft ab', () => {
+      const env = makeEnv('warrior', { id: 't_shield', effects: [{ on: 'interval', every: 1, do: { type: 'shield', fraction: 0.5, duration: 2 } }] }, 10);
+      tick(env, 1.05);
+      assert(env.player.shield > 0, 'kein Schild');
+      const hp = env.player.hp;
+      env.player.takeDamage(10);
+      assert(env.player.hp === hp, 'Schild fängt nicht ab');
+    });
+
+    test('Manaschild: Teil des Schadens geht vom Mana ab', () => {
+      const env = makeEnv('mage', { id: 't_mshield', stats: { manaShield: 0.5 } }, 10);
+      const mana = env.player.mana;
+      const hp = env.player.hp;
+      const dealt = env.player.takeDamage(40);
+      assert(env.player.mana < mana, 'kein Mana abgezogen');
+      near(hp - env.player.hp, dealt, 1e-9, 'Leben');
+      near(mana - env.player.mana, dealt, 1e-9, '50 % vom Mana');
+    });
+
+    test('Ladeanzeige: 3 Kills füllen sie, dann Nova; Anzeige im HUD', () => {
+      const env = makeEnv('warrior', { id: 't_meter', meters: [{ id: 'horn', label: 'Horn', max: 3, gain: { on: 'kill', amount: 1 }, onFull: { type: 'nova', radius: 150, damage: 30 } }] }, 1);
+      const bystander = enemy(env, 50, 0);
+      for (let k = 0; k < 2; k++) env.combat.dealDamage(enemy(env, 600, k * 40, 'goblin', 1), 10, O());
+      assert(env.fx.hudItems().meters[0].value === 2 && bystander.hp === bystander.maxHp, 'zu früh');
+      env.combat.dealDamage(enemy(env, 600, 90, 'goblin', 1), 10, O());
+      assert(bystander.hp < bystander.maxHp && env.fx.hudItems().meters[0].value === 0, 'Nova nicht ausgelöst');
+    });
+
+    test('Ladeanzeige mit Zeitablauf (Vergeltung): erlittener Schaden lädt, nach 1 s Explosion mit dem Wert', () => {
+      const env = makeEnv('warrior', { id: 't_retal', meters: [{ id: 'ret', max: 1e9, gain: { on: 'hurt', ofDamage: 1 }, timeout: 1, onTimeout: { type: 'nova', radius: 150, fromValue: 1 } }] }, 1);
+      const e = enemy(env, 60, 0);
+      env.player.takeDamage(20);
+      tick(env, 1.1);
+      assert(e.hp < e.maxHp, 'keine Vergeltung');
+    });
+
+    test('Stapel am Spieler: durch Bewegung (Ruhelos), Zurücksetzen beim Stehenbleiben', () => {
+      const env = makeEnv('warrior', { id: 't_rest', stacks: { id: 'rest', on: 'moving', max: 5, perStack: { attackSpeed: 0.02 }, resetOn: 'standing' } }, 1);
+      const as0 = env.player.getAttackSpeedMultiplier();
+      for (let i = 0; i < 200; i++) { env.player.x += 2; env.fx.update(DT); }
+      assert(env.fx.hudItems().stacks[0].count >= 3, 'keine Stapel ' + env.fx.hudItems().stacks[0].count);
+      assert(env.player.getAttackSpeedMultiplier() > as0, 'kein Tempo');
+      for (let i = 0; i < 5; i++) env.fx.update(DT);
+      assert(env.fx.hudItems().stacks[0].count === 0, 'nicht zurückgesetzt');
+    });
+
+    test('Stapel: Krit-Serie, Nicht-Krit setzt zurück', () => {
+      const env = makeEnv('warrior', { id: 't_crits', stacks: { id: 'cs', on: 'crit', max: 8, perStack: { critDamage: 0.06 }, resetOn: 'nonCrit' } }, 1);
+      const e = enemy(env, 600, 0);
+      for (let k = 0; k < 4; k++) env.combat.dealDamage(e, 1, O({ guaranteedCrit: true }));
+      assert(env.fx.hudItems().stacks[0].count === 4);
+      env.combat.dealDamage(e, 1, O());
+      assert(env.fx.hudItems().stacks[0].count === 0, 'Nicht-Krit setzt nicht zurück');
+    });
+
+    test('Stärkung aus Talent (z. B. nach Kill +Tempo, stapelbar) und Verlängern einer Fähigkeits-Stärkung', () => {
+      const env = makeEnv('warrior', { id: 't_buff', effects: [
+        { on: 'kill', do: [{ type: 'buff', id: 'hunt', stats: { moveSpeed: 0.1 }, duration: 3, maxStacks: 3 }, { type: 'extendBuff', ability: 'berserk', seconds: 0.5, max: 1 }] },
+      ] }, 30);
+      const sp = env.player.getMoveSpeed();
+      slotOf(env, 'berserk');
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      const rem = env.abilities.buffs[0].remaining;
+      for (let k = 0; k < 4; k++) env.combat.dealDamage(enemy(env, 600, k * 40, 'goblin', 1), 10, O());
+      assert(env.player.getMoveSpeed() > sp * 1.25, 'Stärkung stapelt nicht');
+      near(env.abilities.buffs[0].remaining, rem + 1, 1e-9, 'Verlängerung (max. +1 s)');
+      tick(env, 3.2);
+      near(env.player.getMoveSpeed(), sp, 1e-6, 'Stärkung läuft nicht ab');
+    });
+
+    test('Wirken: „jede 5. Fähigkeit“, Abklingzeit einer bestimmten Fähigkeit verkürzen', () => {
+      const env = makeEnv('warrior', { id: 't_cast', effects: [
+        { on: 'cast', every: 2, do: { type: 'nova', radius: 150, damage: 10 } },
+        { on: 'crit', do: { type: 'reduceCooldowns', ability: 'heavySlash', seconds: 1 } },
+      ] }, 30);
+      const e = enemy(env, 60, 0);
+      slotOf(env, 'shieldWall');
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      const hp = e.hp;
+      env.abilities.cooldowns.shieldWall = 0;
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      assert(e.hp < hp, 'jede 2. Fähigkeit löst nicht aus');
+      env.abilities.cooldowns.heavySlash = 3;
+      env.abilities.cooldowns.whirlwind = 3;
+      env.combat.dealDamage(enemy(env, 600, 0), 1, O({ guaranteedCrit: true }));
+      assert(env.abilities.cooldowns.heavySlash === 2 && env.abilities.cooldowns.whirlwind === 3, 'falsche Abklingzeit');
+    });
+
+    test('Verstärkter nächster Zauber (kostenlos, doppelter Schaden) und Wiederholen', () => {
+      const env = makeEnv('mage', { id: 't_emp', effects: [
+        { on: 'interval', every: 1, do: { type: 'empower', damageMult: 2, free: true } },
+        { on: 'cast', if: { chance: 1 }, do: { type: 'recast', damageMult: 0.5 } },
+      ] }, 30);
+      tick(env, 1.05);
+      assert(env.abilities.empower, 'keine Verstärkung');
+      slotOf(env, 'fireball');
+      const mana = env.player.mana;
+      env.abilities.tryCast(0, { x: env.player.x + 300, y: env.player.y });
+      const balls = env.combat.projectiles.active.filter((p) => p.kind === 'fireball');
+      assert(env.player.mana === mana && !env.abilities.empower, 'nicht kostenlos/verbraucht');
+      const n = env.skillTree.getAbilityStats('fireball').count;
+      assert(balls.length === n * 2, `Wiederholung: ${balls.length} statt ${n * 2}`);
+      const dmgs = balls.map((b) => b.damage).sort((a, b) => a - b);
+      near(dmgs[dmgs.length - 1], dmgs[0] * 4, 1e-6, 'verstärkt ×2 vs. Wiederholung ×0,5');
+    });
+
+    test('Verbündeten-Treffer zählen für Talente (Quelle „ally“), ohne Item-Effekte', () => {
+      const env = makeEnv('beastmaster', { id: 't_ally', meters: [{ id: 'duo', max: 2, gain: { on: ['hit', 'allyHit'], amount: 1 }, onFull: { type: 'explode', radius: 60, damage: 100 } }] }, 10);
+      const e = enemy(env, 600, 0);
+      env.combat.dealDamage(e, 1, O({ noProc: true, source: 'ally', allyKind: 'beast' }));
+      assert(env.fx.hudItems().meters[0].value === 1, 'Verbündeten-Treffer nicht gezählt');
+      const hp = e.hp;
+      env.combat.dealDamage(e, 1, O());
+      tick(env, 0.02);
+      assert(e.hp < hp - 50, 'gemeinsamer Angriff fehlt');
+    });
+
+    test('Diener-Ereignisse: Verschwinden löst eine Wirkung aus, Talentwerte für Diener', () => {
+      const env = makeEnv('necromancer', { id: 't_bones', stats: { minionDuration: 0.5, minionDamage: 0.2 }, effects: [{ on: 'allyExpired', do: { type: 'heal', fraction: 0.5 } }] }, 20);
+      const n = env.summons.conjure('shadowKnight', 1, env.player.x + 100, env.player.y, 1, 1);
+      assert(n === 1, 'nicht beschworen');
+      const s = env.summons.active.find((x) => x.kind === 'conjured');
+      near(s.maxLife, 1.5, 1e-9, 'Dauer +50 %');
+      env.player.hp = 1;
+      for (let i = 0; i < 80; i++) { env.summons.update(DT); env.fx.update(DT); }
+      assert(env.summons.count('conjured') === 1 && env.player.hp === 1, 'zu früh verschwunden (Dauer)');
+      for (let i = 0; i < 20; i++) { env.summons.update(DT); env.fx.update(DT); }
+      assert(env.summons.count('conjured') === 0 && env.player.hp > 1, 'keine Wirkung beim Verschwinden');
+    });
+
+    // =================== Flächen, Fallen, Geschosse ===================
+
+    test('Aura: verlangsamt Gegner in der Nähe (ohne Schadenszahl 0)', () => {
+      const env = makeEnv('warrior', { id: 't_aura', auras: [{ radius: 200, interval: 0.5, effects: { slow: { factor: 0.85, duration: 1 } }, color: '#8f6bff' }] }, 1);
+      const nearE = enemy(env, 100, 0), farE = enemy(env, 600, 0);
+      tick(env, 0.6);
+      assert(nearE.slowTime > 0 && !(farE.slowTime > 0) && nearE.hp === nearE.maxHp, 'Aura');
+    });
+
+    test('Falle/Mine: scharf nach kurzer Zeit, löst bei Berührung aus, Obergrenze', () => {
+      const env = makeEnv('warrior', { id: 't_trap', effects: [{ on: 'interval', every: 0.2, do: { type: 'trap', kind: 'mine', at: 'player', radius: 40, damage: 50, arm: 0.3, max: 2 } }] }, 1);
+      tick(env, 0.9);
+      assert(env.fx.traps.active.length === 2, 'Obergrenze: ' + env.fx.traps.active.length);
+      const e = enemy(env, 10, 0);
+      tick(env, 0.1);
+      assert(e.hp < e.maxHp, 'Mine löst nicht aus');
+    });
+
+    test('Bodenfeld nach Kill und Spur entlang einer Rolle', () => {
+      const env = makeEnv('ranger', { id: 't_zone', effects: [
+        { on: 'kill', do: { type: 'zone', radius: 60, duration: 2, interval: 0.5, damage: 5, visual: 'fire', color: '#ff7a1a' } },
+        { on: 'cast', if: { ability: 'shadowRoll' }, do: { type: 'trail', count: 4, zone: { radius: 40, duration: 1, interval: 0.5, damage: 5 } } },
+      ] }, 30);
+      const z0 = env.abilities.zones.active.length;
+      env.combat.dealDamage(enemy(env, 600, 0, 'goblin', 1), 10, O());
+      assert(env.abilities.zones.active.length === z0 + 1, 'kein Bodenfeld');
+      slotOf(env, 'shadowRoll');
+      env.abilities.tryCast(0, { x: env.player.x + 300, y: env.player.y });
+      assert(env.abilities.zones.active.length === z0 + 5, 'keine Spur: ' + env.abilities.zones.active.length);
+    });
+
+    test('Geschosse: Splitter beim Aufprall, Bodenspur, zielsuchend', () => {
+      const env = makeEnv('mage', { id: 't_proj', abilityMods: [{ target: 'fireball', add: {
+        onImpact: { type: 'projectiles', count: 3, damage: 0.4, spec: { kind: 'magicBolt', speed: 600, radius: 5, range: 150 } },
+        trail: { every: 80, zone: { radius: 30, duration: 1, interval: 0.5, damage: 2 } },
+      } }] }, 1);
+      env.progression.level = 2;
+      env.skillTree.sync();
+      enemy(env, 300, 0);
+      slotOf(env, 'fireball');
+      env.abilities.tryCast(0, { x: env.player.x + 300, y: env.player.y });
+      let split = 0;
+      for (let i = 0; i < 60 && !split; i++) { env.combat.update(DT); split = env.combat.projectiles.active.filter((p) => p.kind === 'magicBolt').length; }
+      assert(split === 3, 'Splitter: ' + split);
+      assert(env.abilities.zones.active.length >= 2, 'keine Bodenspur');
+      // zielsuchend: quer abgefeuert, trifft trotzdem (einziger Gegner)
+      env.sys.clear();
+      env.combat.projectiles.releaseAll();
+      const t = enemy(env, 0, 250);
+      env.combat.fireProjectiles({ kind: 'magicBolt', speed: 500, radius: 5, range: 1200, homing: 6 }, env.player, 0, 1, 0, 10, 'talent', O({ noProc: true, source: 'talent' }));
+      for (let i = 0; i < 180; i++) env.combat.update(DT);
+      assert(t.hp < t.maxHp, 'zielsuchendes Geschoss verfehlt');
+    });
+
+    test('Durchbohren +1 lässt „durchbohrt alle“ (−1) unverändert', () => {
+      const env = makeEnv('ranger', { id: 't_pierce', abilityMods: [{ target: '@projectile', add: { pierce: 1 } }, { target: '@basic', add: { projectile: { pierce: 1 } } }] }, 60);
+      assert(env.skillTree.getAbilityStats('piercingArrow').pierce === -1, 'durchbohrt alle verloren');
+      assert(env.skillTree.getAbilityStats('poisonArrow').pierce === AD.byId.poisonArrow.params.pierce + 1, 'Giftpfeil +1');
+      assert(env.skillTree.getBasicAttack().projectile.pierce >= 1, 'Normalangriff +1');
+    });
+
+    test('Ziele für Fähigkeitsänderungen: @element und @type, verschachtelte Faktoren', () => {
+      const env = makeEnv('mage', { id: 't_targets', abilityMods: [
+        { target: '@element:fire', mult: { radius: 0.5, splashRadius: 0.5 } },
+        { target: '@type:zone', add: { ticks: 1 } },
+        { target: '@basic', mult: { 'projectile.range': 0.5 } },
+      ] }, 60);
+      const st = env.skillTree;
+      near(st.getAbilityStats('meteor').radius, G.skillMath.computeAbilityStats(AD.byId.meteor, 5).radius * 1.5, 1e-6, 'Feuer-Radius');
+      assert(st.getAbilityStats('blackHole').ticks === G.skillMath.computeAbilityStats(AD.byId.blackHole, 5).ticks + 1, 'Zonen');
+      assert(st.getAbilityStats('arcaneBeam').radius === undefined, 'falsches Element');
+      near(st.getBasicAttack().projectile.range, G.skillMath.computeBasicAttack(G.classes.mage.attack, AD.basicUpgrades.mage, 5).projectile.range * 1.5, 1e-6, 'verschachtelt');
+    });
+
+    // =================== Fähigkeiten-Bausteine ===================
+
+    test('Aufladungen: zweimal hintereinander wirken, dann nachladen', () => {
+      const env = makeEnv('warrior', { id: 't_charges', abilityMods: [{ target: 'shieldWall', add: { charges: 2 } }] }, 30);
+      slotOf(env, 'shieldWall');
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) === 'ok' && env.abilities.tryCast(0, { x: 0, y: 0 }) === 'ok', 'zwei Aufladungen');
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) === 'cooldown', 'dritte Aufladung');
+      tick(env, env.abilities.maxCooldownFor('shieldWall') + 0.1);
+      assert(env.abilities.chargesFor('shieldWall') === 1, 'eine Aufladung nachgeladen: ' + env.abilities.chargesFor('shieldWall'));
+    });
+
+    test('Durch Talent freigeschaltete Fähigkeit (Phasensprung): Platz, Teleport zur Maus, weg ohne Talent', () => {
+      const env = makeEnv('mage', { id: 't_grant', grants: 'phaseJump' }, 20);
+      const st = env.skillTree;
+      assert(st.isUnlocked('phaseJump') && st.abilities().some((d) => d.id === 'phaseJump'), 'nicht freigeschaltet');
+      slotOf(env, 'phaseJump');
+      const aim = { x: env.player.x + 150, y: env.player.y + 50 };
+      assert(env.abilities.tryCast(0, aim) === 'ok');
+      tick(env, 0.2, aim);
+      assert(Math.hypot(env.player.x - aim.x, env.player.y - aim.y) < 2, 'nicht zur Maus');
+      env.talents.remove('t_grant');
+      st.sync();
+      assert(!st.isUnlocked('phaseJump') && !st.slots.includes('phaseJump'), 'bleibt ohne Talent');
+    });
+
+    test('Umschalt-Fähigkeit (Wintersturm): an, kostet Mana, verlangsamt, aus', () => {
+      const env = makeEnv('mage', { id: 't_toggle', grants: 'winterStorm' }, 20);
+      slotOf(env, 'winterStorm');
+      const e = enemy(env, 80, 0);
+      const mana = env.player.mana;
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) === 'ok' && env.abilities.isToggled('winterStorm'), 'nicht an');
+      // ohne Spieler-Update (sonst überdeckt die Mana-Regeneration den Verbrauch)
+      for (let i = 0; i < 66; i++) { env.abilities.update(DT, { x: 0, y: 0 }); env.sys.update(DT); env.combat.update(DT); }
+      assert(env.player.mana < mana && e.slowTime > 0 && e.hp < e.maxHp, 'wirkt nicht');
+      env.abilities.cooldowns.winterStorm = 0;
+      assert(env.abilities.tryCast(0, { x: 0, y: 0 }) === 'ok' && !env.abilities.isToggled('winterStorm'), 'nicht aus');
+      env.player.mana = 0;
+      env.abilities.cooldowns.winterStorm = 0;
+      env.abilities.tryCast(0, { x: 0, y: 0 });
+      tick(env, 0.1);
+      assert(!env.abilities.isToggled('winterStorm'), 'ohne Mana nicht aus');
+    });
+
+    test('Verwandlung: Normalangriff wird ersetzt, Figur größer, danach zurück', () => {
+      const env = makeEnv('warrior', null, 10);
+      const normal = env.player.getBasicAttack();
+      env.abilities.buffs.push({ id: 'form', stats: { basicOverride: { type: 'melee', damage: 99, cooldown: 0.3, range: 60, arcDegrees: 120 }, transformScale: 1.3 }, remaining: 1, color: '#ffb36b' });
+      env.abilities._recomputeBuffs();
+      assert(env.player.getBasicAttack().damage === 99 && env.player.buffs.transformScale === 1.3, 'Verwandlung');
+      tick(env, 1.1);
+      assert(env.player.getBasicAttack() === normal, 'nicht zurück');
+    });
+
+    test('Unsichtbar: normale Gegner verlieren dich, Bosse nicht', () => {
+      const env = makeEnv('warrior', { id: 't_invis', effects: [{ on: 'interval', every: 0.1, do: { type: 'invisible', duration: 2 } }] }, 10);
+      tick(env, 0.15);
+      assert(env.player.invisibleTime > 0, 'nicht unsichtbar');
+      const mob = env.sys.spawnEnemy('goblin', env.player.x + 300, env.player.y, S1);
+      const boss = env.sys.spawnEnemy('boneKing', env.player.x - 400, env.player.y, S1);
+      const m0 = mob.x, b0 = boss.x;
+      for (let i = 0; i < 120; i++) { env.sys.update(DT); env.player.invisibleTime = 2; } // Erscheinen abwarten
+      assert(mob.x === m0, 'normaler Gegner verfolgt dich');
+      assert(boss.x !== b0, 'Boss bleibt stehen');
+    });
+
+    test('Aufräumen: clear() setzt Stapel, Ladungen, Stärkungen und Fallen zurück', () => {
+      const env = makeEnv('warrior', { id: 't_clear', stacks: { id: 's', on: 'hit', max: 5, decay: 9, perStack: { damage: 0.1 } }, meters: [{ id: 'm', max: 10, gain: { on: 'hit', amount: 1 } }] }, 1);
+      const e = enemy(env, 600, 0);
+      for (let k = 0; k < 3; k++) env.combat.dealDamage(e, 1, O());
+      env.fx.placeTrap({ kind: 'x' }, 0, 0);
+      env.fx.clear();
+      const h = env.fx.hudItems();
+      assert(h.stacks[0].count === 0 && h.meters[0].value === 0 && env.fx.traps.active.length === 0);
+    });
+
+    test('Leistung: 10.000 Treffer mit vielen Auslösern ohne Fehler', () => {
+      const env = makeEnv('warrior', {
+        id: 't_perf', damageMods: [{ if: { targetStatus: ['burn', 'slow'] }, mult: 1.1 }], critMods: [{ if: { categories: ['elite'] }, add: 0.1 }],
+        effects: [{ on: 'hit', every: 5, do: { type: 'status', effects: { bleed: { dps: 2, duration: 2 } } } }, { on: 'crit', do: { type: 'mana', amount: 1 } }],
+        stacks: { on: 'hit', max: 5, decay: 2, perStack: { damage: 0.02 } }, meters: [{ max: 50, gain: { on: 'hit', amount: 1 }, onFull: { type: 'heal', fraction: 0.01 } }],
+      }, 30);
+      const e = enemy(env, 600, 0, 'deathKnight', 1e12);
+      const o = O({ critChance: 0.3 });
+      const t0 = performance.now();
+      for (let k = 0; k < 10000; k++) env.combat.dealDamage(e, 10, o);
+      return `${(performance.now() - t0).toFixed(0)} ms`;
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

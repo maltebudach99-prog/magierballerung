@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Talente</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Talente (Patch 0.2)</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/talents.js"></script>
+  <script src="../js/data/summons.js"></script>
+  <script src="../js/data/upgrades.js"></script>
+  <script src="../js/utils/base64.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/save/saveManager.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/upgrades.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script src="../js/systems/talents.js"></script>
+  <script src="../js/systems/abilities.js"></script>
+  <script src="../js/systems/talentEffects.js"></script>
+  <script src="../js/ui/skillTreeMenu.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    function withRandom(v, fn) { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const TD = G.talentData;
+    const AD = G.abilityData;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+    // Erlaubte Werte (müssen von Gettern/Kampf/Verbündeten ausgewertet werden – siehe Kopf von js/data/talents.js)
+    const ELEMENTS = ['fire', 'ice', 'arcane', 'shadow', 'lightning', 'nature', 'poison', 'physical', 'crystal'];
+    const STAT_KEYS = ['damage', 'attackSpeed', 'critChance', 'critDamage', 'armor', 'hp', 'moveSpeed', 'cooldown', 'cooldownRate',
+      'manaCost', 'manaRegen', 'mana', 'manaShield', 'lifesteal', 'hpRegen', 'healingReceived', 'damageTaken', 'slowImmune',
+      'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration', 'poisonImmune', 'poisonSlow',
+      'soulDuration', 'soulHeal', 'noServants', 'markDuration', 'extraBeast', 'beastAttackSpeed', 'beastCritDamage', 'beastScale', 'bleedLeech',
+      'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage']
+      .concat(['burn', 'poison', 'bleed'].flatMap((k) => [k + 'Damage', k + 'Duration', k + 'Stacks']))
+      .concat(ELEMENTS.map((e) => e + 'Damage'));
+    const TRIGGERS = G.talentTriggers;
+    const ACTIONS = G.talentActions;
+    const CATEGORIES = ['normal', 'fast', 'strong', 'ranged', 'magic', 'elite', 'miniboss', 'boss'];
+
+    // Spielumgebung ohne Spielfeld/Menüs (wie in abilities.test), mit Talenten
+    function makeEnv(classId, level = 1, allBosses = false) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      if (allBosses) for (const id of TD.points.bossIds) progression.bossKills[id] = 1;
+      const upgrades = new G.UpgradeSystem(G.upgradeData);
+      const skillTree = new G.SkillTree({ data: AD, progression });
+      const player = new G.Player(cfg.player, W, H);
+      const talents = new G.TalentSystem({ data: TD, progression, classProvider: () => player.classId });
+      skillTree.mods = talents;
+      player.bonusSource = progression;
+      player.upgrades = upgrades;
+      player.skillTree = skillTree;
+      player.talents = talents;
+      skillTree.setClass(classId);
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      skillTree.sync();
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText() {} });
+      const sys = new G.EnemySystem({ world, player, progression, pickups, showText: (x, y, t, s) => combat.showText(x, y, t, s) });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const abilities = new G.AbilitySystem({ player, combat, enemySystem: sys, world, skillTree, data: AD });
+      const fx = new G.TalentEffectSystem({ talents, player, combat, abilities });
+      combat.talentFx = fx;
+      player.talentFx = fx;
+      return { world, progression, upgrades, skillTree, talents, player, combat, sys, abilities, fx };
+    }
+    function enemy(env, x, y, id = 'zombie', hp = 1e7) {
+      const e = env.sys.spawnEnemy(id, x, y, S1);
+      for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+      e.maxHp = e.hp = hp;
+      e.speed = 0;
+      return e;
+    }
+    function tick(env, seconds) {
+      const n = Math.round(seconds / DT);
+      for (let i = 0; i < n; i++) { env.abilities.update(DT, { x: env.player.x + 100, y: env.player.y }); env.fx.update(DT); env.sys.update(DT); env.combat.update(DT); }
+    }
+    const weapons = () => TD.byClass.warrior.find((t) => t.id === 'weapons');
+    // Waffen-Baum füllen: E1/E3/E5 je 5 Punkte auf das erste Talent, Wahl-Ebenen nach Angabe
+    function fillWeapons(T, picks) {
+      const tree = weapons();
+      tree.tiers.forEach((list, i) => {
+        const tier = TD.tiers[i];
+        if (tier.kind === 'split') { for (let k = 0; k < tier.points; k++) assert(T.add(list[0].id), `E${i + 1} ${list[0].id}`); }
+        else if (picks[i]) assert(T.add(picks[i]), `E${i + 1} ${picks[i]}`);
+      });
+    }
+
+    // =================== Daten ===================
+
+    test('Talentdaten: 6 Ebenen je Baum, richtige Anzahl, eindeutige IDs, gültige Bausteine', () => {
+      assert(TD.tiers.length === 6, 'Ebenen-Regeln');
+      let n = 0;
+      const seen = new Set();
+      for (const classId of Object.keys(TD.byClass)) {
+        assert(G.classes[classId], 'unbekannte Klasse ' + classId);
+        const trees = TD.byClass[classId];
+        assert(trees.length >= 1 && trees.length <= 3, classId + ': Anzahl Bäume');
+        const abilityIds = AD.byClass[classId].map((a) => a.id).concat((AD.talentAbilities[classId] || []).map((a) => a.id));
+        for (const tree of trees) {
+          assert(tree.id && tree.name && tree.icon && tree.description, tree.id + ': Felder');
+          assert(tree.tiers.length === 6, tree.id + ': 6 Ebenen');
+          tree.tiers.forEach((list, i) => {
+            const kind = TD.tiers[i].kind;
+            assert(list.length === (kind === 'split' ? 2 : 3), `${tree.id} E${i + 1}: Anzahl`);
+            for (const t of list) {
+              n++;
+              assert(!seen.has(t.id), 'doppelte ID ' + t.id);
+              seen.add(t.id);
+              assert(t.name && t.text && t.icon, t.id + ': Name/Text/Symbol');
+              if (kind === 'split') {
+                assert(t.perPoint && t.valuePerPoint > 0 && t.text.includes('{v}'), t.id + ': Wert pro Punkt');
+              }
+              const parts = [t, t.perPoint || {}];
+              const checkStats = (s, where) => { for (const k of Object.keys(s || {})) assert(STAT_KEYS.includes(k), `${t.id}: unbekannter Wert ${k} (${where})`); };
+              const checkActions = (list, where) => {
+                for (const a of Array.isArray(list) ? list : list ? [list] : []) {
+                  assert(ACTIONS.includes(a.type), `${t.id}: Wirkung ${a.type} (${where})`);
+                  if (a.type === 'buff') checkStats(a.stats, 'Stärkung');
+                  if (a.type === 'extendBuff') assert(abilityIds.includes(a.ability), `${t.id}: Fähigkeit ${a.ability}`);
+                }
+              };
+              const targetOk = (tg) => ['@basic', '@melee', '@all', '@projectile'].includes(tg) || abilityIds.includes(tg) ||
+                (tg.startsWith('@element:') && ELEMENTS.includes(tg.slice(9))) || (tg.startsWith('@type:') && AD.byClass[classId].some((a) => a.type === tg.slice(6)));
+              for (const p of parts) {
+                checkStats(p.stats, 'stats');
+                for (const m of p.abilityMods || []) assert(targetOk(m.target), `${t.id}: Ziel ${m.target}`);
+                for (const m of (p.damageMods || []).concat(p.critMods || [], p.allyDamageMods || [])) for (const c of (m.if && m.if.categories) || []) assert(CATEGORIES.includes(c), `${t.id}: Kategorie ${c}`);
+                for (const e of p.effects || []) for (const a of [].concat(e.do)) if (a.type === 'conjure') assert(G.summonData ? G.summonData.defs[a.def] : true, `${t.id}: Gestalt ${a.def}`);
+                for (const c of p.conditional || []) checkStats(c.stats, 'conditional');
+                for (const e of p.effects || []) {
+                  assert(TRIGGERS.includes(e.on), `${t.id}: Auslöser ${e.on}`);
+                  if (e.if && e.if.ability) for (const id of [].concat(e.if.ability)) assert(abilityIds.includes(id), `${t.id}: Fähigkeit ${id}`);
+                  checkActions(e.do, e.on);
+                }
+                if (p.stacks) checkStats(Object.assign({}, p.stacks.perStack, { damage: 0 }), 'Stapel');
+                for (const m of p.meters || []) { checkActions(m.onFull, 'Ladeanzeige'); checkActions(m.onTimeout, 'Ladeanzeige'); }
+                if (p.grants) assert(AD.talentAbilities[classId] && AD.talentAbilities[classId].some((a) => a.id === p.grants), `${t.id}: Fähigkeit ${p.grants} fehlt`);
+              }
+              assert(TD.byId[t.id].tree === tree, t.id + ': Nachschlagetabelle');
+            }
+          });
+        }
+      }
+      return `${n} Talente geprüft`;
+    });
+
+    test('Texte: Platzhalter werden ersetzt, deutsche Zahlen (Komma)', () => {
+      const t = TD.byId.wa_swordArt.talent;
+      assert(G.skillText.talentText(t, 0) === '+2 % Schaden' && G.skillText.talentText(t, 3) === '+6 % Schaden', G.skillText.talentText(t, 3));
+      for (const id of Object.keys(TD.byId)) {
+        const txt = G.skillText.talentText(TD.byId[id].talent, 5);
+        assert(!txt.includes('{v}') && !txt.includes('undefined') && !txt.includes('NaN'), id + ': ' + txt);
+      }
+    });
+
+    // =================== Punkte ===================
+
+    test('Talentpunkte: 1 pro 3 Stufen (max. 24) + 1 je Welt-Endboss, höchstens 30', () => {
+      const env = makeEnv('warrior', 1);
+      const T = env.talents;
+      const P = TD.points;
+      assert(T.totalPoints() === 0, 'Stufe 1');
+      env.progression.level = P.perLevels;
+      assert(T.totalPoints() === 1, 'erste Stufe mit Punkt');
+      env.progression.level = 18;
+      assert(T.totalPoints() === Math.floor(18 / P.perLevels));
+      env.progression.level = 500;
+      assert(T.totalPoints() === P.maxFromLevel, 'Obergrenze aus Stufen');
+      env.progression.bossKills.forestSpirit = 3;
+      env.progression.bossKills.giantTroll = 5; // Mini-Boss zählt nicht
+      assert(T.bossPoints() === 1 && T.totalPoints() === P.maxFromLevel + 1, 'Bosspunkte');
+      for (const id of P.bossIds) env.progression.bossKills[id] = 1;
+      assert(T.totalPoints() === P.max && P.maxFromLevel + P.bossIds.length === P.max, 'Höchstwert 30');
+      return `Stufe 18 → ${Math.floor(18 / P.perLevels)} Punkte, alles: ${P.max}`;
+    });
+
+    test('Fremde Talente lassen sich nicht verteilen; Klassen ohne Bäume behalten ihre Punkte', () => {
+      const env = makeEnv('mage', 30);
+      assert(env.talents.totalPoints() > 0 && !env.talents.canAdd('wa_swordArt'), 'Krieger-Talent beim Magier verteilbar');
+      const noTrees = G.classOrder.find((c) => !TD.byClass[c]);
+      if (noTrees) {
+        const env2 = makeEnv(noTrees, 30);
+        assert(env2.talents.trees().length === 0 && env2.talents.totalPoints() > 0, 'Punkte ohne Bäume');
+      }
+    });
+
+    test('Talentbäume: alle 5 Klassen haben je 3 vollständige Bäume (225 Talente)', () => {
+      assert(Object.keys(TD.byId).length === 225, 'Anzahl Talente: ' + Object.keys(TD.byId).length);
+      for (const c of G.classOrder) {
+        assert(TD.byClass[c] && TD.byClass[c].length === 3, c + ': ' + (TD.byClass[c] || []).length + ' Bäume');
+      }
+      return Object.keys(TD.byId).length + ' Talente insgesamt';
+    });
+
+    // =================== Regeln ===================
+
+    test('Regeln: geteilte Ebene max. 5, nächste Ebene ab 5 Punkten, Wahl genau eines', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      const tree = weapons();
+      assert(!T.canAdd('wa_deepWounds'), 'E2 vor 5 Punkten offen');
+      for (let k = 0; k < 3; k++) assert(T.add('wa_swordArt'));
+      for (let k = 0; k < 2; k++) assert(T.add('wa_quickBlade'));
+      assert(!T.canAdd('wa_swordArt') && T.tierPoints(tree, 0) === 5, 'E1 über 5');
+      assert(T.tierUnlocked(tree, 1) && T.add('wa_parry'), 'E2');
+      assert(!T.canAdd('wa_momentum'), 'zweites Talent in Wahl-Ebene');
+      assert(T.canSwitchTo('wa_momentum') && T.switchTo('wa_momentum') && T.points('wa_parry') === 0 && T.points('wa_momentum') === 1, 'Tausch');
+      assert(T.tierUnlocked(tree, 2) && !T.tierUnlocked(tree, 3), 'E3 offen, E4 zu');
+      // Punkt aus E1 entfernen würde E2 ungültig machen
+      assert(!T.canRemove('wa_swordArt'), 'Entfernen bricht höhere Ebene');
+      assert(T.remove('wa_momentum') && T.remove('wa_swordArt'), 'von oben nach unten entfernen');
+      assert(T.spentPoints() === 4 && T.availablePoints() === T.totalPoints() - 4);
+    });
+
+    test('Ein voller Baum kostet 18 Punkte, nur ein Schlüsselstein möglich', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      fillWeapons(T, { 1: 'wa_deepWounds', 3: 'wa_headsman', 5: 'wa_duelist' });
+      assert(T.treePoints(weapons()) === 18 && T.availablePoints() === TD.points.max - 18, 'Punkte');
+      assert(!T.canAdd('wa_conquest'), 'zweiter Schlüsselstein');
+    });
+
+    test('Umverteilen, Seite wechseln, zurücksetzen nur zwischen den Wellen', () => {
+      const env = makeEnv('warrior', 30);
+      const T = env.talents;
+      for (let k = 0; k < 5; k++) T.add('wa_swordArt');
+      let inWave = true;
+      T.canRespec = () => !inWave;
+      assert(!T.canRemove('wa_swordArt') && !T.resetPage() && !T.setActivePage(1), 'während der Welle gesperrt');
+      assert(T.add('wa_parry'), 'Hinzufügen geht immer');
+      inWave = false;
+      assert(T.setActivePage(1) && T.spentPoints() === 0, 'Seite 2 ist leer');
+      T.add('wa_quickBlade');
+      assert(T.setActivePage(0) && T.points('wa_swordArt') === 5 && T.points('wa_quickBlade') === 0, 'Seiten getrennt');
+      assert(T.resetPage() && T.spentPoints() === 0, 'zurücksetzen');
+    });
+
+    // =================== Wirkung ===================
+
+    test('Werte über die Player-Getter (Schaden, Tempo, Krit, Krit-Schaden)', () => {
+      const env = makeEnv('warrior', 90, true);
+      const p = env.player;
+      const s0 = { dmg: p.getDamageMultiplier(), as: p.getAttackSpeedMultiplier(), crit: p.getCritChance(), cm: p.getCritMultiplier() };
+      const T = env.talents;
+      for (let k = 0; k < 3; k++) T.add('wa_swordArt');
+      for (let k = 0; k < 2; k++) T.add('wa_quickBlade');
+      T.add('wa_parry');
+      for (let k = 0; k < 5; k++) T.add('wa_precision');
+      T.add('wa_headsman');
+      for (let k = 0; k < 5; k++) T.add('wa_warcraft');
+      const v = (id) => TD.byId[id].talent.perPoint.stats;
+      near(p.getDamageMultiplier(), s0.dmg * (1 + 3 * v('wa_swordArt').damage), 1e-9, 'Schaden');
+      near(p.getAttackSpeedMultiplier(), s0.as * (1 + 2 * v('wa_quickBlade').attackSpeed), 1e-9, 'Angriffsgeschwindigkeit');
+      near(p.getCritChance(), Math.min(0.95, s0.crit + 5 * v('wa_precision').critChance), 1e-9, 'Krit-Chance');
+      near(p.getCritMultiplier(), s0.cm + 5 * v('wa_warcraft').critDamage, 1e-9, 'Krit-Schaden');
+      T.resetPage();
+      near(p.getDamageMultiplier(), s0.dmg, 1e-9, 'Schaden nach Zurücksetzen');
+    });
+
+    test('Fähigkeitsänderungen: Kettenhieb, Henker, Klingensturm, Lange Klinge (inkl. Normalangriff)', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      const st = env.skillTree;
+      const hits0 = st.getAbilityStats('doubleStrike').hits;
+      const exec0 = st.getAbilityStats('execute').executeThreshold;
+      const range0 = st.getBasicAttack().range;
+      const slash0 = st.getAbilityStats('heavySlash').range;
+      fillWeapons(T, { 1: 'wa_parry', 3: 'wa_chainStrike' });
+      assert(st.getAbilityStats('doubleStrike').hits === hits0 + 1, 'Kettenhieb');
+      // E3 hat 5 Punkte auf Präzision → auf Lange Klinge umverteilen (von oben nach unten abbauen)
+      for (let k = 0; k < 5; k++) assert(T.remove('wa_warcraft'), 'E5 abbauen');
+      assert(T.remove('wa_chainStrike'), 'E4 abbauen');
+      for (let k = 0; k < 5; k++) assert(T.remove('wa_precision'), 'E3 abbauen');
+      for (let k = 0; k < 5; k++) assert(T.add('wa_longBlade'));
+      const per = TD.byId.wa_longBlade.talent.perPoint.abilityMods[0].mult.range;
+      near(st.getBasicAttack().range, range0 * (1 + 5 * per), 1e-9, 'Normalangriff-Reichweite');
+      near(st.getAbilityStats('heavySlash').range, slash0 * (1 + 5 * per), 1e-9, 'Schwerthieb-Reichweite');
+      assert(T.add('wa_headsman') && Math.abs(st.getAbilityStats('execute').executeThreshold - (exec0 + 0.1)) < 1e-9, 'Henker');
+      assert(T.switchTo('wa_bladeStorm') && st.getAbilityStats('whirlwind').pull > 0 && st.getAbilityStats('execute').executeThreshold === exec0, 'Klingensturm');
+      assert(G.abilityData.byId.doubleStrike.params.hits === 2, 'Grunddaten verändert!');
+    });
+
+    test('Duellant und Waffenmeister: Schaden nach Ziel und Quelle', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      const c = env.combat;
+      const opts = (source) => ({ critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source });
+      const elite = enemy(env, env.player.x + 600, env.player.y, 'deathKnight');
+      const normal = enemy(env, env.player.x - 600, env.player.y, 'goblin');
+      const base = [c.dealDamage(elite, 100, opts('basic')), c.dealDamage(normal, 100, opts('basic'))];
+      fillWeapons(T, { 1: 'wa_parry', 3: 'wa_headsman', 5: 'wa_duelist' });
+      near(c.dealDamage(elite, 100, opts('basic')), base[0] * 1.4, 1, 'gegen Elite');
+      near(c.dealDamage(normal, 100, opts('basic')), base[1] * 0.85, 1, 'gegen normale');
+      // Waffenmeister statt Kriegskunst
+      assert(T.remove('wa_duelist'), 'Schlüsselstein entfernen');
+      for (let k = 0; k < 5; k++) assert(T.remove('wa_warcraft'), 'Kriegskunst entfernen');
+      for (let k = 0; k < 5; k++) assert(T.add('wa_weaponMaster'), 'Waffenmeister');
+      const per = TD.byId.wa_weaponMaster.talent.perPoint.stats.abilityDamage;
+      near(c.dealDamage(normal, 100, opts('ability')), 100 * (1 + 5 * per), 1, 'Fähigkeitsschaden');
+      near(c.dealDamage(normal, 100, opts('basic')), 100, 1, 'Normalangriff unverändert');
+      near(c.dealDamage(normal, 100, Object.assign(opts('ability'), { noProc: true })), 100, 1, 'Verbündete unverändert');
+    });
+
+    test('Schwungmasse: Treffer stapeln Schaden, Stapel verfallen nach 2 s', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      for (let k = 0; k < 5; k++) T.add('wa_swordArt');
+      T.add('wa_momentum');
+      const e = enemy(env, env.player.x + 600, env.player.y);
+      const o = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
+      const first = env.combat.dealDamage(e, 100, o);
+      for (let k = 0; k < 6; k++) env.combat.dealDamage(e, 100, o);
+      const def = TD.byId.wa_momentum.talent.stacks;
+      near(env.combat.dealDamage(e, 100, o), first * (1 + def.perStack.damage * def.max), 1, 'volle Stapel');
+      tick(env, def.decay + 0.1);
+      near(env.combat.dealDamage(e, 100, o), first, 1, 'Stapel verfallen');
+    });
+
+    test('Tiefe Wunden: kritische Treffer verursachen Blutung', () => {
+      const env = makeEnv('warrior', 90, true);
+      for (let k = 0; k < 5; k++) env.talents.add('wa_swordArt');
+      env.talents.add('wa_deepWounds');
+      const e = enemy(env, env.player.x + 600, env.player.y);
+      const o = { critChance: 0, critMultiplier: 1.5, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
+      env.combat.dealDamage(e, 50, o);
+      assert(!(e.bleedTime > 0), 'Blutung ohne Krit');
+      o.guaranteedCrit = true;
+      env.combat.dealDamage(e, 50, o);
+      assert(e.bleedTime > 0 && e.bleedDps >= 10 * env.player.getDamageMultiplier() - 1e-9, `Blutung ${e.bleedDps}`);
+    });
+
+    test('Parade: alle 6 s ein Treffer abgewehrt, Gegenschlag trifft Gegner in der Nähe', () => {
+      const env = makeEnv('warrior', 90, true);
+      for (let k = 0; k < 5; k++) env.talents.add('wa_swordArt');
+      env.talents.add('wa_parry');
+      const near1 = enemy(env, env.player.x + 60, env.player.y);
+      let texts = 0;
+      env.fx.onText = () => texts++;
+      assert(env.player.takeDamage(50) === 0 && texts === 1, 'erster Treffer nicht abgewehrt');
+      assert(near1.hp < near1.maxHp, 'kein Gegenschlag');
+      assert(env.player.takeDamage(50) > 0, 'zweiter Treffer abgewehrt');
+      tick(env, TD.byId.wa_parry.talent.effects[0].cooldown + 0.1);
+      assert(env.player.takeDamage(50) === 0, 'nach Abklingzeit nicht wieder bereit');
+    });
+
+    test('Klingenwelle: jeder 3. Normalangriff wirft eine durchbohrende Welle', () => {
+      const env = makeEnv('warrior', 90, true);
+      fillWeapons(env.talents, { 1: 'wa_parry', 3: 'wa_headsman', 5: 'wa_bladeWave' });
+      const waves = () => env.combat.projectiles.active.filter((p) => p.kind === 'bladeWave').length;
+      env.combat.performAttack(env.player);
+      env.combat.performAttack(env.player);
+      assert(waves() === 0, 'zu früh');
+      env.combat.performAttack(env.player);
+      assert(waves() === 1, 'keine Welle beim 3. Angriff');
+      const ts = [0, 1, 2].map((k) => enemy(env, env.player.x + 100 + k * 80, env.player.y));
+      env.player.aimAngle = 0;
+      for (let k = 0; k < 3; k++) env.combat.performAttack(env.player);
+      tick(env, 0.8);
+      assert(ts.every((t) => t.hp < t.maxHp), 'Welle trifft nicht alle');
+    });
+
+    test('Siegeszug: Kills verkürzen Abklingzeiten (höchstens 3 s pro Sekunde)', () => {
+      const env = makeEnv('warrior', 90, true);
+      fillWeapons(env.talents, { 1: 'wa_parry', 3: 'wa_headsman', 5: 'wa_conquest' });
+      env.abilities.cooldowns.heavySlash = 10;
+      const o = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
+      for (let k = 0; k < 5; k++) env.combat.dealDamage(enemy(env, env.player.x + 500, env.player.y + k * 40, 'goblin', 1), 50, o);
+      near(env.abilities.cooldownFor('heavySlash'), 10 - 3, 1e-9, 'Obergrenze');
+    });
+
+    // =================== Speichern, Prestige ===================
+
+    test('Speichern/Laden: Seiten und Verteilung, ungültige Daten werden bereinigt', () => {
+      const env = makeEnv('warrior', 90, true);
+      const T = env.talents;
+      fillWeapons(T, { 1: 'wa_parry', 3: 'wa_headsman', 5: 'wa_duelist' });
+      T.setActivePage(1);
+      T.add('wa_quickBlade');
+      const data = JSON.parse(JSON.stringify(T.serialize()));
+      const env2 = makeEnv('warrior', 90, true);
+      env2.talents.deserialize(data);
+      env2.talents.validate();
+      assert(env2.talents.activePageIndex() === 1 && env2.talents.points('wa_quickBlade') === 1, 'aktive Seite');
+      env2.talents.setActivePage(0);
+      assert(env2.talents.points('wa_duelist') === 1 && env2.talents.spentPoints() === 18, 'Seite 1');
+      // Unbekannte/fremde Talente fallen weg, zu viele Punkte (z. B. nach Stufenverlust) leeren die Seite
+      env2.talents.deserialize({ byClass: { warrior: { active: 0, pages: [{ name: 'X', points: { wa_swordArt: 5, quatsch: 3, fireball: 1 } }] }, quatschKlasse: {} } });
+      env2.talents.validate();
+      assert(env2.talents.points('wa_swordArt') === 5 && env2.talents.spentPoints() === 5 && env2.talents.pages()[0].name === 'X', 'Bereinigung');
+      env2.progression.level = 3;
+      for (const id of TD.points.bossIds) delete env2.progression.bossKills[id];
+      env2.talents.validate();
+      assert(env2.talents.spentPoints() === 0, 'zu viele Punkte nicht geleert');
+      env2.talents.deserialize({ byClass: { warrior: { pages: [{ points: { wa_deepWounds: 1 } }] } } });
+      env2.progression.level = 90;
+      env2.talents.validate();
+      assert(env2.talents.spentPoints() === 0, 'Wahl-Ebene ohne Grundlage nicht geleert');
+    });
+
+    test('Speichersystem: Talente mit Migration und echtem Speichern/Laden', () => {
+      const store = new Map();
+      const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+      function build() {
+        const env = makeEnv('warrior', 1);
+        const sm = new G.SaveManager({ gameId: 'magierballerung', storageKey: 's', backupKey: 'b', autosaveIntervalMs: 1e9, migrations: G.saveMigrations, storage });
+        sm.register('progression', env.progression);
+        sm.register('skills', env.skillTree);
+        sm.register('talents', env.talents);
+        sm.register('player', env.player);
+        return { env, sm };
+      }
+      const a = build();
+      a.env.progression.level = 30;
+      for (let k = 0; k < 4; k++) a.env.talents.add('wa_swordArt');
+      a.env.player.refreshBonuses(true);
+      const dmg = a.env.player.getDamageMultiplier();
+      assert(a.sm.save());
+      const b = build();
+      assert(b.sm.load().status === 'loaded');
+      b.env.talents.validate();
+      assert(b.env.talents.points('wa_swordArt') === 4, 'Verteilung verloren');
+      near(b.env.player.getDamageMultiplier(), dmg, 1e-9, 'Schaden nach dem Laden');
+      assert(G.saveMigrations.CURRENT_VERSION >= 12, 'Speicherformat');
+    });
+
+    test('Prestige: Verteilung zurückgesetzt, Bonuspunkte aus Endbossen bleiben', () => {
+      const env = makeEnv('warrior', 100, true);
+      const T = env.talents;
+      fillWeapons(T, { 1: 'wa_parry', 3: 'wa_headsman', 5: 'wa_duelist' });
+      // wie performPrestige(): Stufe 1, Verteilung zurück, bossKills bleiben
+      env.progression.level = 1;
+      env.skillTree.resetForPrestige();
+      T.resetForPrestige();
+      assert(T.spentPoints() === 0 && T.pages().every((p) => Object.keys(p.points).length === 0), 'Verteilung');
+      assert(T.totalPoints() === TD.points.bossIds.length, 'Bosspunkte ' + T.totalPoints());
+      assert(env.skillTree.rank('heavySlash') === 0 && env.skillTree.slots.every((s) => s === null), 'Fähigkeiten');
+    });
+
+    test('Leistung: 10.000 Treffer mit Talenten ohne Fehler, Getter ohne Neuberechnung', () => {
+      const env = makeEnv('warrior', 90, true);
+      fillWeapons(env.talents, { 1: 'wa_momentum', 3: 'wa_headsman', 5: 'wa_duelist' });
+      const e = enemy(env, env.player.x + 600, env.player.y, 'deathKnight', 1e12);
+      const o = { critChance: 0.3, critMultiplier: 1.5, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, source: 'basic' };
+      const agg = env.talents.aggregate();
+      const t0 = performance.now();
+      for (let k = 0; k < 10000; k++) env.combat.dealDamage(e, 10, o);
+      const ms = performance.now() - t0;
+      assert(env.talents.aggregate() === agg, 'Werte werden ständig neu berechnet');
+      env.combat.damageNumbers.clear && env.combat.damageNumbers.clear();
+      return `${ms.toFixed(0)} ms für 10.000 Treffer`;
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>

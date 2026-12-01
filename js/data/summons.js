@@ -47,6 +47,18 @@
       attack: { kind: 'melee', damage: 16, cooldown: 0.9, range: 46, arc: 150, aggro: 320 },
       visual: { shape: 'humanoid', body: '#1a1030', skin: '#2a1a48', eyes: '#6fd3ff', weapon: 'sword', headgear: 'helmet', glow: '#8f6bff' },
     },
+    // Talent „Seelenschmiede“: großer Diener mit Rundumschlag
+    shadowColossus: {
+      name: 'Schattenkoloss', speed: 220, radius: 22,
+      attack: { kind: 'melee', damage: 34, cooldown: 1.3, range: 60, arc: 360, aggro: 340 },
+      visual: { shape: 'humanoid', body: '#140c26', skin: '#2a1a48', eyes: '#6fd3ff', weapon: 'club', headgear: 'horns', glow: '#8f6bff' },
+    },
+    // Talent „Schattentanz“: kurzlebiger Schattenklon des Nekromanten
+    shadowClone: {
+      name: 'Schattenklon', speed: 330, radius: 12,
+      attack: { kind: 'melee', damage: 18, cooldown: 0.5, range: 44, arc: 140, aggro: 300 },
+      visual: { shape: 'humanoid', body: '#14101f', skin: '#2a1a48', eyes: '#6fd3ff', weapon: 'sword', headgear: 'hood', glow: '#8f6bff' },
+    },
   };
 
   function deepFreeze(obj) {

@@ -51,6 +51,7 @@
     soulSpear: 'shadow', shadowLegion: 'shadow', curseField: 'shadow', shadowMonarch: 'shadow',
     sicEm: 'physical', thornWhip: 'nature', spearThrow: 'physical', ferocity: 'physical',
     packCall: 'nature', warHorn: 'physical', snareNet: 'nature', wildBond: 'nature',
+    phaseJump: 'arcane', winterStorm: 'ice', sacrifice: 'shadow', beastForm: 'nature', // durch Talente freigeschaltet
   };
 
   // Aussehen der Ausrüstung je Welt (Herkunft des Items) – Farben und Element

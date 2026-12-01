@@ -7,6 +7,38 @@
 
   const versions = [
     {
+      version: '0.2',
+      date: '01.12.2026',
+      title: 'Talente',
+      sections: {
+        Neu: [
+          'Fähigkeiten werden jetzt automatisch stärker: Jede Fähigkeit startet bei ihrer Freischaltung auf Rang 1 und steigt alle 7 Stufen einen Rang auf – bis Rang 5. Auch dein Normalangriff verbessert sich so.',
+          'Talente: Mit Talentpunkten (1 alle 3 Stufen und 1 für den ersten Sieg über jeden Welt-Endboss, bis zu 30) wählst du in Talentbäumen Werte, Wahl-Talente und einen Schlüsselstein, der eine Spielregel verändert.',
+          'Je drei Talentbäume für alle fünf Klassen – 225 Talente: Magier (Feuer, Frost, Arkan), Krieger (Waffen, Schutz, Berserker), Waldläufer (Treffsicherheit, Fallensteller, Wildnis), Nekromant (Armee, Schattenkrieger, Herrscher) und Bestienzähmer (Rudel, Jagd, Urinstinkt).',
+          'Neue Fähigkeiten durch Talente: Phasensprung und Wintersturm (Magier), Opfergabe (Nekromant) und Bestienform (Bestienzähmer).',
+          'Nekromant: Fluchfeld verflucht Gegner jetzt sichtbar – mehrere Herrscher-Talente bauen darauf auf. Neue Diener-Gestalten: Schattenkoloss und Schattenklon.',
+          'Bestienzähmer: Mit dem Talent „Zwillingsbestie“ kämpfen zwei Wölfe an deiner Seite.',
+          'Zwei Talentseiten pro Klasse. Seite wechseln und Punkte umverteilen geht zwischen den Wellen jederzeit kostenlos.',
+          'Das Menü „Fähigkeiten und Talente“ (Taste K) hat zwei Reiter (wechseln mit T). Auf dem Handy hat jeder Talentbaum einen eigenen Reiter.',
+          'Talente mit Stapeln oder Ladeanzeigen zeigen ihren Stand direkt über deiner Fähigkeitenleiste.',
+          'Neue Zustände an Gegnern: eingefroren (Eisschicht), Markierungen und Flüche (Raute über dem Kopf) und gestapelte Effekte (×-Zahl).',
+        ],
+        Balance: [
+          'Gegner gewinnen pro Welle etwas mehr Leben (+14 % statt +13 %) – als Ausgleich für die neuen Talente. Die erste Welle bleibt gleich.',
+          'Brennen, Gift und Blutung werden jetzt mit deinem Schaden stärker – sie lohnen sich auch im späteren Spiel.',
+          'Bosse und Mini-Bosse lassen sich durch Betäubungen nicht mehr aus ihren angekündigten Angriffen reißen. Betäubungen wirken bei ihnen weiterhin kürzer.',
+          'Lebensraub heilt nur noch durch deine eigenen Treffer, nicht mehr durch den Schaden von Begleitern, Dienern oder der Bestie.',
+        ],
+        Verbesserungen: [
+          'Deine bisher verteilten Fähigkeitspunkte gehen nicht verloren: Ränge aus deinem alten Spielstand bleiben erhalten, bis die Stufe sie einholt (bis zum nächsten Prestige). Alle Talentpunkte sind sofort frei.',
+          'Prestige: Die Talentpunkte aus Endboss-Siegen bleiben erhalten – nur die Verteilung wird zurückgesetzt.',
+        ],
+        Fehlerbehebungen: [
+          'Bestienzähmer: Nach dem Befehl „Fass!“ lösten deine Fähigkeiten keine MIMO-Effekte und keinen Lebensraub mehr aus. Behoben.',
+        ],
+      },
+    },
+    {
       version: '0.1',
       date: '30.11.2026',
       title: 'Patch 0.1',

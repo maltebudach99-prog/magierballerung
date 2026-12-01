@@ -43,7 +43,7 @@
     <button id="journal-button" class="hud-button" type="button" title="Quests & Erfolge (J)" aria-label="Quests und Erfolge">📜<span class="hud-key">J</span></button>
     <button id="shop-button" class="hud-button" type="button" title="Glüglü-Shop (B)" aria-label="Glüglü-Shop">🛒<span class="hud-key">B</span></button>
     <button id="inventory-button" class="hud-button" type="button" title="Inventar (I)" aria-label="Inventar">🎒<span class="hud-key">I</span></button>
-    <button id="skills-button" class="hud-button" type="button" title="Fähigkeiten (K)" aria-label="Fähigkeiten">✦<span class="hud-key">K</span></button>
+    <button id="skills-button" class="hud-button" type="button" title="Fähigkeiten und Talente (K)" aria-label="Fähigkeiten und Talente">✦<span class="hud-key">K</span></button>
     <button id="menu-button" class="hud-button" type="button" title="Menü öffnen (Esc)" aria-label="Menü">☰<span class="hud-key">Esc</span></button>
   </div>
   <div id="toast-container" aria-live="polite"></div>
@@ -108,7 +108,7 @@
         <button type="button" data-action="back">Zurück</button>
       </div>
 
-      <p class="muted small">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste · Fähigkeiten: 1–4 / Q E R F · Fähigkeitenbaum: K · Inventar: I · Shop: B · Quests: J · Welten: M · Begleiter: C · Crafting: H · Prestige: P · Patchnotes: N · Einstellungen: O · Menü: Esc · Debug: F3 · Handy: links ziehen = bewegen, rechts halten = angreifen, runde Buttons = Fähigkeiten</p>
+      <p class="muted small">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste · Fähigkeiten: 1–4 / Q E R F · Fähigkeiten und Talente: K · Inventar: I · Shop: B · Quests: J · Welten: M · Begleiter: C · Crafting: H · Prestige: P · Patchnotes: N · Einstellungen: O · Menü: Esc · Debug: F3 · Handy: links ziehen = bewegen, rechts halten = angreifen, runde Buttons = Fähigkeiten</p>
     </div>
   </div>
 
@@ -130,7 +130,7 @@
   <div id="skill-tree" class="overlay hidden" role="dialog" aria-modal="true">
     <div class="panel skill-panel">
       <div id="skill-content"></div>
-      <p class="muted small">Fähigkeiten wirken mit 1–4 oder Q/E/R/F · Schließen: K oder Esc</p>
+      <p class="muted small">Fähigkeiten wirken mit 1–4 oder Q/E/R/F · Reiter wechseln: T · Schließen: K oder Esc</p>
     </div>
   </div>
 
@@ -323,6 +323,7 @@
   <script src="js/data/waves.js"></script>
   <script src="js/data/progression.js"></script>
   <script src="js/data/abilities.js"></script>
+  <script src="js/data/talents.js"></script>
   <script src="js/data/upgrades.js"></script>
   <script src="js/data/items.js"></script>
   <script src="js/data/chests.js"></script>
@@ -378,7 +379,9 @@
   <script src="js/systems/waves.js"></script>
   <script src="js/systems/upgrades.js"></script>
   <script src="js/systems/skillTree.js"></script>
+  <script src="js/systems/talents.js"></script>
   <script src="js/systems/abilities.js"></script>
+  <script src="js/systems/talentEffects.js"></script>
   <script src="js/ui/toast.js"></script>
   <script src="js/ui/confirmDialog.js"></script>
   <script src="js/ui/hud.js"></script>

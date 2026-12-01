@@ -5,7 +5,7 @@
 
   // Spielversion (siehe CHANGELOG.md). Wird bei jedem veröffentlichten Patch erhöht:
   // kleine Fixes 0.0 → 0.0.1, neue Inhalte → 0.1, große Updates → 1.0.
-  G.VERSION = '0.1';
+  G.VERSION = '0.2';
 
   G.config = Object.freeze({
     gameId: 'magierballerung',

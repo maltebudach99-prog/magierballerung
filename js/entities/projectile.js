@@ -25,6 +25,14 @@
       this.pierce = 0;          // 0 = verschwindet beim ersten Treffer, -1 = unbegrenzt
       this.hitList = [];        // bereits getroffene Ziele (für durchbohrende Geschosse)
       this.effects = null;
+      this.source = null;
+      this.abilityId = null;
+      this.allyKind = '';
+      this.homing = 0;
+      this.trail = null;
+      this.trailDist = 0;
+      this.onImpact = null;
+      this.splash = false;
       this.guaranteedCrit = false;
       this.extraCritMult = 0;
       this.executeThreshold = 0;
@@ -36,6 +44,15 @@
     // stats: { critChance, critMultiplier, guaranteedCrit?, extraCritMult?, effects? }
     launch(spec, x, y, dirX, dirY, damage, damageType, stats) {
       this.noProc = !!stats.noProc; // z. B. Begleiter: lösen keine Item-Effekte aus
+      this.source = stats.source || null; // basic | ability | talent (für Talente)
+      this.abilityId = stats.abilityId || null;
+      this.allyKind = stats.allyKind || '';
+      // Talente: zielsuchend (Drehrate rad/s), Bodenspur, Wirkung beim Aufprall, Explosion zählt als „splash“
+      this.homing = spec.homing || 0;
+      this.trail = spec.trail || null;
+      this.trailDist = 0;
+      this.onImpact = spec.onImpact || null;
+      this.splash = (spec.splashRadius || 0) > 0 || !!stats.splash;
       // Element (Farbe, Spur- und Einschlagpartikel): Fähigkeit oder angelegte Waffe
       this.element = stats.element || spec.element || null;
       this.trailTimer = 0;
@@ -134,6 +151,7 @@
     preciseArrow: { shaft: '#ffe58a', head: '#ffd23f', glow: 'rgba(255, 210, 63, 0.55)', width: 3 },
     frostArrow: { shaft: '#bfe9ff', head: '#9fe0ff', glow: 'rgba(159, 224, 255, 0.55)', width: 2.5 },
     spear: { shaft: '#8b5a2b', head: '#d8dee6', glow: null, width: 3.5 },
+    bladeWave: { shaft: '#dfe5ea', head: '#ffffff', glow: 'rgba(223, 229, 234, 0.6)', width: 7 }, // Talent „Klingenwelle“
   };
 
   function renderOrb(ctx, p, x, y, c) {

@@ -2,17 +2,22 @@
 // Logik: js/systems/skillTree.js (Ränge/Werte), js/systems/abilities.js (Ausführung)
 //
 // Jede Fähigkeit:
-//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff | summon | command
+//   type          projectile | chain | nova | zone | beam | melee | leap | dash | buff | summon | command | toggle
+//                 dash:    toAim (Teleport zur Maus), nextAttackCrit, nextAttackCritBonus, resetAttack
+//                 toggle:  Dauer-Aura um den Spieler (radius, interval, damage, effects, manaPerSecond), an/aus
+//                 buff:    zusätzlich basicOverride (Normalangriff ersetzen) + transformScale (Verwandlung)
+//   charges       (über Talente) mehrere Aufladungen; pullIn: Nova zieht an statt zu stoßen
 //                 summon:  mode 'raise' (Seelen erwecken: radius, maxMinions, duration, power) oder
 //                          'conjure' (feste Gestalt aus js/data/summons.js: conjure, count, range, duration, power)
 //                 command: Klassenbestie springt aufs Ziel (damage, radius, range)
 //   knockback     (nova/zone/…) Stärke des Rückstoßes, sonst Standard
 //   branch        Richtung im Fähigkeitenbaum (nur Klassen mit branches, siehe unten)
-//   unlockLevel   ab dieser Stufe lernbar
+//   unlockLevel   ab dieser Stufe verfügbar (Rang 1); danach alle RANK_EVERY_LEVELS Stufen ein Rang mehr
 //   cooldown, manaCost (nur Klassen mit Mana)
 //   params        Werte auf Rang 1 (Felder je nach type, s. js/systems/abilities.js)
 //   perRank       pro weiterem Rang: damage/cooldown relativ (0.15 = +15 %), alles andere additiv
 //   milestones    zusätzliche Verbesserungen ab Rang 3 und 5 (Zahlen additiv, Objekte ersetzen)
+// Talente (js/data/talents.js) verändern diese Werte zusätzlich über abilityMods.
 // Effekte: burn/poison/bleed { dps, duration }, slow { factor, duration }, stun { duration }
 (function () {
   'use strict';
@@ -365,7 +370,8 @@
       id: 'curseField', name: 'Fluchfeld', icon: '🕸️', color: '#6a3fc4', unlockLevel: 15, branch: 'ruler',
       description: 'Ein Fluch am Zielpunkt: Gegner darin werden langsamer und erleiden laufend Schaden.',
       type: 'zone', cooldown: 14, manaCost: 40,
-      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 8, interval: 0.5, damage: 14, radius: 140, visual: 'curse', effects: { slow: { factor: 0.6, duration: 1.5 } } },
+      // mark 'curse': Gegner gelten als verflucht (Raute über dem Kopf) – Grundlage für Herrscher-Talente
+      params: { target: 'mouse', range: 600, delay: 0.2, ticks: 8, interval: 0.5, damage: 14, radius: 140, visual: 'curse', effects: { slow: { factor: 0.6, duration: 1.5 }, mark: { id: 'curse', duration: 3, taken: 1, dealt: 1, color: '#8f6bff' } } },
       perRank: { damage: 0.12, radius: 6 },
       milestones: {
         3: { text: 'Stärkerer Fluch (−55 % Tempo)', changes: { effects: { slow: { factor: 0.45, duration: 1.5 } } } },
@@ -544,6 +550,64 @@
     ],
   };
 
+  // Fähigkeiten, die nur ein Talent freischaltet (talents.js: grants). Rang steigt wie bei allen anderen
+  // ab unlockLevel automatisch. Erscheinen im Menü unter „Durch Talente“.
+  const talentAbilities = {
+    mage: [
+      {
+        id: 'phaseJump', name: 'Phasensprung', icon: '💫', color: '#d18bff', unlockLevel: 1,
+        description: 'Teleportiert dich zur Mausposition (höchstens 220 weit). Unverwundbar während des Sprungs.',
+        type: 'dash', cooldown: 8, manaCost: 15,
+        params: { distance: 220, duration: 0.08, invulnerable: true, toAim: true },
+        perRank: { cooldown: -0.04, distance: 10 },
+        milestones: {
+          3: { text: 'Nächster Angriff kritisch', changes: { nextAttackCrit: true } },
+          5: { text: 'Abklingzeit −1,5 s', changes: { cooldown: -1.5 } },
+        },
+      },
+      {
+        id: 'winterStorm', name: 'Wintersturm', icon: '🌨️', color: '#9fe0ff', unlockLevel: 1,
+        description: 'Ein Frostwirbel umgibt dich, schadet und verlangsamt Gegner in der Nähe. Ein-/ausschalten, kostet Mana pro Sekunde.',
+        type: 'toggle', cooldown: 1, manaCost: 0,
+        params: { radius: 120, interval: 0.5, damage: 10, manaPerSecond: 3, effects: { slow: { factor: 0.6, duration: 1 } } },
+        perRank: { damage: 0.12, radius: 5 },
+        milestones: {
+          3: { text: 'Größerer Wirbel (+20 Radius)', changes: { radius: 20 } },
+          5: { text: 'Stärkere Verlangsamung (−55 %)', changes: { effects: { slow: { factor: 0.45, duration: 1 } } } },
+        },
+      },
+    ],
+    necromancer: [
+      {
+        id: 'sacrifice', name: 'Opfergabe', icon: '🩸', color: '#8f6bff', unlockLevel: 1,
+        description: 'Alle deine Diener explodieren in dunkler Energie. Jeder Diener schadet Gegnern in seiner Nähe und heilt dich.',
+        type: 'sacrifice', cooldown: 15, manaCost: 20,
+        params: { radius: 90, damage: 60, healPerMinion: 0.03 },
+        perRank: { damage: 0.15, radius: 5 },
+        milestones: {
+          3: { text: 'Heilt 4 % je Diener', changes: { healPerMinion: 0.01 } },
+          5: { text: 'Größere Explosionen (+30)', changes: { radius: 30 } },
+        },
+      },
+    ],
+    beastmaster: [
+      {
+        id: 'beastForm', name: 'Bestienform', icon: '🐺', color: '#ffb36b', unlockLevel: 1,
+        description: 'Du verwandelst dich 8 s selbst in eine wilde Bestie: Klauenhiebe statt Peitsche, schneller, mit Lebensraub. Dein Wolf kämpft weiter.',
+        type: 'buff', cooldown: 25,
+        params: {
+          duration: 8, moveSpeedMult: 1.3, lifesteal: 0.08, damageMult: 1.1, transformScale: 1.3, aura: '#ffb36b',
+          basicOverride: { type: 'melee', damage: 34, cooldown: 0.45, range: 75, arcDegrees: 130, damageType: 'physical', effects: { bleed: { dps: 6, duration: 2 } } },
+        },
+        perRank: { duration: 0.5 },
+        milestones: {
+          3: { text: '+4 % Lebensraub', changes: { lifesteal: 0.04 } },
+          5: { text: 'Hält 2 s länger', changes: { duration: 2 } },
+        },
+      },
+    ],
+  };
+
   const byClass = { mage, warrior, ranger, necromancer, beastmaster };
   const byId = {};
   for (const classId of Object.keys(byClass)) {
@@ -553,13 +617,26 @@
       byId[a.id] = a;
     }
   }
+  for (const classId of Object.keys(talentAbilities)) {
+    for (const a of talentAbilities[classId]) {
+      a.classId = classId;
+      a.maxRank = MAX_RANK;
+      a.talentOnly = true;
+      byId[a.id] = a;
+    }
+  }
 
   G.abilityData = deepFreeze({
     MAX_RANK,
     SLOT_COUNT: 4,
     BASIC_MAX_RANK: MAX_RANK,
+    // Ab Patch 0.2 steigen Ränge automatisch: Rang 1 bei Freischaltung, dann alle 7 Stufen +1
+    // (Balance 0.2: 6 → 7, damit wie in 0.1 erst mit Stufe 46 alles voll ausgebaut ist)
+    RANK_EVERY_LEVELS: 7,
+    BASIC_UNLOCK_LEVEL: 5, // Normalangriff verbessert sich wie eine Fähigkeit mit Freischaltung auf Stufe 5
     byClass,
     byId,
+    talentAbilities,
     basicUpgrades,
     branches,
   });

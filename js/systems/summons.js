@@ -16,12 +16,14 @@
       this.particles = null; // optional: G.ParticleSystem
       this.onMessage = null; // (text) => void
       this.pool = new G.Pool(
-        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0 }),
+        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0, category: '', tag: '', scale: 1, lastTarget: null, slot: 0 }),
         8,
         data.servants.maxHard + 8
       );
       this.souls = new G.Pool(() => ({ x: 0, y: 0, life: 0, enemyId: '', category: '', age: 0 }), 8, data.souls.max);
-      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true };
+      // Treffer der Verbündeten: noProc (keine Item-Effekte/Lebensraub), Quelle 'ally' für Talente
+      this._opts = { critChance: 0, critMultiplier: 1, guaranteedCrit: false, effects: null, extraCritMult: 0, executeThreshold: 0, executeMultiplier: 1, noProc: true, source: 'ally', allyKind: '' };
+      this.talentFx = null; // optional: Talent-Ereignisse (Diener erweckt/verschwunden)
       this._env = {
         player, combat, opts: this._opts, homeX: 0, homeY: 0, damageMult: 1, speedMult: 1, focus: null,
         snap: (e) => this._snap(e),
@@ -63,24 +65,31 @@
       const cat = e.def.category;
       if ((cat === 'boss' || cat === 'miniboss') && this.bossSoulTime <= 0) return; // Bosse nur über späten Meilenstein
       if (!this.data.servants.byCategory[cat]) return;
+      this._addSoul(e, 0, 0);
+    }
+
+    _addSoul(e, ox, oy) {
+      const cat = e.def.category;
       let s = this.souls.acquire();
       if (!s) {
         // Älteste Seele ersetzen (Liste ist voll)
         this.souls.releaseAt(0);
         s = this.souls.acquire();
       }
-      s.x = e.x;
-      s.y = e.y;
-      s.life = this.data.souls.life * ((cat === 'boss' || cat === 'miniboss') ? 1.6 : 1);
+      s.x = e.x + ox;
+      s.y = e.y + oy;
+      // Talent: Seelen bleiben länger liegen (Sekunden zusätzlich)
+      s.life = this.data.souls.life * ((cat === 'boss' || cat === 'miniboss') ? 1.6 : 1) + this._talent('soulDuration');
       s.enemyId = e.def.id;
       s.category = cat;
       s.age = 0;
-      if (this.particles) this.particles.burst('soul', e.x, e.y, 8);
+      if (this.particles) this.particles.burst('soul', s.x, s.y, 8);
     }
 
     // Seelen im Umkreis erwecken. Gibt die Anzahl neuer Diener zurück.
+    // Obergrenze abgerundet (Talente können Bruchteile geben, z. B. „Legion“ +0,4 pro Punkt)
     raiseSouls(x, y, radius, maxServants, duration, power) {
-      const cap = Math.min(maxServants, this.data.servants.maxHard);
+      const cap = Math.min(Math.floor(maxServants), this.data.servants.maxHard);
       let raised = 0;
       const list = this.souls.active;
       for (let i = list.length - 1; i >= 0 && this.count('servant') < cap; i--) {
@@ -90,7 +99,12 @@
         if (dx * dx + dy * dy > radius * radius) continue;
         const def = this._servantDef(s.enemyId);
         const boss = s.category === 'boss' || s.category === 'miniboss';
-        if (this._spawn('servant', def, s.x, s.y, boss ? Math.min(duration, 8) : duration, power)) raised++;
+        const servant = this._spawn('servant', def, s.x, s.y, boss ? Math.min(duration, 8) : duration, power);
+        if (servant) {
+          raised++;
+          servant.category = s.category;
+          if (this.talentFx) this.talentFx.event('servantRaised', servant);
+        }
         this.souls.releaseAt(i);
       }
       return raised;
@@ -130,7 +144,8 @@
     }
 
     _spawn(kind, def, x, y, duration, power) {
-      if (kind !== 'beast' && this.count() - (this.beast() ? 1 : 0) >= this.data.servants.maxHard) return null;
+      if (kind !== 'beast' && this.count() - this.count('beast') >= this.data.servants.maxHard) return null;
+      if (kind !== 'beast' && this._talent('noServants') > 0) return null; // Talent „Einsamer Schatten“
       const s = this.pool.acquire();
       if (!s) return null;
       s.kind = kind;
@@ -143,12 +158,72 @@
       s.anim = Math.random() * 5;
       s.cooldown = 0.4 + Math.random() * 0.3;
       s.lunge = 0;
-      s.life = s.maxLife = duration;
+      // Talent: Diener/gerufene Wesen halten länger
+      const t = this.player._talent ? this.player._talent('minionDuration') : 0;
+      s.life = s.maxLife = kind === 'beast' ? duration : duration * (1 + t);
+      s.category = '';
       s.power = power || 1;
       s.focus = null;
       s.fade = 0;
+      s.tag = '';
+      s.scale = 1;
+      s.lastTarget = null;
+      s.slot = 0;
       if (this.particles) this.particles.burst(kind === 'beast' ? 'dust' : 'shadowSmoke', x, y, 10);
       return s;
+    }
+
+    _talent(name) {
+      return this.player._talent ? this.player._talent(name) : 0;
+    }
+
+    // ---------- Für Talente ----------
+
+    // Gibt es schon einen Verbündeten mit dieser Markierung (z. B. „Hauptmann“)?
+    hasTag(tag) {
+      const list = this.pool.active;
+      for (let i = 0; i < list.length; i++) if (list[i].tag === tag) return true;
+      return false;
+    }
+
+    // Diener direkt aus einem besiegten Gegner erwecken (z. B. „Seelenklinge“, „Ruf der Wildnis“)
+    raiseFrom(enemy, duration, power) {
+      if (!enemy || !enemy.def) return null;
+      const cat = enemy.def.category;
+      if (cat === 'boss' || cat === 'miniboss' || !this.data.servants.byCategory[cat]) return null;
+      const s = this._spawn('servant', this._servantDef(enemy.def.id), enemy.x, enemy.y, duration, power);
+      if (s) {
+        s.category = cat;
+        if (this.talentFx) this.talentFx.event('servantRaised', s);
+      }
+      return s;
+    }
+
+    // Zusätzliche Seele(n) am Gegner (z. B. „Verdammnis“)
+    addSouls(enemy, count) {
+      if (!enemy || !enemy.def || !this.data.servants.byCategory[enemy.def.category]) return;
+      for (let k = 0; k < count; k++) this._addSoul(enemy, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
+    }
+
+    // Alle Diener/gerufenen Wesen sprengen (Fähigkeit „Opfergabe“) – gibt die Positionen zurück (x, y, x, y …)
+    sacrifice() {
+      const out = this._sacrificed || (this._sacrificed = []);
+      out.length = 0;
+      const list = this.pool.active;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const s = list[i];
+        if (s.kind === 'beast') continue;
+        out.push(s.x, s.y);
+        if (this.particles) this.particles.burst('shadowSmoke', s.x, s.y, 12);
+        this.pool.releaseAt(i);
+      }
+      return out;
+    }
+
+    // Bestie(n) sofort zum Spieler holen (z. B. „Schutzinstinkt“)
+    recallBeasts() {
+      const list = this.pool.active;
+      for (let i = 0; i < list.length; i++) if (list[i].kind === 'beast') this._snap(list[i]);
     }
 
     // ---------- Klassenbestie ----------
@@ -165,21 +240,38 @@
       b.lunge = 0.35;
       b.focus = target;
       b.cooldown = 0.3;
-      opts.noProc = true;
+      opts.noProc = true;    // Biss der Bestie: wie alle Verbündeten-Treffer (opts wird von _fillOpts neu gesetzt)
+      opts.source = 'ally';
+      opts.allyKind = 'beast';
       this.combat.hitArea(target.x, target.y, radius, damage, opts);
       this.combat.spawnEffect('explosion', target.x, target.y, radius, 0.3, '#ffb36b');
       return true;
     }
 
+    // Klassenbestie(n): 1 + Talent „Zwillingsbestie“ (extraBeast); die zweite ist kleiner
     _syncBeast() {
       const c = this.player.classDef;
       const want = c && c.summons && c.summons.beast && !this.player.dead ? c.summons.beast : null;
-      const b = this.beast();
-      if (want && !b) {
+      const wantCount = want ? 1 + Math.floor(this._talent('extraBeast')) : 0;
+      const have = this.count('beast');
+      if (have < wantCount) {
         const def = this.data.defs[want];
-        this._spawn('beast', def, this.player.x - 36, this.player.y + 18, Infinity, 1);
-      } else if (!want && b) {
-        this.pool.releaseAt(this.pool.active.indexOf(b));
+        const s = this._spawn('beast', def, this.player.x - 36, this.player.y + 18 + have * 20, Infinity, 1);
+        if (s) {
+          s.slot = have;
+          if (have > 0) {
+            s.scale = 0.75;
+            s.radius = Math.round(s.radius * 0.75);
+          }
+        }
+      } else if (have > wantCount) {
+        const list = this.pool.active;
+        for (let i = list.length - 1; i >= 0; i--) {
+          if (list[i].kind === 'beast' && (wantCount === 0 || list[i].slot > 0)) {
+            this.pool.releaseAt(i);
+            break;
+          }
+        }
       }
     }
 
@@ -210,6 +302,16 @@
           continue;
         }
         if (this.particles) this.particles.maybe(dt * 6, 'shadowSmoke', s.x + (Math.random() - 0.5) * 16, s.y + 4);
+        // Talent „Einsamer Schatten“: Seelen beim Darüberlaufen aufsammeln → Heilung
+        const sh = this._talent('soulHeal');
+        if (sh > 0 && p.classDef && !p.dead) {
+          const r = p.radius + this.data.souls.pickRadius;
+          if ((s.x - p.x) * (s.x - p.x) + (s.y - p.y) * (s.y - p.y) <= r * r) {
+            p.heal(p.maxHp * sh);
+            if (this.particles) this.particles.burst('soul', s.x, s.y, 6);
+            this.souls.releaseAt(i);
+          }
+        }
       }
       if (!p.classDef || p.dead) {
         // Beim Tod verschwinden zeitlich begrenzte Wesen, die Bestie wartet
@@ -233,19 +335,28 @@
         s.life -= dt;
         if (s.life <= 0) {
           if (this.particles) this.particles.burst('shadowSmoke', s.x, s.y, 8);
+          if (this.talentFx) this.talentFx.event('allyExpired', s); // z. B. Talent „Knochenbersten“
           this.pool.releaseAt(i);
           continue;
         }
         if (s.focus && !s.focus.alive) s.focus = null;
-        // Platz um den Spieler (Diener im Kreis verteilt, Bestie schräg hinten)
-        const slot = s.kind === 'beast' ? p.aimAngle + Math.PI + 0.7 : (TAU * i) / Math.max(1, list.length) + p.aimAngle * 0.2;
+        // Platz um den Spieler (Diener im Kreis verteilt, Bestie schräg hinten – zweite Bestie auf der anderen Seite)
+        const slot = s.kind === 'beast' ? p.aimAngle + Math.PI + (s.slot > 0 ? -0.7 : 0.7) : (TAU * i) / Math.max(1, list.length) + p.aimAngle * 0.2;
         const dist = s.kind === 'beast' ? 46 : 58;
         env.homeX = p.x + Math.cos(slot) * dist;
         env.homeY = p.y + Math.sin(slot) * dist;
         env.focus = s.focus;
-        const minionBuff = s.kind === 'beast' ? (b.beastDamageMult || 1) : (b.minionDamageMult || 1);
-        env.damageMult = s.power * minionBuff;
-        env.speedMult = s.kind === 'beast' ? (b.beastSpeedMult || 1) : (b.minionSpeedMult || 1);
+        const beast = s.kind === 'beast';
+        const minionBuff = beast ? (b.beastDamageMult || 1) : (b.minionDamageMult || 1);
+        // Talente: Diener-/Bestienschaden und -tempo
+        const tDmg = p._talent ? p._talent(beast ? 'beastDamage' : 'minionDamage') : 0;
+        const tSpd = p._talent ? p._talent(beast ? 'beastSpeed' : 'minionSpeed') : 0;
+        env.damageMult = s.power * minionBuff * (1 + tDmg);
+        env.speedMult = (beast ? (b.beastSpeedMult || 1) : (b.minionSpeedMult || 1)) * (1 + tSpd);
+        // Angriffstempo: wie Lauftempo, plus Talente nur fürs Angreifen; Krit-Schaden der Bestie (Talente)
+        env.attackSpeedMult = env.speedMult * (1 + (beast ? this._talent('beastAttackSpeed') : this._talent('minionAttackSpeed')));
+        env.critMultAdd = beast ? this._talent('beastCritDamage') : 0;
+        env.opts.allyKind = s.kind;
         G.allyAI.update(s, s.def, dt, env);
         // Schattenaura der Diener (Partikel zählen zum Qualitäts-Limit)
         if (this.particles && s.kind !== 'beast' && s.visual.glow === this.data.servants.palette.glow) {
@@ -282,7 +393,8 @@
         const s = list[i];
         const fadeIn = Math.min(1, (s.maxLife - s.life) / 0.3);
         const fadeOut = s.life === Infinity ? 1 : Math.min(1, s.life / 0.6);
-        const scale = s.kind === 'beast' ? (b.beastScale || 1) : 1;
+        // Größe: Bestie wächst durch Stärkungen und Talente (z. B. „Uralte Bestie“), einzelne Wesen über s.scale
+        const scale = (s.kind === 'beast' ? (b.beastScale || 1) * (1 + this._talent('beastScale')) : 1) * (s.scale || 1);
         G.allyAI.render(ctx, s, s.visual, alpha, { alpha: Math.min(fadeIn || 1, fadeOut), scale });
       }
     }

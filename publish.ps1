@@ -5,6 +5,7 @@
 # "main" wird ausschließlich mit -Release verändert (nach ausdrücklichem "Patch hochladen" + "Ja").
 #
 #   Stand sichern (Arbeitsbranch):     powershell -ExecutionPolicy Bypass -File publish.ps1 -Message "Was sich geändert hat"
+#                                      (Nachricht ohne typografische Anführungszeichen; Uploads nur auf patch/X.Y)
 #   Nur anzeigen (Probe):        powershell -ExecutionPolicy Bypass -File publish.ps1 -DryRun
 #   Vergleich mit Live:      powershell -ExecutionPolicy Bypass -File publish.ps1 -DryRun -Branch main
 #   Patch live stellen:      powershell -ExecutionPolicy Bypass -File publish.ps1 -Release -Tag v0.1
@@ -20,7 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = 'maltebudach99-prog/magierballerung'
 $liveBranch = 'main'
-$devBranch = 'patch/0.1'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
+$devBranch = 'patch/0.2'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 if (-not (Test-Path $gh)) { $gh = 'gh' }
 $root = $PSScriptRoot
@@ -89,6 +90,11 @@ if ($Release) {
 # ---------- Hochladen auf einen Branch (Standard: dev) ----------
 if ($Branch -eq $liveBranch -and -not $DryRun) {
   throw "Abgebrochen: '$liveBranch' ist der Live-Branch. Änderungen gehen nur über -Release (nach Freigabe)."
+}
+# Schutz vor Tippfehlern/zerlegten Argumenten (z. B. typografische Anführungszeichen in -Message):
+# hochgeladen wird nur auf Patch-Branches "patch/X.Y"
+if (-not $DryRun -and $Branch -notmatch '^patch/\d+\.\d+(\.\d+)?$') {
+  throw "Abgebrochen: '$Branch' ist kein Patch-Branch (erwartet z. B. 'patch/0.2'). Tipp: In -Message keine typografischen Anführungszeichen verwenden."
 }
 $headSha = Get-BranchSha $Branch
 if (-not $headSha) {
