@@ -11,6 +11,17 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Tests: 20 Seiten, 417/417 grün beim Release 0.3.1
 - `Ausgaben/` = lokale Arbeitsnotizen des Nutzers: nie hochladen (in `publish.ps1` ausgeschlossen), nie löschen
 
+## Hotfix 0.3.2 „Mehr Druck“ (vorbereitet auf `patch/0.4`)
+- Spieltest nach 0.3.1: Standardgegner keine Bedrohung (zu langsam, zu wenige, zu viel Heilung)
+- `js/data/enemies.js`: Standardgegner (normal/strong/ranged/magic + Elite) Tempo +35 %, höchstens 171; Nahkampf-
+  Reichweite +50 % (Ausholzeiten gleich); schnelle Typen und Bosse unverändert
+- `js/data/waves.js`: `speedPerWave` 0,005 (mit Welten-Versatz) und `speedCapFactor` 0,9 × langsamste Klasse
+  (eingerechnet in `waves.scalingFor` → `Enemy.spawn`; Bosse bekommen kein Tempo pro Welle), maxAlive 28 + 1,5/Welle
+  (max. 80), Spawn 0,8 s / min. 0,25 s, `waveClearHeal` 0,1, `encircle` (Ring ab Welle 4, 35 %, 8–12 Gegner, Abstand
+  420, Warnung 1,2 s vorher, nie in Bosswellen/zweimal hintereinander) – Logik in `waves._planEncircle/encircle`
+- Leistung: 80 Gegner ≈ 0,02 ms Logik, 1–3 ms Zeichnen pro Bild (Desktop) → auf dem Handy prüfen
+- Tests: `enemies.test` (Tempo/Deckel, Standard < langsamste Klasse, Ausholen ≥ 0,2 s, Umzingelung)
+
 ## Hotfix 0.3.1 (veröffentlicht 01.12.2026)
 - Grundlage `docs/feedback-0.4.md` Abschnitt 1c; Release von `patch/0.4` (damals ohne 0.4-Spielcode)
 - Nur Daten: Legendär-Gewichte ca. ×0,35 (`js/data/items.js`, Rest an Episch), Welt-Bonus-Faktoren als Daten

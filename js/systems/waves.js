@@ -5,6 +5,13 @@
   const G = (window.G = window.G || {});
   const TAU = Math.PI * 2;
 
+  // Tempo der langsamsten Klasse (Deckel für das Gegnertempo pro Welle) – einmal aus den Klassendaten
+  let slowestClassSpeed = 0;
+  function slowestSpeed() {
+    if (!slowestClassSpeed && G.classes) slowestClassSpeed = Math.min(...Object.values(G.classes).map((c) => c.stats.speed));
+    return slowestClassSpeed || Infinity;
+  }
+
   class WaveSystem {
     // callbacks: onWaveStart(wave, info), onWaveComplete(wave), onDefeat(wave)
     constructor({ config, enemySystem, player, camera, world, callbacks }) {
@@ -18,6 +25,9 @@
       this.queue = [];
       this.scaling = this.scalingFor(1);
       this._spawnPos = { x: 0, y: 0 };
+      this.encircleTimer = 0;     // > 0: Sekunden bis zur Umzingelung dieser Welle
+      this.encircleWarned = false;
+      this.lastEncircleWave = -10;
       this.reset();
     }
 
@@ -32,6 +42,7 @@
       this.state = 'countdown';
       this.countdown = seconds;
       this.queue.length = 0;
+      this.encircleTimer = 0;
     }
 
     // ---------- Formeln (rein, testbar) ----------
@@ -49,6 +60,8 @@
         bossDamageMult: enemyDamage,
         rewardMult: 1 + s.rewardPerWave * w,
         bossHpMult: (1 + s.bossHpPerWave * e) * (G.balance ? G.balance.enemyHp : 1),
+        speedMult: 1 + (s.speedPerWave || 0) * e,                           // Gegnertempo pro Welle (Enemy.spawn)
+        speedCap: s.speedCapFactor ? s.speedCapFactor * slowestSpeed() : Infinity,
         itemLevel: wave, // Gegenstandsstufe der Drops
         rarityBoost: 0,  // bessere Item-Seltenheit (Welt-Belohnung)
       };
@@ -171,6 +184,7 @@
       this.state = 'active';
 
       const featuredId = comp.boss || comp.miniboss;
+      this._planEncircle(!!featuredId);
       if (featuredId) {
         const pos = this._findSpawnPosition(G.enemies[featuredId].radius);
         this.enemySystem.spawnEnemy(featuredId, pos.x, pos.y, this.scaling);
@@ -208,8 +222,54 @@
         }
         this.spawnTimer = Math.max(s.intervalMin, s.intervalStart - s.intervalPerWave * (this.wave - 1));
       }
+      if (this.encircleTimer > 0) this._updateEncircle(dt);
 
       if (this.queue.length === 0 && this.enemySystem.aliveCount() === 0) this._complete();
+    }
+
+    // ---------- Umzingelung ----------
+
+    // Beim Wellenstart: kommt in dieser Welle eine Umzingelung? (Daten: cfg.encircle)
+    _planEncircle(bossWave) {
+      const c = this.cfg.encircle;
+      this.encircleTimer = 0;
+      this.encircleWarned = false;
+      if (!c || bossWave || this.wave < c.fromWave || this.wave - this.lastEncircleWave < 2) return;
+      if (this.queue.length < c.countMin || Math.random() >= c.chance) return;
+      this.encircleTimer = c.delay;
+      this.lastEncircleWave = this.wave;
+    }
+
+    _updateEncircle(dt) {
+      const c = this.cfg.encircle;
+      this.encircleTimer -= dt;
+      if (!this.encircleWarned && this.encircleTimer <= c.warning) {
+        this.encircleWarned = true;
+        if (this.callbacks.onEncircleWarning) this.callbacks.onEncircleWarning();
+      }
+      if (this.encircleTimer <= 0) {
+        this.encircleTimer = 0;
+        this.encircle();
+      }
+    }
+
+    // Ring aus Gegnern der Warteschlange gleichmäßig um den Spieler. Gibt die Anzahl zurück.
+    encircle() {
+      const c = this.cfg.encircle;
+      const p = this.player;
+      const want = Math.min(this.queue.length, c.countMin + Math.floor(Math.random() * (c.countMax - c.countMin + 1)));
+      const offset = Math.random() * TAU;
+      let n = 0;
+      for (let k = 0; k < want && this.enemySystem.canSpawnMore(); k++) {
+        const id = this.queue.pop();
+        const r = G.enemies[id].radius;
+        const ang = offset + (TAU * k) / want;
+        const x = Math.max(r, Math.min(this.world.width - r, p.x + Math.cos(ang) * c.radius));
+        const y = Math.max(r, Math.min(this.world.height - r, p.y + Math.sin(ang) * c.radius));
+        this.enemySystem.spawnEnemy(id, x, y, this.scaling);
+        n++;
+      }
+      return n;
     }
 
     _complete() {

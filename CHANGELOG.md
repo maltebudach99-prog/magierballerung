@@ -4,6 +4,14 @@ Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js
 (dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
+## 0.3.2 (01.12.2026) – Mehr Druck
+
+### Balance
+- Gegner sind schneller, zahlreicher und umzingeln dich: Standardgegner laufen 35 % schneller und werden mit jeder Welle noch etwas schneller – bleiben aber immer langsamer als du. Es sind mehr Gegner gleichzeitig unterwegs, sie erscheinen schneller, und ab Welle 4 kann dich ein Ring aus Gegnern umzingeln (mit kurzer Warnung vorher).
+- Standardgegner treffen im Nahkampf aus etwas größerer Entfernung; die Vorwarnung vor dem Schlag bleibt gleich.
+- Weniger Heilung nach jeder Welle: 10 % statt 25 % deines Lebens.
+- Unverändert: der Schaden der Gegner, schnelle Gegner wie Wölfe und Fledermäuse sowie alle Bosse.
+
 ## 0.3.1 (01.12.2026) – Balance-Hotfix
 
 ### Balance

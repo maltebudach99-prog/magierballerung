@@ -678,5 +678,6 @@
     'save.previewNoClass': 'Spielstand ohne gewählte Klasse',
     'summons.servantName': 'Schattendiener ({name})',
     'summons.tamedName': 'Gezähmter Gegner ({name})',
+    'msg.encircle': 'Du wirst umzingelt!',
   };
 })();
