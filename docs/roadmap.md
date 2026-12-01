@@ -2,7 +2,7 @@
 
 Ziel: Bis **Version 1.0** ein fertiges, kleines, hochwertiges Spiel auf **Steam** veröffentlichen, danach ggf. als **App** (Android/iOS).
 
-Stand: 01.12.2026 · Live-Version: 0.2 (Tag `v0.2`) · in Arbeit: 0.3 (Branch `patch/0.3`)
+Stand: 01.12.2026 · Live-Version: 0.3 (Tag `v0.3`) · in Arbeit: 0.4 (Branch `patch/0.4`)
 
 > Dieser Fahrplan ist eine Richtschnur, kein Vertrag. Inhalte dürfen zwischen Patches verschoben werden. Qualität geht vor Menge: lieber eine Klasse später als eine halbe.
 
@@ -56,13 +56,16 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - Details: `docs/talentkatalog-0.2.md`, `docs/patch-0.2-plan.md`
 - Verschoben nach 0.3 (Beschluss 30.11.2026): Klassen-Meisterschaft, Verbündete mit Leben, 3. Talentseite
 
-### 0.3 – Klassen-Meisterschaft & Grundlagen für Steam (keine neue Klasse) – in Arbeit
-- **Klassen-Meisterschaft** mit Noten, Marken, Saisons, Abzeichen und Titeln (aus 0.2 verschoben; 3. Talentseite als Belohnung)
-- **Verbündete mit Leben:** Gegner greifen Diener/Bestien an – danach kommen die ursprünglichen Bestien-/Diener-Talente aus dem Katalog zurück
-- **Mehrsprachigkeit (Grundlage):** alle Spieltexte in Sprachdateien auslagern, Deutsch bleibt Standard
-- Speicherstand-Export/-Import (Datei), Vorbereitung für Steam-Speicherstände
+### 0.3 – Klassen-Meisterschaft & Grundlagen für Steam (keine neue Klasse) – ✔ veröffentlicht 01.12.2026 (Tag `v0.3`)
+- ✔ **Klassen-Meisterschaft** mit Noten D–S, Meisterschafts-Stufen, Marken, Saisons (4 Wochen), Abzeichen, Klassentiteln und Marken-Laden (Boni bis +5 %, 3. Talentseite)
+- ✔ **Verbündete mit Leben:** Gegner greifen Diener/Bestien an (Bosse weiter den Spieler); die 9 ursprünglichen Bestien-/Diener-Talente aus dem Katalog sind zurück
+- ✔ **Mehrsprachigkeit (Grundlage):** Anzeige, Menüs und Meldungen über `G.t()` / `js/data/lang/de.js`, Deutsch bleibt Standard; Datendateien folgen bereichsweise
+- ✔ Speicherstand-Export/-Import als `.mbsave` (Prüfsumme, Vorschau, Sicherung) – taugt als Steam-Speicherdatei
+- ✔ Balance nach Spieltest: Wellen-Versatz je Welt (kein Absturz beim Weltwechsel), gefährlichere Standardgegner; Nachjustieren nach dem nächsten Spieltest über `js/data/balance.js`
+- Details: `docs/patch-0.3-plan.md`
 
-### 0.4 – Controller & neue Welt (keine neue Klasse)
+### 0.4 – Controller & neue Welt (keine neue Klasse) – in Arbeit
+- Neue Welt **Sturmgipfel** kommt VOR die MIMO-Dimension (Entwurf: `docs/welten/sturmgipfel.md`, Feedback: `docs/feedback-0.4.md`)
 - **Controller-Steuerung** (Xbox/PlayStation/Steam Deck), Menüs komplett per Controller bedienbar
 - Neue Welt mit eigenen Gegnern und Bossen
 
