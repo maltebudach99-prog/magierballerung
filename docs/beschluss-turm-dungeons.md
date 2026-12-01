@@ -2,7 +2,7 @@
 
 Ideen aus den Spieltests, vom Nutzer bestätigt.
 
-> Muss noch in `docs/roadmap.md` übernommen werden (durch die VS-Code-Sitzung, sobald der Hotfix 0.3.1 durch ist). Danach kann diese Datei gelöscht werden – die Konzepte selbst kommen dann in eigene Entwürfe (`docs/turm.md`, `docs/dungeons/`).
+> Zeitplan am 01.12.2026 in `docs/roadmap.md` übernommen (dort nur Verweise). Die Konzepte bleiben hier, bis sie in eigene Entwürfe wandern (`docs/turm.md`, `docs/dungeons/`).
 
 ## Zeitplan
 | Patch | Bisher | Neu dazu |

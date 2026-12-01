@@ -435,6 +435,10 @@
         talentFx.onWaveStart(); // „1× pro Welle“-Talente wieder bereit
         updateRun();
       },
+      onEncircleWarning() {
+        combat.showText(player.x, player.y - player.radius - 24, G.t('msg.encircle'), 'crit');
+        audio.play('bossAppear', 0.4);
+      },
       onWaveComplete(wave) {
         waveHud.showBanner(
           G.t('banner.waveDone', { wave }),

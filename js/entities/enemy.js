@@ -26,7 +26,8 @@
       this.maxHp = Math.round(def.hp * scaling.hpMult);
       this.hp = this.maxHp;
       this.damage = def.damage * scaling.damageMult;
-      this.speed = def.speed;
+      // Tempo pro Welle (Patch 0.3.2): höchstens bis zum Deckel, schnelle Gegner werden nie langsamer
+      this.speed = scaling.speedMult ? Math.max(def.speed, Math.min(def.speed * scaling.speedMult, scaling.speedCap || Infinity)) : def.speed;
       this.scaling = scaling;
       this.alive = true;
       this.noReward = false;

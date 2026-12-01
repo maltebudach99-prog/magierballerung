@@ -224,6 +224,59 @@
       }
     });
 
+    // ----- Patch 0.3.2: Druck (Tempo, Reichweite, Umzingelung) – Werte aus den Daten -----
+    const slowestClass = Math.min(...Object.values(G.classes).map((c) => c.stats.speed));
+    const STANDARD = ['normal', 'strong', 'ranged', 'magic'];
+
+    test('Standardgegner bleiben langsamer als die langsamste Klasse, Nahkampf bleibt ausweichbar (Ausholen ≥ 0,2 s)', () => {
+      for (const d of ENEMIES) {
+        if (d.spawn && STANDARD.includes(d.category)) assert(d.speed < slowestClass, `${d.id}: Tempo ${d.speed} ≥ ${slowestClass}`);
+        if (d.attack && d.attack.type === 'melee' && d.category !== 'boss') assert(d.attack.windup >= 0.2, `${d.id}: Ausholen ${d.attack.windup}`);
+      }
+    });
+
+    test('Gegnertempo steigt pro Welle bis zum Deckel; schnelle Gegner und Bosse werden nie langsamer', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      const c = G.waveConfig.scaling;
+      const cap = c.speedCapFactor * slowestClass;
+      const s1 = waves.scalingFor(1), s30 = waves.scalingFor(30), s999 = waves.scalingFor(999);
+      assert(s1.speedMult === 1 && Math.abs(s30.speedMult - (1 + c.speedPerWave * 29)) < 1e-9 && s30.speedCap === cap, 'Formel');
+      const z1 = env.sys.spawnEnemy('zombie', 100, 100, s1);
+      const z30 = env.sys.spawnEnemy('zombie', 100, 100, s30);
+      const g999 = env.sys.spawnEnemy('goblin', 100, 100, s999);
+      const bat = env.sys.spawnEnemy('bloodBat', 100, 100, s999);
+      const boss = env.sys.spawnEnemy(Object.keys(G.enemies).find((id) => G.enemies[id].category === 'boss'), 100, 100, Object.assign({ bossHpMult: 1 }, s999));
+      assert(z1.speed === z1.def.speed && z30.speed > z1.speed && z30.speed <= cap, `Zombie ${z1.speed} → ${z30.speed}`);
+      assert(Math.abs(g999.speed - Math.max(g999.def.speed, cap)) < 1e-9, 'Deckel');
+      assert(bat.speed === bat.def.speed && boss.speed === boss.def.speed, 'schnelle Gegner/Boss verändert');
+      env.sys.clear();
+    });
+
+    test('Umzingelung: Ring um den Spieler, nie in Bosswellen, nie zweimal hintereinander', () => {
+      const env = makeWorld(); const { waves } = makeWaves(env);
+      const E = G.waveConfig.encircle;
+      const realRandom = Math.random;
+      try {
+        Math.random = () => 0; // Umzingelung immer auslösen
+        waves.wave = E.fromWave; waves.startWave();
+        assert(waves.encircleTimer === E.delay, 'nicht geplant');
+        let warned = 0; waves.callbacks.onEncircleWarning = () => warned++;
+        const before = env.sys.aliveCount();
+        for (let i = 0; i < Math.ceil((E.delay + 0.1) / DT); i++) { waves.encircleTimer > 0 && waves._updateEncircle(DT); }
+        const ring = env.sys.enemies.slice(before);
+        assert(warned === 1, 'keine Warnung');
+        assert(ring.length === E.countMin, `Ring: ${ring.length} Gegner`);
+        for (const e of ring) assert(Math.abs(Math.hypot(e.x - env.player.x, e.y - env.player.y) - E.radius) <= 1, 'Abstand');
+        waves.wave++; waves.startWave();
+        assert(waves.encircleTimer === 0, 'zweimal hintereinander');
+        waves.wave = G.waveConfig.bossEvery * 2; waves.startWave();
+        assert(waves.encircleTimer === 0, 'in einer Bosswelle');
+      } finally {
+        Math.random = realRandom;
+        env.sys.clear();
+      }
+    });
+
     test('Wellenablauf: Countdown → Start → geschafft → nächste Welle mit Heilung', () => {
       const env = makeWorld(); const { waves, cb } = makeWaves(env);
       env.player.hp = 10;

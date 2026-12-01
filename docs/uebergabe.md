@@ -5,30 +5,43 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 `docs/art-direction.md`.
 
 ## Stand
-- Live: **0.3 „Meisterschaft“** auf `main` (Tag `v0.3`, Commit fb43b5a) – https://maltebudach99-prog.github.io/magierballerung/
-- Arbeitsbranch: **`patch/0.4`** (`$devBranch` in `publish.ps1`; wird beim ersten Hochladen automatisch von `main` angelegt)
+- Live: **0.3.1 „Balance-Hotfix“** auf `main` (Tag `v0.3.1`, Commit c982ecd) – https://maltebudach99-prog.github.io/magierballerung/
+- Arbeitsbranch: **`patch/0.4`** (`$devBranch` in `publish.ps1`); enthält bisher nur, was auch live ist, plus Doku
 - Speicherformat `CURRENT_VERSION` 13; Fixtures `tests/fixtures/save-v0.0.js`, `-v0.1.js`, `-v0.2.js` (nie ändern)
-- Tests: 20 Seiten, 415/415 grün beim Release 0.3
+- Tests: 20 Seiten, 417/417 grün beim Release 0.3.1
 - `Ausgaben/` = lokale Arbeitsnotizen des Nutzers: nie hochladen (in `publish.ps1` ausgeschlossen), nie löschen
 
-## Hotfix 0.3.1 (vorbereitet auf `patch/0.4`, noch nicht veröffentlicht)
-- Grundlage `docs/feedback-0.4.md` Abschnitt 1c. Auf `patch/0.4` lag beim Start noch keine 0.4-Arbeit (geprüft:
-  nur Doku + `publish.ps1`) → Hotfix dort, Release als `v0.3.1`. **Vor „Patch hochladen“ erneut prüfen:** liegt
-  inzwischen 0.4-Spielcode auf `patch/0.4`, dann eigenen Hotfix-Branch von `main` (dafür `publish.ps1` erweitern:
-  Branch-Muster `patch/X.Y.Z`, Release von wählbarem Branch)
-- Umgesetzt (nur Daten): Legendär-Gewichte ca. ×0,35 in `js/data/items.js` (Rest an Episch), Welt-Bonus-Faktoren
-  als Daten `drops.rarityBoost` (Legendär 1,5 → 1), `balance.js` enemyHp 1,2 / enemyDamage 1,15, Heilkugel 15 %
-  (`progression.js`), `G.VERSION` 0.3.1, Patchnotes 0.3.1. Messung: vorher 2,2–2,8 Legendäre pro 10 Wellen
-  (Wellen 1–10), nachher 0,8–0,9 (Wellen 11–20: 1,0–1,2)
-- Kistenpreise (freigegeben): Holztruhe 100 → 140, Legendäre Truhe 2.000 → 2.500, Chancen unverändert – damit
-  liefern Kisten auch in der MIMO-Welt höchstens ca. 1 Legendär pro 10 Wellen (vorher bis 1,4 mit Glücksbonus)
+## Hotfix 0.3.2 „Mehr Druck“ (vorbereitet auf `patch/0.4`)
+- Spieltest nach 0.3.1: Standardgegner keine Bedrohung (zu langsam, zu wenige, zu viel Heilung)
+- `js/data/enemies.js`: Standardgegner (normal/strong/ranged/magic + Elite) Tempo +35 %, höchstens 171; Nahkampf-
+  Reichweite +50 % (Ausholzeiten gleich); schnelle Typen und Bosse unverändert
+- `js/data/waves.js`: `speedPerWave` 0,005 (mit Welten-Versatz) und `speedCapFactor` 0,9 × langsamste Klasse
+  (eingerechnet in `waves.scalingFor` → `Enemy.spawn`; Bosse bekommen kein Tempo pro Welle), maxAlive 28 + 1,5/Welle
+  (max. 80), Spawn 0,8 s / min. 0,25 s, `waveClearHeal` 0,1, `encircle` (Ring ab Welle 4, 35 %, 8–12 Gegner, Abstand
+  420, Warnung 1,2 s vorher, nie in Bosswellen/zweimal hintereinander) – Logik in `waves._planEncircle/encircle`
+- Leistung: 80 Gegner ≈ 0,02 ms Logik, 1–3 ms Zeichnen pro Bild (Desktop) → auf dem Handy prüfen
+- Tests: `enemies.test` (Tempo/Deckel, Standard < langsamste Klasse, Ausholen ≥ 0,2 s, Umzingelung)
+
+## Hotfix 0.3.1 (veröffentlicht 01.12.2026)
+- Grundlage `docs/feedback-0.4.md` Abschnitt 1c; Release von `patch/0.4` (damals ohne 0.4-Spielcode)
+- Nur Daten: Legendär-Gewichte ca. ×0,35 (`js/data/items.js`, Rest an Episch), Welt-Bonus-Faktoren als Daten
+  `drops.rarityBoost` (Legendär 1,5 → 1), `balance.js` enemyHp 1,2 / enemyDamage 1,15, Heilkugel 15 %
+  (`progression.js`), Holztruhe 140 / Legendäre Truhe 2.500 Glüglü (Chancen unverändert)
+- Messung: Legendäre pro 10 Wellen vorher 2,2–2,8, nachher 0,8–0,9 (Wellen 11–20: 1,0–1,2); Kisten liefern auch
+  in der MIMO-Welt höchstens ca. 1 pro 10 Wellen. Nach dem nächsten Spieltest über `balance.js` nachjustieren
+- **Für künftige Hotfixes:** Liegt schon 0.4-Spielcode auf `patch/0.4`, eigenen Hotfix-Branch von `main` nehmen –
+  dafür `publish.ps1` erweitern (Branch-Muster `patch/X.Y.Z`, Release von wählbarem Branch)
 
 ## Nächster Schritt: Patch 0.4 planen (Controller & neue Welt, keine neue Klasse)
 Wie bei 0.3: erst Analyse und Plan als `docs/patch-0.4-plan.md` (Etappen, je Ziel/Dateien/Speicher ja-nein/Tests/
 Aufwand/Risiken, offene Entscheidungen mit Empfehlung), kein Spielcode, auf Freigabe warten. Grundlagen dafür:
 - `docs/roadmap.md` Abschnitt 0.4 – Controller-Steuerung (Xbox/PlayStation/Steam Deck, Menüs komplett per Controller)
 - `docs/welten/sturmgipfel.md` – Entwurf der neuen Welt „Sturmgipfel“
-- `docs/feedback-0.4.md` – Spieltest-Feedback für 0.4 (u. a. Abschnitt 1b: Reihenfolge der Welten)
+- `docs/feedback-0.4.md` – Spieltest-Feedback für 0.4 (u. a. Abschnitt 1: Ultimative Fähigkeiten als letzte
+  Talentwahl, 1b: Reihenfolge der Welten, 2: Seelenklinge zu stark; 1c ist mit 0.3.1 erledigt)
+- `docs/beschluss-turm-dungeons.md` – Turm (0.5), Dungeon-System + erster Dungeon (0.7), zweiter Dungeon (0.8),
+  weitere als 1.x-Updates; schon in der Roadmap verwiesen. Für 0.4 nur so bauen, dass Turm/Dungeons später die
+  vorhandenen Systeme (Kampf, Gegner, Wellen, Bosse, Rangliste) nutzen können
 - **Festgelegt:** Der Sturmgipfel kommt VOR die MIMO-Dimension. Er bekommt den heutigen MIMO-Versatz
   (`waveOffset` 60), MIMO rückt eine Stufe weiter (+12 → 72). `difficulty.hp` (+6 % je Welt) und `scoreFactor`
   passend einordnen; Freischaltung (`unlock`), `tierOffset` und Belohnungen der MIMO-Dimension mit verschieben.
