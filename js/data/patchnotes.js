@@ -8,7 +8,7 @@
   const versions = [
     {
       version: '0.2',
-      date: null,
+      date: '01.12.2026',
       title: 'Talente',
       sections: {
         Neu: [
