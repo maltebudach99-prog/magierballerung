@@ -32,14 +32,19 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - **Offen für E:** Nekromant/Bestienzähmer sind dadurch schwächer (Verbündete fallen) → nach Spieltest
   `hpShare`/`allies` in `js/data/summons.js` anpassen; Zustände (Gift/Verlangsamung) wirken nicht auf Verbündete
 
+## 0.3 – Etappe D fertig (Export/Import .mbsave)
+- Format 2 in `js/save/saveManager.js`: `MBSAVE2:` + Base64(Hülle mit `checksum` FNV-1a, `summary`, `save`),
+  `inspectImport()` (prüft + Vorschau, ändert nichts) / `importInspected()`; alte Codes und reines JSON lesbar
+- Vorschau im Import-Dialog (`saveMenu._previewText`), Datei-Endung `.mbsave`, Sicherung vor jedem Import
+- Neuer echter Spielstand `tests/fixtures/save-v0.2.js` (erzeugt mit Tag v0.2), `release.test` prüft 0.0/0.1/0.2
+
 ## 0.3 – Etappe C fertig (Klassen-Meisterschaft + 3. Talentseite)
 - `js/data/mastery.js` (Noten, XP, Marken, Saison ab 07.12.2026, Meilensteine, Laden, Abzeichen, Titel),
   `js/systems/mastery.js` (nur EventBus, Slice `mastery`, Migration 12 → 13), Reiter „Meisterschaft“ in Menü K,
   „Lauf beenden“ im Pausenmenü, Häkchen „Auch Meisterschaft löschen“ (`G.confirmDialog({ checkbox })`),
   Boni über `player.mastery`, 3. Seite über `talents.pageLock` (`pages: 3`), Titel über `G.titleName()`
 - Meilenstein „1× B + 4 Läufe“ = 4 gewertete Läufe, davon ≥ 1× B (der B-Lauf zählt mit); Marken je Klasse
-- **Offen:** echter 0.2-Spielstand als Fixture für `release.test` (bisher 0.0/0.1, beide laufen über 12 → 13);
-  Notenwerte nach Spieltest feinjustieren (`js/data/mastery.js`)
+- **Offen:** Notenwerte nach Spieltest feinjustieren (`js/data/mastery.js`)
 
 ## In 0.2 fertig
 - Fähigkeiten-Ränge automatisch (alle 7 Stufen, voll mit Stufe 46), Bestandsschutz `legacyRanks` bis Prestige
@@ -95,11 +100,11 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Nächste Schritte (Patch 0.3)
 Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
-„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe D (Speicherstand-Export/-Import als `.mbsave`).**
+„Entscheidungen“, Marken-Zähler bestätigt). **In Arbeit: Etappe E (Bugs, Balance nach `docs/balance-feedback-0.3.md`, Patchnotes).**
 1. A ✔ (System, HUD, Meldungen, Menüs, index.html); Datendateien später je eigene kurze Sitzung
 2. B ✔ (Zielwahl, Leben/Balken/Rückkehr, 9 Original-Talente)
 3. C ✔ (Meisterschaft, Saisons, Marken-Laden, 3. Talentseite, Migration 12 → 13)
-4. D – Export-Datei `.mbsave` + Import aus Datei (Text-Export/Sicherung gibt es schon)
+4. D ✔ (.mbsave mit Prüfsumme und Vorschau, 0.2-Fixture)
 5. E – Bugs (`summons.js:194`, Schildstoß/Klingensturm umbenennen), Balance nach Spieltest, Patchnotes
 
 ## Tests

@@ -224,23 +224,35 @@
       }
     }
 
+    // Vorschau des Spielstands für die Rückfrage („Magier · Stufe 34 · Welle 18 im Vulkan · gespeichert am …“)
+    _previewText(info) {
+      const s = info.summary;
+      if (!s || !s.classId) return G.t('save.previewNoClass');
+      const parts = [G.t('save.previewMain', { name: s.name || '–', class: G.classes[s.classId].name, level: s.level, wave: s.wave, world: s.world ? G.worldData.byId[s.world].name : '–' })];
+      if (s.prestige > 0) parts.push(G.t('save.previewPrestige', { level: s.prestige }));
+      const date = info.savedAt ? new Date(info.savedAt) : null;
+      if (date && !isNaN(date.getTime())) parts.push(G.t('save.previewDate', { date: formatTime(date) }));
+      return parts.join(' · ');
+    }
+
     async _import(text) {
       this.importError.textContent = '';
+      let info;
       try {
-        // Erst prüfen, dann fragen – so sieht man Fehler, bevor man etwas bestätigt.
-        G.SaveFormat.validateSave(G.SaveFormat.parseSaveText(text), this.save.gameId);
+        // Erst prüfen (Format, Prüfsumme, Migration), dann fragen – so sieht man Fehler, bevor man etwas bestätigt.
+        info = this.save.inspectImport(text);
       } catch (err) {
         this.importError.textContent = err.message;
         return;
       }
       const ok = await G.confirmDialog({
         title: G.t('save.importTitle'),
-        text: G.t('save.importText'),
+        text: `${this._previewText(info)}. ${G.t('save.importText')}`,
         confirmLabel: G.t('import.button'),
       });
       if (!ok) return;
       try {
-        this.save.importString(text);
+        this.save.importInspected(info);
         G.toast(G.t('save.imported'), 'success');
         this.close();
       } catch (err) {

@@ -671,5 +671,10 @@
     'mastery.cost': { one: '{count} Marke', other: '{count} Marken' },
     'mastery.rules': 'Ein Lauf beginnt mit einer Welle und endet bei Niederlage, Weltwechsel, Prestige oder „Lauf beenden“ (Pausenmenü). Gewertet ab {min} Wellen: Wellen (schwere Welten zählen mehr), Bosse, wenig erlittener Schaden und Kills pro Minute. Marken gibt es für Saison-Meilensteine; zum Saisonende verfallen ungenutzte Marken, Stufe und Abzeichen bleiben.',
     'talents.pageLocked': 'Die 3. Talentseite gibt es im Marken-Laden (Menü K → Meisterschaft).',
+    'saveError.checksum': 'Die Spielstand-Datei ist beschädigt oder wurde verändert (Prüfsumme stimmt nicht).',
+    'save.previewMain': 'Spielstand von {name}: {class}, Stufe {level}, Welle {wave} ({world})',
+    'save.previewPrestige': 'Prestige {level}',
+    'save.previewDate': 'gespeichert am {date}',
+    'save.previewNoClass': 'Spielstand ohne gewählte Klasse',
   };
 })();

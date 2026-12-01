@@ -61,5 +61,7 @@ Die drei Kernregeln (Vanilla JS/IIFE, Speichern, update/render) stehen zusätzli
 - Veröffentlichen: GitHub Pages, Repo `maltebudach99-prog/magierballerung`, Adresse https://maltebudach99-prog.github.io/magierballerung/. Hochladen mit `publish.ps1` (nur gh CLI, kein Git nötig; lädt nur geänderte Dateien als ein Commit hoch, löscht online nichts) – siehe Release-Regeln. Linkvorschau-Bild: `assets/preview.jpg` (klein halten, < 300 KB für WhatsApp).
 - Hosting: Das Spiel ist eine statische Website (GitHub Pages/Netlify). Nur relative Pfade, kein Build-Schritt. Linkvorschau/Icons in `assets/` + Meta-Tags in `index.html`, `manifest.webmanifest`. Spielstände liegen im localStorage der Domain → Adresse beim Update nie ändern; Formatänderungen nur mit Migration.
 
+- Spielstand-Export (ab 0.3): immer über `saveManager.exportString()` (Format 2 „MBSAVE2:“, Prüfsumme, `summary` aus der Option `summarize` in main.js). Import erst `inspectImport()` (wirft `SaveError`, ändert nichts), dann `importInspected()` – sichert vorher den aktuellen Stand. Alte Formate nie entfernen.
+
 ## 11. Tests
 - Tests: alle Seiten in `tests/` im Browser öffnen (save, game, enemies, abilities, items, shop, quests, worlds, crafting, polish, release, patchnotes, classes, balance, talents, talentblocks, talenttrees) (oder headless mit Edge `--dump-dom`). Node.js ist nicht installiert. Headless mit `--virtual-time-budget` läuft `requestAnimationFrame` nicht (Loop per `loop._frame()` antreiben) und Web Audio kann hängen (Ton stumm schalten).

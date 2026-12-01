@@ -18,6 +18,8 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 - Neun Talente erhalten ihre ursprünglich geplante Wirkung: Zähe Knochen (+4 % Dienerleben pro Punkt), Schattenhauptmann (doppelte Größe, dreifaches Leben), Dickes Fell (+4 % Bestienleben pro Punkt), Treuer Gefährte (die Bestie fängt 20 % deines Schadens ab), Kriegsbestie (+30 % Rüstung mit sichtbaren Rüstungsteilen), Wiederkehr (Rückkehr nach 3 statt 10 s), Urkraft (+3 % Bestienleben pro Punkt), Seelenbund (Schaden und Heilung geteilt, die Bestie fällt nicht, solange du lebst) und Dornenfell (20 % Rückschaden). Bereits verteilte Punkte bleiben erhalten.
 
 ### Verbesserungen
+- Spielstand-Export im neuen .mbsave-Format: als Datei zum Herunterladen oder als Text zum Kopieren (praktisch fürs Handy). Eine Prüfsumme erkennt beschädigte oder veränderte Dateien.
+- Vor dem Import siehst du eine Vorschau (Name, Klasse, Stufe, Welle, Datum). Dein bisheriger Stand wird automatisch als Sicherung abgelegt und lässt sich über „Sicherung wiederherstellen“ zurückholen. Ältere Exporte bleiben importierbar.
 - Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
 
 ## 0.2 (01.12.2026) – Talente

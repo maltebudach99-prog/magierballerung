@@ -405,6 +405,16 @@
     autosaveIntervalMs: cfg.save.autosaveIntervalMs,
     exportFilePrefix: cfg.save.exportFilePrefix,
     migrations: G.saveMigrations,
+    gameVersion: G.VERSION,
+    // Vorschau vor dem Import und Kopf der .mbsave-Datei (nur Anzeige)
+    summarize: (data) => ({
+      classId: data.player && G.classes[data.player.classId] ? data.player.classId : null,
+      level: data.progression ? data.progression.level : 0,
+      wave: data.waves ? data.waves.wave : 0,
+      world: data.worlds && G.worldData.byId[data.worlds.current] ? data.worlds.current : null,
+      prestige: data.prestige ? data.prestige.level || 0 : 0,
+      name: data.stats && typeof data.stats.playerName === 'string' ? data.stats.playerName : '',
+    }),
   });
 
   // ----- Wellen -----
