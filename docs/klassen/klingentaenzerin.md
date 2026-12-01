@@ -43,4 +43,4 @@ Schnelle Nahkämpferin: baut mit flinken Schnitten Kombos auf, weicht durch Gegn
 - Talente im Detail (Katalog wie in `docs/talentkatalog-0.2.md`)
 - Porträt im Anime-Stil
 - Neue Bausteine: Kombopunkte/Finisher, Konterhaltung, Zeitlupe für die Ultimative (nur Anzeige, Spiel-Logik bleibt im festen Zeitschritt)
-- Talentnamen mit vorhandenen abgleichen (z. B. „Klingensturm“ ist schon ein Krieger-Talent)
+- Talentnamen mit vorhandenen abgleichen („Klingensturm“ ist seit 0.3 frei – das Krieger-Talent heißt jetzt „Klingenwirbel“)

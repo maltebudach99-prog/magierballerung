@@ -580,7 +580,7 @@
       assert(close.x > x0 + 10 || !close.alive, 'Urschrei schleudert nicht zurück');
     });
 
-    test('Schutz – Schildstoß stößt Gegner tatsächlich zurück (Rückstoß bei Talent-Treffern)', () => {
+    test('Schutz – Schildschlag stößt Gegner tatsächlich zurück (Rückstoß bei Talent-Treffern)', () => {
       const env = makeEnv('warrior');
       pick(env, 'warrior', 'protection', 'wp_retribution', { 3: 'wp_shieldBash' });
       const e = env.sys.spawnEnemy('orcBrute', env.player.x + 90, env.player.y, S1);

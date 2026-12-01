@@ -64,8 +64,7 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
   als 0.1 → erst Spieltest, dann `js/data/balance.js` bzw. Talentwerte
 
 - Feuer-Talente/Feuerball in Orange – laut Art-Direction für Gegner reserviert → beim Visual-Overhaul (0.6)
-- Namensdoppelungen für spätere Klassen: „Schildstoß“ (`js/data/talents.js:145`, Paladin-Entwurf),
-  „Klingensturm“ (`js/data/talents.js:84`, Klingentänzerin-Entwurf)
+
 - `publish.ps1` löscht online nichts; Löschungen bisher per gh-API-Commit (Beispiel 94a6a1b)
 - Kleinigkeit: `js/systems/talentEffects.js:806` `_statusArea` legt pro Aufruf ein Optionsobjekt an
 - Online noch vorhanden, unbenutzt: Branches `dev`, `patch/0.1`, `patch/0.2`

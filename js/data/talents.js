@@ -84,7 +84,7 @@
         ],
         [
           { id: 'wa_headsman', name: 'Henker', icon: '☠️', text: 'Hinrichtung wirkt 10 % früher (bei 10 % mehr Restleben).', abilityMods: [{ target: 'execute', add: { executeThreshold: 0.1 } }] },
-          { id: 'wa_bladeStorm', name: 'Klingensturm', icon: '🌪️', text: 'Wirbelwind zieht Gegner leicht zu dir heran.', abilityMods: [{ target: 'whirlwind', add: { pull: 120 } }] },
+          { id: 'wa_bladeStorm', name: 'Klingenwirbel', icon: '🌪️', text: 'Wirbelwind zieht Gegner leicht zu dir heran.', abilityMods: [{ target: 'whirlwind', add: { pull: 120 } }] },
           { id: 'wa_chainStrike', name: 'Kettenhieb', icon: '⚔️', text: 'Doppelschlag schlägt einmal mehr zu.', abilityMods: [{ target: 'doubleStrike', add: { hits: 1 } }] },
         ],
         [
@@ -145,7 +145,7 @@
         [
           { id: 'wp_steadfast', name: 'Unerschütterlich', icon: '🗿', text: 'Du bist immun gegen Verlangsamung.', stats: { slowImmune: 1 } },
           {
-            id: 'wp_shieldBash', name: 'Schildstoß', icon: '💥',
+            id: 'wp_shieldBash', name: 'Schildschlag', icon: '💥',
             text: 'Schildwall stößt Gegner um dich zurück und betäubt sie 1 s.',
             effects: [{ on: 'cast', if: { ability: 'shieldWall' }, do: { type: 'nova', radius: 150, damage: 20, knockback: 500, effects: { stun: { duration: 1 } }, color: '#6fa8ff' } }],
           },

@@ -22,6 +22,8 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 - Vor dem Import siehst du eine Vorschau (Name, Klasse, Stufe, Welle, Datum). Dein bisheriger Stand wird automatisch als Sicherung abgelegt und lässt sich über „Sicherung wiederherstellen“ zurückholen. Ältere Exporte bleiben importierbar.
 - Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
  
+ - Krieger: Die Talente „Klingensturm“ und „Schildstoß“ heißen jetzt „Klingenwirbel“ und „Schildschlag“ (Wirkung unverändert) – die alten Namen sind für kommende Klassen reserviert.
+ 
  ### Fehlerbehebungen
  - Bestienzähmer: Durch „Ruf der Wildnis“ gezähmte Gegner sehen nicht mehr wie Schattendiener des Nekromanten aus, sondern behalten ihre eigenen Farben mit warmem Leuchten.
  
