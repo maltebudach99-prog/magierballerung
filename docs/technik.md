@@ -30,6 +30,8 @@ Die drei Kernregeln (Vanilla JS/IIFE, Speichern, update/render) stehen zusätzli
 - Neue Klasse: Eintrag in classes.js + `G.classOrder`, Fähigkeiten/Normalangriff/ggf. Richtungen in abilities.js, Elemente in effects.js, Waffen (+ ggf. Werte `classes`) und MIMO-Unikat in items.js, Zeichnung in classVisuals.js und Körper/Kopf/Waffen in equipmentLook.js, Tests in tests/classes.test.html.
 - Prestige: Daten in `js/data/prestige.js`, Ablauf in `performPrestige()` (main.js). `keeps`/`resets` in den Daten müssen zur Logik passen. Legendär und MIMO bleiben IMMER erhalten (Projektregel). Prestige-Boni laufen über `player.prestige`.
 
+- Klassen-Meisterschaft (ab 0.3): Daten `js/data/mastery.js`, Logik `js/systems/mastery.js` (Slice `mastery`, übersteht Prestige und „Zurücksetzen“ – `reset()` verwirft nur den laufenden Lauf, `wipe()` löscht alles). Anbindung nur über den EventBus: hört auf `waveStarted` (mit `world`, `classId`), `waveCompleted`, `enemyKilled`, `playerDamaged` (mit `maxHp`), `defeat`, `worldSwitched`, `prestige`, `runEndRequested`; meldet `runEnded`, `masteryChanged`, `masteryReward` (main.js zeigt Ergebnisse, vergibt Belohnungen über `grantReward`, gleicht Saison-Titel mit `syncMasteryTitles()` ab). Uhr über `now` austauschbar (Tests); Saisons laufen nie rückwärts (`maxTime`). Boni über `player.mastery` (Getter), 3. Talentseite über `talents.pageLock`. Test: `tests/mastery.test.html`.
+
 ## 6. Verbündete & Begleiter
 - Verbündete: Folgen/Jagen/Angreifen aller Verbündeten steckt in `js/systems/allyAI.js` (nicht duplizieren). Begleiter (`companions.js`, frei wählbar) und beschworene Wesen (`js/systems/summons.js`: Klassenbestie, Schattendiener aus Seelen, gerufene Wölfe/Ritter; Daten in `js/data/summons.js`) nutzen es gemeinsam. Beschworenes ist gepoolt, wird nicht gespeichert, hat eine harte Obergrenze (`servants.maxHard`) und trifft immer mit `noProc`. Klassen mit `summons: { souls }` bzw. `summons: { beast }` in classes.js bekommen Seelen bzw. eine Bestie.
 - Begleiter: Daten in `js/data/companions.js`. Angriffe immer mit `noProc: true` (keine MIMO-Effekte durch Begleiter). Boni laufen über `player.companion`.
@@ -44,6 +46,8 @@ Die drei Kernregeln (Vanilla JS/IIFE, Speichern, update/render) stehen zusätzli
 ## 8. Quests & Rangliste
 - Quests/Erfolge/Titel: Daten in `js/data/quests.js`. Geheime Erfolge dürfen in der UI vor der Freischaltung weder Name noch Bedingung zeigen.
 - Rangliste: `leaderboard.reset()` behält absichtlich alle Einträge (übersteht "Spielstand zurücksetzen").
+
+- Titel-Texte immer über `G.titleName(id)` (js/systems/quests.js) – kennt Quest-/Prestige-Titel und die Saison-Klassentitel der Meisterschaft (`mastery_<klasse>`, beide Formen „m / f“).
 
 ## 9. UI, Effekte, Einstellungen, Geräte
 - HUD-Buttons oben rechts sind kompakt (Symbol + Taste); neue Menüs dort ergänzen und in `menus` (main.js) eintragen, damit immer nur eins offen ist.

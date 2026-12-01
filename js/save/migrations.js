@@ -18,7 +18,7 @@
   const G = (window.G = window.G || {});
 
   G.saveMigrations = Object.freeze({
-    CURRENT_VERSION: 12,
+    CURRENT_VERSION: 13,
     steps: Object.freeze({
       // 1 → 2: Klassenauswahl eingeführt. Alte Spielstände haben noch keine Klasse;
       // null bedeutet "Klasse muss gewählt werden" (Position und Spielzeit bleiben erhalten).
@@ -147,6 +147,12 @@
           delete s.basicRank;
         }
         if (!save.data.talents) save.data.talents = { byClass: {} };
+        return save;
+      },
+      // 12 → 13 (Spielversion 0.3): Klassen-Meisterschaft. Leerer Stand (Saison, Marken und Stufen bei 0,
+      // kein laufender Lauf); die aktuelle Saison wird beim Laden aus der Uhr bestimmt.
+      12: function (save) {
+        if (!save.data.mastery) save.data.mastery = { season: 0, maxTime: 0, thirdPage: false, classes: {}, run: null };
         return save;
       },
     }),

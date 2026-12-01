@@ -130,7 +130,7 @@
       html += `<section class="j-section"><h2>${G.t('prestige.titles')}</h2><div class="title-list">`;
       for (const t of d.titles) {
         const have = p.level >= t.level;
-        html += `<span class="title-btn ${have ? 'active' : ''}">${have ? '' : '🔒 '}${esc(G.questData.titles[t.title])} <small>${G.t('prestige.titleLevel', { level: t.level })}</small></span>`;
+        html += `<span class="title-btn ${have ? 'active' : ''}">${have ? '' : '🔒 '}${esc(G.titleName(t.title))} <small>${G.t('prestige.titleLevel', { level: t.level })}</small></span>`;
       }
       html += `</div><p class="muted small">${G.t('prestige.titlesHint')}</p></section>`;
       this.content.innerHTML = html;

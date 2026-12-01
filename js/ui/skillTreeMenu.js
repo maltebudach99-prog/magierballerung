@@ -104,10 +104,27 @@
 
   const NARROW = 640; // ab hier ein Baum pro Reiter (Handy)
 
+  // Texte des Reiters „Meisterschaft“ (Funktionen: Schlüssel fest im Code, Sprachwechsel greift)
+  const BADGE_TEXT = {
+    bronze: () => G.t('mastery.badgeBronze'),
+    silver: () => G.t('mastery.badgeSilver'),
+    gold: () => G.t('mastery.badgeGold'),
+    crystal: () => G.t('mastery.badgeCrystal'),
+    cosmos: () => G.t('mastery.badgeCosmos'),
+  };
+  const SHOP_TEXT = {
+    damage: () => G.t('mastery.shopDamage'),
+    hp: () => G.t('mastery.shopHp'),
+    talentPage: () => G.t('mastery.shopTalentPage'),
+    glueglue: (item) => G.t('mastery.shopGlueglue', { amount: item.reward.glueglue.toLocaleString('de-DE') }),
+    chest: () => G.t('mastery.shopChest'),
+  };
+
   class SkillTreeMenu {
-    constructor({ skillTree, talents, loop, input, canOpen, onChanged }) {
+    constructor({ skillTree, talents, mastery, loop, input, canOpen, onChanged }) {
       this.tree = skillTree;
       this.talents = talents || null;
+      this.mastery = mastery || null; // Reiter „Meisterschaft“ (Patch 0.3)
       this.loop = loop;
       this.input = input;
       this.canOpen = canOpen;
@@ -115,7 +132,7 @@
       this.root = document.getElementById('skill-tree');
       this.content = document.getElementById('skill-content');
       this.isOpen = false;
-      this.tab = 'abilities'; // 'abilities' | 'talents'
+      this.tab = 'abilities'; // 'abilities' | 'talents' | 'mastery'
       this.treeTab = 0;       // Handy: angezeigter Baum
       this.selected = null;   // gewähltes Talent (Detailfeld)
       this._narrow = false;
@@ -128,7 +145,8 @@
           if (this.isOpen || (!this.loop.paused && this.canOpen())) this.toggle();
           e.preventDefault();
         } else if (e.code === 'KeyT' && this.isOpen && this.talents && !G.confirmDialog.isOpen()) {
-          this.setTab(this.tab === 'abilities' ? 'talents' : 'abilities');
+          const ids = this._tabIds();
+          this.setTab(ids[(ids.indexOf(this.tab) + 1) % ids.length]);
           e.preventDefault();
         } else if (e.code === 'Escape' && this.isOpen && !G.confirmDialog.isOpen()) {
           this.close();
@@ -140,6 +158,12 @@
       window.addEventListener('resize', () => {
         if (this.isOpen && (window.innerWidth < NARROW) !== this._narrow) this.render();
       });
+    }
+
+    _tabIds() {
+      const ids = ['abilities', 'talents'];
+      if (this.mastery) ids.push('mastery');
+      return ids;
     }
 
     setTab(tab) {
@@ -191,7 +215,13 @@
         const tabs = el('div', 'skill-tabs');
         tabs.setAttribute('role', 'tablist');
         const free = this.talents.trees().length ? this.talents.availablePoints() : 0;
-        for (const [id, label] of [['abilities', G.t('skills.tabAbilities')], ['talents', G.t('skills.tabTalents') + (free > 0 ? G.t('skills.tabTalentsFree', { count: free }) : '')]]) {
+        const labels = {
+          abilities: () => G.t('skills.tabAbilities'),
+          talents: () => G.t('skills.tabTalents') + (free > 0 ? G.t('skills.tabTalentsFree', { count: free }) : ''),
+          mastery: () => G.t('mastery.tab'),
+        };
+        for (const id of this._tabIds()) {
+          const label = labels[id]();
           const b = el('button', `skill-tab${this.tab === id ? ' active' : ''}`, label);
           b.type = 'button';
           b.setAttribute('role', 'tab');
@@ -204,7 +234,89 @@
       c.appendChild(head);
 
       if (this.talents && this.tab === 'talents') this._renderTalents(c);
+      else if (this.mastery && this.tab === 'mastery') this._renderMastery(c);
       else this._renderAbilities(c);
+    }
+
+    // ---------- Reiter „Meisterschaft“ ----------
+
+    _renderMastery(c) {
+      const M = this.mastery;
+      const D = G.masteryData;
+      M.checkSeason();
+      c.appendChild(el('p', 'skill-points', G.t('mastery.season', { season: M.season + 1, days: M.daysLeft() })));
+
+      // Laufender Lauf mit Vorschau der Note
+      const run = el('div', 'mastery-run');
+      run.appendChild(el('h3', null, G.t('mastery.runTitle')));
+      if (M.run) {
+        const r = M.run;
+        const sc = M.score(r);
+        run.appendChild(el('p', null, G.t('mastery.runInfo', { class: G.classes[r.classId].name, waves: r.waves, bosses: r.bosses, kills: r.kills })));
+        run.appendChild(el('p', 'muted small', r.waves >= D.minWaves
+          ? G.t('mastery.runPreview', { grade: M.gradeFor(sc.total).id, points: Math.round(sc.total) })
+          : G.t('mastery.runTooShort', { min: D.minWaves, waves: r.waves })));
+      } else {
+        run.appendChild(el('p', 'muted', G.t('mastery.noRun')));
+      }
+      c.appendChild(run);
+
+      // Alle Klassen
+      const grid = el('div', 'mastery-grid');
+      for (const id of Object.keys(G.classes)) {
+        const cs = M.classes[id] || null;
+        const level = cs ? cs.level : 0;
+        const card = el('div', `mastery-card${id === this.tree.classId ? ' current' : ''}`);
+        const badge = M.badge(id);
+        const head = el('div', 'mastery-head');
+        head.append(el('span', 'mastery-badge', badge ? badge.icon : '·'), el('strong', null, G.classes[id].name), el('span', 'muted small', G.t('mastery.level', { level })));
+        card.appendChild(head);
+        if (badge) card.appendChild(el('p', 'muted small', G.t('mastery.badge', { name: BADGE_TEXT[badge.id]() })));
+        const need = M.xpForLevel(level + 1);
+        const xp = cs ? cs.xp : 0;
+        const bar = el('div', 'mastery-bar');
+        const fill = el('div', 'mastery-fill');
+        fill.style.width = `${Math.min(100, (xp / need) * 100)}%`;
+        bar.appendChild(fill);
+        card.append(bar, el('p', 'muted small', G.t('mastery.xp', { xp: Math.floor(xp), need })));
+        if (cs && M.blockedByMarks(id)) card.appendChild(el('p', 'skill-lock', G.t('mastery.needsMarks', { marks: M.marksForLevel(level + 1), have: cs.totalMarks })));
+        if (cs) {
+          card.appendChild(el('p', null, G.t('mastery.marks', { marks: cs.marks, total: cs.totalMarks })));
+          const m = M.currentMilestone(cs);
+          const repeat = cs.milestone >= D.milestones.length;
+          const mv = { count: m.count, grade: m.grade, runs: m.runs, hits: Math.min(cs.msHits, m.count), done: cs.msRuns, marks: m.marks };
+          card.appendChild(el('p', 'small', (repeat ? G.t('mastery.milestoneRepeat', mv) : G.t('mastery.milestone', mv)) + (m.title ? G.t('mastery.milestoneTitle') : '')));
+          card.appendChild(el('p', 'muted small', G.t('mastery.grades', { last: cs.lastGrade || '–', best: cs.bestGrade || '–', runs: cs.runs })));
+          if (cs.title) card.appendChild(el('p', 'up small', G.t('mastery.titleActive', { title: G.masteryTitleText(id) })));
+        } else {
+          card.appendChild(el('p', 'muted small', G.t('mastery.notPlayed')));
+        }
+        grid.appendChild(card);
+      }
+      c.appendChild(grid);
+
+      // Marken-Laden der gespielten Klasse
+      const cur = M.classes[this.tree.classId] || { marks: 0, bonuses: {} };
+      const shop = el('div', 'mastery-shop');
+      shop.appendChild(el('h3', null, G.t('mastery.shop', { marks: cur.marks })));
+      shop.appendChild(el('p', 'muted small', G.t('mastery.bonusInfo', {
+        damage: cur.bonuses.damage || 0, hp: cur.bonuses.hp || 0, cap: D.bonusCap,
+      })));
+      const row = el('div', 'mastery-shop-row');
+      for (const item of D.shop) {
+        const err = M.buyError(item.id);
+        const b = el('button', 'small-button', `${item.icon} ${SHOP_TEXT[item.id](item)} · ${G.t('mastery.cost', { count: item.cost })}`);
+        b.type = 'button';
+        b.disabled = !!err;
+        if (err) b.title = err;
+        b.addEventListener('click', () => {
+          if (M.buy(item.id)) this._changed();
+        });
+        row.appendChild(b);
+      }
+      shop.appendChild(row);
+      c.appendChild(shop);
+      c.appendChild(el('p', 'muted small', G.t('mastery.rules', { min: D.minWaves })));
     }
 
     // ---------- Reiter „Fähigkeiten“ ----------
@@ -218,7 +330,7 @@
       const slots = el('div', 'skill-slots');
       t.slots.forEach((id, i) => {
         const s = el('div', 'skill-slot');
-        s.append(el('span', 'slot-key', SLOT_KEYS[i]), el('span', 'slot-icon', id ? G.abilityData.byId[id].icon : '–'), el('span', 'slot-name', id ? G.abilityData.byId[id].name : 'leer'));
+        s.append(el('span', 'slot-key', SLOT_KEYS[i]), el('span', 'slot-icon', id ? G.abilityData.byId[id].icon : '–'), el('span', 'slot-name', id ? G.abilityData.byId[id].name : G.t('skills.empty')));
         if (id) {
           const rm = el('button', 'slot-remove', '×');
           rm.type = 'button';
@@ -296,9 +408,11 @@
 
       const tools = el('div', 'talent-tools');
       T.pages().forEach((p, i) => {
-        const b = el('button', `slot-btn talent-page${i === T.activePageIndex() ? ' active' : ''}`, p.name);
+        const unlocked = T.isPageUnlocked(i);
+        const b = el('button', `slot-btn talent-page${i === T.activePageIndex() ? ' active' : ''}`, unlocked ? p.name : `🔒 ${p.name}`);
         b.type = 'button';
-        b.disabled = !canRespec && i !== T.activePageIndex();
+        b.disabled = (!canRespec && i !== T.activePageIndex()) || !unlocked;
+        if (!unlocked) b.title = G.t('talents.pageLocked');
         b.addEventListener('click', () => {
           if (T.setActivePage(i)) this._changed();
         });

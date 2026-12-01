@@ -58,6 +58,7 @@
       <div class="menu-view" data-view="main">
         <button type="button" data-action="resume" data-i18n="pause.resume">Weiterspielen</button>
         <button type="button" data-action="save" data-i18n="pause.save">Jetzt speichern</button>
+        <button type="button" data-action="end-run" id="btn-end-run" class="hidden" data-i18n="pause.endRun">Lauf beenden</button>
         <button type="button" data-action="show-settings" data-i18n="pause.settings">Einstellungen</button>
         <button type="button" data-action="show-export" data-i18n="pause.export">Spielstand exportieren</button>
         <button type="button" data-action="show-import" data-i18n="pause.import">Spielstand importieren</button>
@@ -307,6 +308,7 @@
     <div class="panel panel-small">
       <h2 id="confirm-title"></h2>
       <p id="confirm-text"></p>
+      <label id="confirm-check-row" class="confirm-check hidden"><input type="checkbox" id="confirm-check"> <span id="confirm-check-label"></span></label>
       <div class="row">
         <button type="button" id="confirm-cancel" data-i18n="common.cancel">Abbrechen</button>
         <button type="button" id="confirm-ok" class="danger"></button>
@@ -337,6 +339,7 @@
   <script src="js/data/prestige.js"></script>
   <script src="js/data/effects.js"></script>
   <script src="js/data/patchnotes.js"></script>
+  <script src="js/data/mastery.js"></script>
   <script src="js/utils/base64.js"></script>
   <script src="js/save/migrations.js"></script>
   <script src="js/save/saveManager.js"></script>
@@ -375,6 +378,7 @@
   <script src="js/systems/summons.js"></script>
   <script src="js/systems/crafting.js"></script>
   <script src="js/systems/prestige.js"></script>
+  <script src="js/systems/mastery.js"></script>
   <script src="js/systems/pickups.js"></script>
   <script src="js/systems/enemyAI.js"></script>
   <script src="js/systems/enemySystem.js"></script>

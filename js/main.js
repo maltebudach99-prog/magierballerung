@@ -49,6 +49,11 @@
   const events = new G.EventBus();
   const stats = new G.StatsSystem({ data: G.questData, playTimeSource: () => playStats.playTime });
   stats.bind(events);
+  // Klassen-Meisterschaft (Patch 0.3): Läufe werten, Saisons, Marken – nur über den EventBus angebunden
+  const mastery = new G.MasterySystem({ data: G.masteryData, classProvider: () => player.classId });
+  mastery.bind(events);
+  player.mastery = mastery;
+  talents.pageLock = (i) => mastery.pageUnlocked(i); // 3. Talentseite aus dem Marken-Laden
   const leaderboard = new G.Leaderboard({ size: G.questData.leaderboardSize });
   const updateRun = () => leaderboard.update(waves.wave, progression.level, stats.selectedTitle, worlds.currentId);
 
@@ -81,7 +86,7 @@
       // starke Treffer (z. B. Bossangriffe) lassen den Bildschirm wackeln
       if (player.maxHp > 0 && amount >= player.maxHp * 0.08) camera.shake(Math.min(0.5, (amount / player.maxHp) * 2));
     }
-    events.emit('playerDamaged', { amount });
+    events.emit('playerDamaged', { amount, maxHp: player.maxHp });
   };
   inventory.onItemAdded = (item) => events.emit('itemFound', { item });
   inventory.onBulkSold = (count) => events.emit('itemsSold', { count });
@@ -316,6 +321,7 @@
     summons.update(dt);
     abilities.update(dt, aim);
     talentFx.update(dt);
+    mastery.update(dt);
     enemySystem.update(dt);
     combat.update(dt);
     particles.update(dt);
@@ -348,8 +354,9 @@
     companions.render(ctx, alpha);
     player.render(ctx, alpha);
     if (player.classDef) {
-      const title = stats.selectedTitle ? G.questData.titles[stats.selectedTitle] : '';
-      G.renderPlayerName(ctx, player.prevX + (player.x - player.prevX) * alpha, player.prevY + (player.y - player.prevY) * alpha - player.renderLift, player.radius, stats.playerName, title);
+      const title = G.titleName(stats.selectedTitle);
+      const badge = mastery.badge(player.classId); // Abzeichen der Klassen-Meisterschaft vor dem Namen
+      G.renderPlayerName(ctx, player.prevX + (player.x - player.prevX) * alpha, player.prevY + (player.y - player.prevY) * alpha - player.renderLift, player.radius, badge ? `${badge.icon} ${stats.playerName}` : stats.playerName, title);
     }
     abilities.renderTop(ctx);
     particles.render(ctx, camera.renderX, camera.renderY, viewWidth, viewHeight);
@@ -414,7 +421,7 @@
         if (info.boss) waveHud.showBanner(title, G.t('banner.waveBoss', { name: info.boss.name }), '#ff5a3a');
         else if (info.miniboss) waveHud.showBanner(title, G.t('banner.waveMiniboss', { name: info.miniboss.name }), '#ffb07a');
         else waveHud.showBanner(title, wave === 1 ? G.t('banner.waveFirst') : G.t('banner.waveCount', { count: info.count }), '#ffffff');
-        events.emit('waveStarted', { wave });
+        events.emit('waveStarted', { wave, world: worlds.currentId, classId: player.classId });
         talentFx.onWaveStart(); // „1× pro Welle“-Talente wieder bereit
         updateRun();
       },
@@ -494,6 +501,7 @@
   const skillMenu = new G.SkillTreeMenu({
     skillTree,
     talents,
+    mastery,
     loop,
     input,
     canOpen: canOpenMenu,
@@ -568,6 +576,47 @@
   });
   quests.bind(events);
 
+  // ----- Klassen-Meisterschaft: Ergebnis eines Laufs, Belohnungen, Saison-Titel (über den EventBus) -----
+  // Saison-Klassentitel gelten nur, solange die Meisterschaft sie meldet (Saisonende nimmt sie wieder weg)
+  function syncMasteryTitles() {
+    const active = mastery.activeTitles();
+    for (const id of Object.keys(G.classes)) {
+      const t = mastery.titleId(id);
+      if (active.includes(t)) quests.titles[t] = true;
+      else {
+        delete quests.titles[t];
+        if (stats.selectedTitle === t) stats.selectedTitle = null;
+      }
+    }
+  }
+  events.on('masteryChanged', () => {
+    syncMasteryTitles();
+    if (player.classDef) player.refreshBonuses(false); // Boni aus dem Marken-Laden wirken sofort
+  });
+  events.on('masteryReward', ({ reward }) => {
+    G.toast(G.t('mastery.rewardToast', { reward: grantReward(reward) }), 'success', 3500);
+    saveManager.save('mastery');
+  });
+  events.on('runEnded', (r) => {
+    if (r.graded) {
+      const grade = G.masteryData.grades.find((g) => g.id === r.grade);
+      const text = G.t('mastery.runResult', { grade: r.grade, points: Math.round(r.points), xp: r.xp });
+      G.toast(text, 'success', 6000);
+      // Bei einer Niederlage räumt die Niederlage-Anzeige die Banner ab – dort reicht der Hinweis oben
+      if (r.reason !== 'defeat') waveHud.showBanner(G.t('mastery.runBanner', { grade: r.grade }), text, grade.color);
+      if (r.levelUps > 0) {
+        G.toast(G.t('mastery.levelUp', { name: G.classes[r.classId].name, level: mastery.cls(r.classId).level }), 'success', 5000);
+      }
+      if (r.milestone) {
+        G.toast(G.t('mastery.milestoneDone', { count: r.milestone.marks }), 'success', 5000);
+        if (r.milestone.title) G.toast(G.t('mastery.titleEarned', { title: G.masteryTitleText(r.classId) }), 'success', 6000);
+      }
+    } else if (r.reason === 'manual') {
+      G.toast(G.t('mastery.runNotGraded', { min: G.masteryData.minWaves }), 'info', 4000);
+    }
+    saveManager.save('mastery');
+  });
+
   const journalMenu = new G.JournalMenu({
     quests,
     stats,
@@ -588,6 +637,7 @@
   // Weltwechsel: Arena aufräumen, Fortschritt der Zielwelt laden, Welle neu starten
   function switchWorld(id) {
     if (!worlds.switchTo(id)) return false;
+    events.emit('worldSwitched', { world: id }); // Meisterschaft: Weltwechsel beendet den Lauf
     enemySystem.clear();
     pickups.clear(); // Legendär/MIMO vom Boden ins Inventar
     combat.clearTransient();
@@ -669,7 +719,7 @@
     levelUpFx.trigger(player.x, player.y);
     waveHud.showBanner(G.t('banner.prestige', { level: prestige.level }), G.t('banner.prestigeSub', { points }), '#ffd23f');
     for (const t of newTitles) {
-      waveHud.showBanner(G.t('banner.prestigeTitle'), G.t('banner.prestigeTitleSub', { title: G.questData.titles[t] }), '#ffd23f');
+      waveHud.showBanner(G.t('banner.prestigeTitle'), G.t('banner.prestigeTitleSub', { title: G.titleName(t) }), '#ffd23f');
     }
     saveManager.save('prestige');
     return true;
@@ -741,6 +791,7 @@
   saveManager.register('meta', playStats);
   saveManager.register('progression', progression);
   saveManager.register('prestige', prestige); // vor dem Spieler: Prestige-Boni beeinflussen max. Leben
+  saveManager.register('mastery', mastery);   // vor dem Spieler (Boni); übersteht Prestige und „Zurücksetzen“
   saveManager.register('upgrades', upgrades);
   saveManager.register('skills', skillTree);
   saveManager.register('talents', talents); // vor dem Spieler: Talente beeinflussen max. Leben/Mana
@@ -801,6 +852,7 @@
     inventory.refresh();
     stats.prestige = prestige.level; // Prestige-System ist maßgeblich
     for (const t of prestige.earnedTitles()) quests.titles[t] = true;
+    syncMasteryTitles(); // Saison-Klassentitel der Meisterschaft
     applyWorldTheme();
     defeatOverlay.classList.add('hidden');
     loop.setPaused(false, 'defeat');
@@ -857,6 +909,8 @@
     settings,
     canOpenSettings: () => !upgradeChoice.isOpen && !menus.some((m) => m.isOpen) && !loop.pauseReasons.has('classSelect'),
     onSettingsChanged: () => saveManager.save('settings'),
+    mastery,
+    onEndRun: () => events.emit('runEndRequested'),
   });
 
   // Touch-Steuerung (aktiv ab der ersten Berührung)
@@ -890,5 +944,5 @@
   loop.start();
 
   // Für Tests in der Browser-Konsole
-  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons, talents, talentFx };
+  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons, talents, talentFx, mastery };
 })();

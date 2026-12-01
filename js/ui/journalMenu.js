@@ -34,7 +34,7 @@
     if (r.glueglue) parts.push(G.t('reward.glueglue', { amount: num(r.glueglue) }));
     if (r.xp) parts.push(G.t('reward.xp', { amount: num(r.xp) }));
     if (r.item) parts.push(r.item.rarity === 'legendary' ? G.t('reward.itemLegendary') : r.item.rarity === 'mimo' ? G.t('reward.itemMimo') : G.t('reward.itemEpic'));
-    if (r.title) parts.push(G.t('reward.title', { title: G.questData.titles[r.title] }));
+    if (r.title) parts.push(G.t('reward.title', { title: G.titleName(r.title) }));
     return parts;
   }
 
@@ -205,7 +205,7 @@
       const s = this.stats;
       const titles = this.quests.unlockedTitles();
       const all = Object.keys(G.questData.titles).length;
-      const current = s.selectedTitle && G.questData.titles[s.selectedTitle] ? G.questData.titles[s.selectedTitle] : '';
+      const current = G.titleName(s.selectedTitle);
       let html = `<section class="j-section"><h2>${G.t('journal.profile')}</h2>` +
         `<div class="profile-preview"><div class="pp-name">${esc(s.playerName)}</div><div class="pp-title">${esc(current || '–')}</div></div>` +
         `<label class="profile-name">${G.t('journal.name')} <input id="journal-name" type="text" maxlength="20" value="${esc(s.playerName)}"></label>` +
@@ -213,7 +213,7 @@
         `<section class="j-section"><h2>${G.t('journal.titles')} <span class="j-reset">${G.t('journal.titlesUnlocked', { count: titles.length, total: all })}</span></h2><div class="title-list">` +
         `<button type="button" class="title-btn ${s.selectedTitle === null ? 'active' : ''}" data-title="">${G.t('journal.noTitle')}</button>`;
       for (const id of titles) {
-        html += `<button type="button" class="title-btn ${s.selectedTitle === id ? 'active' : ''}" data-title="${id}">${esc(G.questData.titles[id])}</button>`;
+        html += `<button type="button" class="title-btn ${s.selectedTitle === id ? 'active' : ''}" data-title="${id}">${esc(G.titleName(id))}</button>`;
       }
       return `${html}</div><p class="muted small">${G.t('journal.titlesNote')}</p></section>`;
     }
@@ -248,7 +248,7 @@
       let rows = '';
       top.forEach((run, i) => {
         const cls = G.classes[run.classId];
-        const title = run.title && G.questData.titles[run.title] ? G.questData.titles[run.title] : '';
+        const title = G.titleName(run.title);
         rows += `<tr class="${cur && run.id === cur.id ? 'current' : ''}"><td class="lb-rank">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td>` +
           `<td>${run.prestige ? `<span class="lb-prestige" title="${G.t('leaderboard.prestige', { level: run.prestige })}">🔱${run.prestige}</span> ` : ''}${esc(cls.name)}${title ? `<span class="lb-title">${esc(title)}</span>` : ''}</td><td class="num">${run.wave}</td>` +
           `<td>${run.world && G.worldData ? esc(G.worldData.byId[run.world].name) : '–'}</td><td class="num">${run.level}</td>` +

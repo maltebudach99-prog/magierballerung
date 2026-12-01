@@ -47,6 +47,7 @@
       this.equipment = null;       // Inventar: totals() mit Werten und passiven Effekten der Ausrüstung
       this.companion = null;       // Begleiter: damageMult(), moveSpeedMult(), critChanceAdd(), armorAdd()
       this.prestige = null;        // Prestige-Boni: damageMult(), hpMult(), moveSpeedMult(), critChanceAdd(), cooldownMult()
+      this.mastery = null;         // Klassen-Meisterschaft: damageMult(), hpMult()
       this.talents = null;         // Talente: stat(name) – damage, attackSpeed, critChance, critDamage, armor, hp, …
       this.talentFx = null;        // Talent-Kampfwirkung: beforeDamaged(betrag) → true = abgewehrt
       this.onPassive = null;       // (text) => void, Hinweis bei ausgelösten passiven Effekten
@@ -106,6 +107,7 @@
       }
       if (this.companion) m *= this.companion.damageMult();
       if (this.prestige) m *= this.prestige.damageMult();
+      if (this.mastery) m *= this.mastery.damageMult(); // Klassen-Meisterschaft (höchstens +5 % Boni je Klasse)
       if (this.talents) m *= 1 + this.talents.stat('damage');
       if (G.balance) m *= G.balance.playerDamage; // globaler Balance-Faktor (js/data/balance.js)
       return m * this.buffs.damageMult;
@@ -241,7 +243,7 @@
     }
 
     _computeMaxHp() {
-      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
+      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (this.mastery ? this.mastery.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
       return Math.round(this.classDef.stats.maxHp * mult) + (this.upgrades ? this.upgrades.hpFlat() : 0) + (g ? Math.round(g.hp) : 0);
     }

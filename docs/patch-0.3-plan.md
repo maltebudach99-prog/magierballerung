@@ -72,6 +72,8 @@ Neue Texte ab sofort nur noch über `G.t()`. Kein Sprachschalter sichtbar (erst 
   round(400 × n^1,3). Stufe 1–4 nur XP, ab 5 zusätzlich **Marken als Voraussetzung** (1 pro Stufe bis 10, danach 2):
   geprüft wird die Zahl der insgesamt gesammelten Marken (Zähler, sinkt nie, auch nicht zum Saisonende) – **beim Aufstieg
   wird nichts verbraucht**, ausgegeben werden Marken nur im Marken-Laden (Guthaben, setzt zum Saisonende zurück).
+- **Meilenstein-Zählung (umgesetzt):** „1× B + 4 Läufe“ = insgesamt 4 gewertete Läufe seit dem letzten Meilenstein,
+  davon mindestens 1× Note B oder besser (der B-Lauf zählt mit). Marken je Klasse; die 3. Talentseite gilt für alle Klassen.
 - **Saison (4 Wochen, der Reihe nach):** 1× B + 4 Läufe → 1 Marke · 1× A + 4 → 1 · 1× S + 4 → 2 · 1× S + 4 → 2 + Klassentitel
   bis Saisonende · danach wiederholbar 3× S + 7 → 1. Saisonbeginn fest (Montag 07.12.2026 00:00 UTC), Nummer =
   floor((jetzt − Beginn) / 28 Tage). Saisonende: Marken + Meilensteine zurück, Stufe/XP bleiben.

@@ -844,3 +844,20 @@ body:has(#class-select:not(.hidden)) .hud-button:not(#menu-button) { display: no
 /* Klassenwahl mit 5 Klassen: Karten gleich breit, letzte Reihe zentriert */
 #class-cards { display: flex; flex-wrap: wrap; justify-content: center; }
 #class-cards > .class-card { flex: 0 1 340px; min-width: 280px; }
+
+/* Klassen-Meisterschaft (Menü K, Reiter „Meisterschaft“) */
+.mastery-run { background: #0f141b; border: 1px solid #30363d; border-left: 4px solid #ffd23f; border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; }
+.mastery-run h3, .mastery-shop h3 { margin: 0 0 6px; font-size: 15px; }
+.mastery-run p { margin: 2px 0; }
+.mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.mastery-card { background: #0f141b; border: 1px solid #30363d; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.mastery-card.current { border-color: #ffd23f; }
+.mastery-card p { margin: 0; font-size: 13px; }
+.mastery-head { display: flex; align-items: center; gap: 8px; }
+.mastery-head strong { flex: 1; }
+.mastery-badge { font-size: 22px; font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
+.mastery-bar { height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; }
+.mastery-fill { height: 100%; background: #b072ff; }
+.mastery-shop { margin-top: 14px; }
+.mastery-shop-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm-check { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; cursor: pointer; }

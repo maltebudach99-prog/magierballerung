@@ -967,7 +967,7 @@
   G.talentData = deepFreeze({
     points: { perLevels: 3, maxFromLevel: 24, max: 30, bossIds: ['forestSpirit', 'demonDragon', 'frostGiant', 'boneKing', 'crystalWarden', 'mimoGuardian'] },
     tiers,
-    pages: 2, // Talentseiten pro Klasse (weitere Seiten später z. B. über die Klassen-Meisterschaft)
+    pages: 3, // Talentseiten pro Klasse; die 3. Seite gibt es im Marken-Laden der Klassen-Meisterschaft (talents.pageLock)
     byClass,
     byId,
   });

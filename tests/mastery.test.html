@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Klassen-Meisterschaft</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+    iframe { position: absolute; left: -10000px; top: 0; width: 1280px; height: 800px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Klassen-Meisterschaft (Patch 0.3)</h1>
+  <p class="note">Dein eigener lokaler Spielstand wird vorher gesichert und danach wiederhergestellt.</p>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/lang/de.js"></script>
+  <script src="../js/core/i18n.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/worlds.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/talents.js"></script>
+  <script src="../js/data/quests.js"></script>
+  <script src="../js/data/mastery.js"></script>
+  <script src="../js/save/migrations.js"></script>
+  <script src="../js/core/events.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/talents.js"></script>
+  <script src="../js/systems/quests.js"></script>
+  <script src="../js/systems/mastery.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const D = G.masteryData;
+    const DAY = 24 * 60 * 60 * 1000;
+
+    // Meisterschaft mit eigener Uhr und Ereignis-Bus
+    function make(classId = 'mage', t0 = D.season.start + DAY) {
+      const clock = { t: t0 };
+      const events = new G.EventBus();
+      const m = new G.MasterySystem({ data: D, classProvider: () => classId, now: () => clock.t });
+      m.bind(events);
+      const seen = [];
+      events.on('runEnded', (r) => seen.push(r));
+      return { m, events, clock, seen };
+    }
+    // Lauf über Ereignisse wie im Spiel: je Welle 60 s, killsPerWave Kills, damagePerWave × max. Leben Schaden
+    function playRun(env, { world = 'forest', waves, bosses = 0, killsPerWave = 30, damagePerWave = 0.4, end = 'defeat', classId = 'mage' }) {
+      for (let w = 1; w <= waves; w++) {
+        env.events.emit('waveStarted', { wave: w, world, classId });
+        for (let i = 0; i < 60; i++) env.m.update(1);
+        for (let k = 0; k < killsPerWave; k++) env.events.emit('enemyKilled', { id: 'zombie', category: 'normal' });
+        if (w <= bosses) env.events.emit('enemyKilled', { id: 'boss', category: w % 2 ? 'boss' : 'miniboss' });
+        env.events.emit('playerDamaged', { amount: damagePerWave * 100, maxHp: 100 });
+        env.events.emit('waveCompleted', { wave: w });
+      }
+      env.events.emit(end === 'defeat' ? 'defeat' : end === 'world' ? 'worldSwitched' : end === 'prestige' ? 'prestige' : 'runEndRequested', {});
+      return env.seen[env.seen.length - 1];
+    }
+
+    // ---------- Daten ----------
+    await test('Daten: Noten absteigend, Meilensteine, Laden, Titel für alle Klassen, Abzeichen aufsteigend', () => {
+      for (let i = 1; i < D.grades.length; i++) assert(D.grades[i - 1].min > D.grades[i].min, 'Noten-Reihenfolge');
+      assert(D.grades.map((g) => g.id).join('') === 'SABCD', 'Noten');
+      assert(D.milestones.length === 4 && D.milestones[3].title && D.repeat.count === 3 && D.repeat.runs === 7, 'Meilensteine');
+      for (const id of Object.keys(G.classes)) assert(G.masteryTitleText(id).includes(' / '), 'Titel ' + id);
+      for (let i = 1; i < D.badges.length; i++) assert(D.badges[i - 1].level < D.badges[i].level, 'Abzeichen');
+      assert(D.badges[D.badges.length - 1].level === 10, 'MIMO-Kosmos ab 10');
+      assert(G.masteryTitleText('mage') === 'Erzmagier / Erzmagierin' && G.masteryTitleText('beastmaster') === 'Rudelkönig / Rudelkönigin', 'Titeltexte');
+    });
+
+    // ---------- Notenformel (Beispiele aus docs/patch-0.3-plan.md) ----------
+    await test('Notenformel: Wald 12 Wellen, 1 Boss, 40 % Schaden, 30 Kills/min → 59,5 → C', () => {
+      const env = make();
+      const r = playRun(env, { world: 'forest', waves: 12, bosses: 1, killsPerWave: 29, damagePerWave: 0.4 });
+      // 29 Kills + 1 Boss-Kill in Welle 1 → im Schnitt knapp 30/min
+      near(r.parts.waves, 30, 1e-9, 'Wellen');
+      near(r.parts.bosses, 10, 1e-9, 'Bosse');
+      near(r.parts.damage, 12, 1e-9, 'Schaden');
+      near(r.parts.kills, 10 * (12 * 29 + 1) / 12 / 40, 1e-9, 'Kills');
+      assert(r.grade === 'C', 'Note ' + r.grade + ' bei ' + r.points);
+      return `${r.points.toFixed(1)} Punkte`;
+    });
+
+    await test('Notenformel: Vulkan 15 Wellen, 2 Bosse, 15 %, 45/min → 97 → S; Kristall 4 Wellen → 43 → C', () => {
+      const env = make();
+      const r = playRun(env, { world: 'volcano', waves: 15, bosses: 2, killsPerWave: 45, damagePerWave: 0.15 });
+      near(r.points, 50 + 20 + 17 + 10, 1e-9, 'Punkte Vulkan');
+      assert(r.grade === 'S', 'Note Vulkan ' + r.grade);
+      const r2 = playRun(env, { world: 'crystal', waves: 4, bosses: 0, killsPerWave: 20, damagePerWave: 0.6 });
+      near(r2.points, 30 + 0 + 8 + 5, 1e-9, 'Punkte Kristall');
+      assert(r2.grade === 'C', 'Note Kristall ' + r2.grade);
+    });
+
+    await test('Lauf: unter 3 Wellen keine Note; Schaden relativ zum eigenen Leben; Ende bei Weltwechsel/Prestige/Knopf', () => {
+      const env = make();
+      const short = playRun(env, { waves: 2, end: 'manual' });
+      assert(short && !short.graded && short.xp === 0, 'kurzer Lauf gewertet');
+      const tank = playRun(env, { waves: 5, damagePerWave: 0.1, end: 'world' });
+      const env2 = make();
+      env2.events.emit('waveStarted', { wave: 1, world: 'forest', classId: 'mage' });
+      env2.events.emit('playerDamaged', { amount: 300, maxHp: 3000 }); // Tank: viel Schaden, aber 10 % seines Lebens
+      env2.events.emit('waveCompleted', {});
+      near(env2.m.run.damage, 0.1, 1e-12, 'relativ zum max. Leben');
+      assert(tank.graded && tank.reason === 'world', 'Weltwechsel');
+      env2.events.emit('prestige', {});
+      assert(env2.m.run === null, 'Prestige beendet den Lauf nicht');
+    });
+
+    // ---------- Stufe und Marken ----------
+    await test('Stufen: XP nach Note + 10 je Welle; ab Stufe 5 gesammelte Marken als Voraussetzung (nicht verbraucht)', () => {
+      const env = make();
+      const m = env.m;
+      near(m.xpForLevel(1), 400, 0, 'Stufe 1');
+      near(m.xpForLevel(2), Math.round(400 * Math.pow(2, 1.3)), 0, 'Stufe 2');
+      assert(m.marksForLevel(4) === 0 && m.marksForLevel(5) === 1 && m.marksForLevel(10) === 6 && m.marksForLevel(11) === 8, 'Marken-Voraussetzung');
+      const r = playRun(env, { world: 'volcano', waves: 15, bosses: 2, killsPerWave: 45, damagePerWave: 0.15 });
+      assert(r.xp === 500 + 150, 'XP ' + r.xp);
+      m.addXp('mage', 1e6);
+      const c = m.cls('mage');
+      assert(c.level === 4 && m.blockedByMarks('mage'), 'Stufe 5 ohne Marken: ' + c.level);
+      c.totalMarks = 1;
+      c.marks = 1;
+      m.addXp('mage', 0);
+      assert(c.level === 5 && c.marks === 1, 'Marke verbraucht oder Stufe nicht erreicht');
+    });
+
+    await test('Saison-Meilensteine der Reihe nach: B → A → S → S + Titel → wiederholbar 3× S + 7', () => {
+      const env = make();
+      const S = { world: 'volcano', waves: 15, bosses: 2, killsPerWave: 45, damagePerWave: 0.15 };
+      const Cr = { world: 'forest', waves: 4, bosses: 0, killsPerWave: 10, damagePerWave: 0.6 };
+      const c = () => env.m.cls('mage');
+      for (let i = 0; i < 3; i++) playRun(env, Cr);
+      assert(c().marks === 0, 'zu früh: 3 Läufe ohne B');
+      playRun(env, S); // 4. Lauf, Note S ≥ B
+      assert(c().marks === 1 && c().milestone === 1, 'Meilenstein 1');
+      for (let i = 0; i < 4; i++) playRun(env, S);
+      assert(c().marks === 2, 'Meilenstein 2');
+      for (let i = 0; i < 4; i++) playRun(env, S);
+      assert(c().marks === 4, 'Meilenstein 3 (+2)');
+      for (let i = 0; i < 4; i++) playRun(env, S);
+      assert(c().marks === 6 && c().title, 'Meilenstein 4 (+2, Titel)');
+      assert(env.m.activeTitles().includes('mastery_mage'), 'Titel nicht aktiv');
+      for (let i = 0; i < 6; i++) playRun(env, S);
+      assert(c().marks === 6, 'wiederholbar zu früh');
+      playRun(env, S);
+      assert(c().marks === 7 && c().totalMarks === 7, 'wiederholbar');
+    });
+
+    // ---------- Saison ----------
+    await test('Saisonende: Marken, Meilensteine, Titel zurück – Stufe/XP bleiben; übersprungene Saisons einmal; Uhr zurück', () => {
+      const env = make();
+      const c = env.m.cls('mage');
+      Object.assign(c, { level: 6, xp: 123, marks: 4, totalMarks: 9, milestone: 3, msRuns: 2, msHits: 1, title: true });
+      assert(env.m.season === 0, 'Saison 0');
+      assert(!env.m.checkSeason(), 'Wechsel ohne Zeitablauf');
+      env.clock.t += 3 * D.season.length; // drei Saisons übersprungen
+      assert(env.m.checkSeason() && env.m.season === 3, 'Saison ' + env.m.season);
+      assert(c.marks === 0 && c.milestone === 0 && c.msRuns === 0 && !c.title, 'nicht zurückgesetzt');
+      assert(c.level === 6 && c.xp === 123 && c.totalMarks === 9, 'Stufe/XP/Gesamtmarken verloren');
+      c.marks = 2;
+      env.clock.t -= 2 * D.season.length; // Uhr zurückgestellt
+      assert(!env.m.checkSeason() && env.m.season === 3 && c.marks === 2, 'Saison läuft rückwärts');
+      assert(env.m.daysLeft() >= 0, 'Tage');
+    });
+
+    // ---------- Laden, Boni, Talentseite ----------
+    await test('Marken-Laden: Boni höchstens +5 % je Klasse (Getter), 3. Talentseite einmalig, Belohnung über Ereignis', () => {
+      const env = make();
+      const c = env.m.cls('mage');
+      c.marks = c.totalMarks = 30;
+      for (let i = 0; i < 3; i++) assert(env.m.buy('damage'), 'Schaden ' + i);
+      for (let i = 0; i < 2; i++) assert(env.m.buy('hp'), 'Leben ' + i);
+      assert(!env.m.buy('damage') && env.m.buyError('hp'), 'über +5 % gekauft');
+      near(env.m.damageMult(), 1.03, 1e-12, 'Schadensbonus');
+      near(env.m.hpMult(), 1.02, 1e-12, 'Lebensbonus');
+      assert(c.marks === 15, 'Marken ' + c.marks);
+      assert(!env.m.pageUnlocked(2), '3. Seite offen');
+      assert(env.m.buy('talentPage') && env.m.pageUnlocked(2) && !env.m.buy('talentPage'), '3. Seite');
+      let reward = null;
+      env.events.on('masteryReward', (p) => { reward = p.reward; });
+      assert(env.m.buy('chest') && reward && reward.item.rarity === 'epic', 'Belohnung');
+      // andere Klasse: eigene Boni und Marken
+      const other = new G.MasterySystem({ data: D, classProvider: () => 'warrior', now: () => env.clock.t });
+      other.deserialize(env.m.serialize());
+      near(other.damageMult(), 1, 0, 'Bonus gilt für alle Klassen');
+      assert(other.pageUnlocked(2), '3. Seite gilt nicht für alle Klassen');
+    });
+
+    await test('Talentsystem: 3 Seiten, Seite 3 gesperrt, bis die Meisterschaft sie freigibt', () => {
+      const progression = new G.Progression(G.progressionData);
+      progression.level = 30;
+      const T = new G.TalentSystem({ data: G.talentData, progression, classProvider: () => 'mage' });
+      T.canRespec = () => true;
+      let open = false;
+      T.pageLock = (i) => i < 2 || open;
+      assert(T.pages().length === 3, 'Seiten: ' + T.pages().length);
+      assert(!T.setActivePage(2) && T.activePageIndex() === 0, 'gesperrte Seite gewählt');
+      open = true;
+      assert(T.setActivePage(2) && T.activePageIndex() === 2, 'freigeschaltete Seite nicht wählbar');
+      open = false;
+      T.page();
+      assert(T.activePageIndex() === 0, 'nach dem Sperren nicht zurück auf Seite 1');
+      // alter Spielstand mit 2 Seiten
+      T.deserialize({ byClass: { mage: { active: 1, pages: [{ name: 'A', points: {} }, { name: 'B', points: {} }] } } });
+      assert(T.pages().length === 3 && T.activePageIndex() === 1, 'alter Stand mit 2 Seiten');
+    });
+
+    // ---------- Speichern ----------
+    await test('Speichern: laufender Lauf übersteht Neuladen; reset() behält alles außer dem Lauf; wipe() löscht', () => {
+      const env = make();
+      env.events.emit('waveStarted', { wave: 1, world: 'ice', classId: 'mage' });
+      env.events.emit('waveCompleted', {});
+      env.events.emit('waveStarted', { wave: 2, world: 'ice', classId: 'mage' });
+      env.m.cls('mage').level = 3;
+      const saved = JSON.parse(JSON.stringify(env.m.serialize()));
+      const env2 = make();
+      env2.m.deserialize(saved);
+      assert(env2.m.run && env2.m.run.waves === 1 && env2.m.run.worldFactor === 1.75 && !env2.m.run.active, 'Lauf nicht fortgesetzt');
+      env2.events.emit('waveStarted', { wave: 2, world: 'ice', classId: 'mage' });
+      assert(env2.m.run.waves === 1 && env2.m.run.active, 'Lauf neu begonnen statt fortgesetzt');
+      env2.m.reset();
+      assert(!env2.m.run && env2.m.cls('mage').level === 3, 'reset');
+      env2.m.wipe();
+      assert(Object.keys(env2.m.classes).length === 0, 'wipe');
+      env2.m.deserialize({ classes: { mage: { level: 'x', marks: 9, totalMarks: 2, bonuses: { damage: 99 } }, hacker: {} }, run: { classId: 'nope' } });
+      const c = env2.m.classes.mage;
+      assert(c.level === 0 && c.marks === 2 && c.bonuses.damage === D.bonusCap && !env2.m.classes.hacker && !env2.m.run, 'ungültige Werte übernommen');
+    });
+
+    await test('Migration 12 → 13: leere Meisterschaft, vorhandene bleibt', () => {
+      assert(G.saveMigrations.CURRENT_VERSION >= 13, 'CURRENT_VERSION');
+      const out = G.saveMigrations.steps[12]({ version: 12, data: {} });
+      assert(out.data.mastery && out.data.mastery.run === null && Object.keys(out.data.mastery.classes).length === 0, 'leer');
+      const kept = G.saveMigrations.steps[12]({ version: 12, data: { mastery: { season: 2 } } });
+      assert(kept.data.mastery.season === 2, 'überschrieben');
+    });
+
+    await test('Titelsystem kennt Saison-Klassentitel (G.titleName)', () => {
+      assert(G.titleName('mastery_ranger') === 'Meisterschütze / Meisterschützin', G.titleName('mastery_ranger'));
+      assert(G.titleName(G.questData.defaultTitle) === G.questData.titles[G.questData.defaultTitle], 'Quest-Titel');
+      assert(G.titleName('gibtsNicht') === '' && G.titleName(null) === '', 'unbekannt');
+    });
+
+    // ---------- Im echten Spiel ----------
+    const KEYS = ['magierballerung.save', 'magierballerung.save.backup'];
+    const backup = {};
+    for (const k of KEYS) backup[k] = localStorage.getItem(k);
+    const frame = document.createElement('iframe');
+    frame.src = '../index.html';
+    document.body.appendChild(frame);
+    let W = null;
+    for (let i = 0; i < 100 && !(W && W.G && W.G.game); i++) { await wait(100); W = frame.contentWindow; }
+    const g = W && W.G && W.G.game;
+    const errors = [];
+    if (W) W.addEventListener('error', (e) => errors.push(e.message));
+    const doc = W ? W.document : null;
+
+    await test('Spiel: Meisterschaft gespeichert, Lauf über Wellen-Ereignisse, „Lauf beenden“ wertet', async () => {
+      assert(g && g.mastery, 'Spiel/Meisterschaft nicht geladen');
+      g.skillTree.setClass('mage'); g.player.setClass('mage'); g.loop.setPaused(false, 'classSelect');
+      doc.getElementById('class-select').classList.add('hidden');
+      g.mastery.reset();
+      for (let w = 1; w <= 3; w++) {
+        g.events.emit('waveStarted', { wave: w, world: 'forest', classId: 'mage' });
+        g.events.emit('waveCompleted', { wave: w });
+      }
+      assert(g.mastery.run && g.mastery.run.waves === 3, 'Lauf zählt nicht');
+      g.saveManager.save('test');
+      const saved = JSON.parse(localStorage.getItem(KEYS[0]));
+      assert(saved.version === W.G.saveMigrations.CURRENT_VERSION && saved.data.mastery && saved.data.mastery.run.waves === 3, 'nicht gespeichert');
+      g.saveMenu.open();
+      g.saveMenu._refreshInfo();
+      assert(!doc.getElementById('btn-end-run').classList.contains('hidden'), 'Knopf „Lauf beenden“ fehlt');
+      const runs0 = g.mastery.cls('mage').runs;
+      g.events.emit('runEndRequested');
+      assert(!g.mastery.run && g.mastery.cls('mage').runs === runs0 + 1, 'nicht gewertet');
+      g.saveMenu.close();
+    });
+
+    await test('Spiel: Menü K hat den Reiter „Meisterschaft“ mit allen Klassen und Marken-Laden', async () => {
+      g.skillMenu.open('mastery');
+      await wait(20);
+      const content = doc.getElementById('skill-content');
+      const tabs = content.querySelectorAll('.skill-tab');
+      assert(tabs.length === 3 && tabs[2].textContent.includes('Meisterschaft'), 'Reiter fehlt');
+      assert(content.querySelectorAll('.mastery-card').length === Object.keys(W.G.classes).length, 'Klassenkarten');
+      assert(content.querySelectorAll('.mastery-shop button').length === W.G.masteryData.shop.length, 'Laden');
+      assert(!content.textContent.includes('⟦'), 'fehlender Text');
+      g.skillMenu.setTab('talents');
+      const pages = content.querySelectorAll('.talent-page');
+      assert(pages.length === 3 && pages[2].disabled === !g.mastery.thirdPage, '3. Talentseite');
+      g.skillMenu.close();
+    });
+
+    await test('Spiel: Zurücksetzen behält die Meisterschaft, mit Häkchen wird sie gelöscht', async () => {
+      g.mastery.cls('mage').level = 4;
+      g.saveManager.save('test');
+      const p = g.saveMenu._reset();
+      await wait(20);
+      assert(!doc.getElementById('confirm-check-row').classList.contains('hidden'), 'Häkchen fehlt');
+      doc.getElementById('confirm-ok').click();
+      await p;
+      await wait(30);
+      assert(g.mastery.classes.mage && g.mastery.classes.mage.level === 4, 'Meisterschaft beim Zurücksetzen verloren');
+      const p2 = g.saveMenu._reset();
+      await wait(20);
+      doc.getElementById('confirm-check').checked = true;
+      doc.getElementById('confirm-ok').click();
+      await p2;
+      await wait(30);
+      assert(!g.mastery.classes.mage, 'mit Häkchen nicht gelöscht');
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
+    });
+
+    // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern
+    if (g) { g.saveManager.stopAutosave(); g.saveManager.save = () => true; }
+    for (const k of KEYS) { if (backup[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, backup[k]); }
+    await test('Eigener Spielstand wiederhergestellt', () => {
+      for (const k of KEYS) assert(localStorage.getItem(k) === backup[k], k);
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>

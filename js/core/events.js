@@ -1,6 +1,7 @@
 // Einfacher Ereignis-Bus: Systeme melden, was passiert ist; Statistik, Quests und Rangliste hören zu.
 // Ereignisse: enemyKilled, waveStarted, waveCompleted, levelUp, chestOpened, itemFound,
-//             glueglueGained, abilityUsed, playerDamaged, itemsSold, passiveTriggered, defeat, tick
+//             glueglueGained, abilityUsed, playerDamaged, itemsSold, passiveTriggered, defeat, tick,
+//             worldSwitched, prestige, runEndRequested, runEnded, masteryChanged, masteryReward (Meisterschaft, 0.3)
 (function () {
   'use strict';
   const G = (window.G = window.G || {});

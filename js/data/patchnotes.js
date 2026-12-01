@@ -14,6 +14,12 @@
         Neu: [
           'Verbündete mit Leben: Gegner greifen jetzt auch deine Bestie, deine Diener und gerufenen Wesen an – je nach Nähe und Bedrohung. Bosse und Mini-Bosse nehmen weiterhin immer dich ins Visier. Verbündete fangen feindliche Geschosse ab, und beschädigte Verbündete zeigen einen kleinen Lebensbalken.',
           'Fällt deine Bestie, kehrt sie nach 10 Sekunden zurück. Diener und gerufene Wesen verschwinden, wenn sie fallen. Zum Wellenende erholen sich alle Verbündeten um 50 %, die Bestie heilt sich außerdem langsam selbst.',
+          'Klassen-Meisterschaft: Jeder Lauf wird am Ende mit einer Note von D bis S bewertet – nach geschafften Wellen (schwere Welten zählen mehr), besiegten Bossen, wenig erlittenem Schaden und Kills pro Minute (auch die deiner Verbündeten). Gewertet wird ab 3 Wellen. Mit „Lauf beenden“ im Pausenmenü lässt du deinen Lauf jederzeit werten.',
+          'Jede Klasse sammelt Meisterschafts-XP und steigt unbegrenzt auf. Die Abzeichen Bronze, Silber, Gold, Kristall und ab Stufe 10 MIMO-Kosmos erscheinen vor deinem Namen.',
+          'Saisons (4 Wochen): Für Saison-Meilensteine gibt es Marken, für den vierten Meilenstein einen Klassentitel bis zum Saisonende (z. B. „Erzmagier / Erzmagierin“). Ab Meisterschaftsstufe 5 braucht jede Stufe zusätzlich gesammelte Marken – sie werden dabei nicht verbraucht.',
+          'Marken-Laden: dauerhafte Boni für Schaden und Leben (zusammen bis +5 % je Klasse), eine 3. Talentseite für alle Klassen, Glüglü oder ein episches Item. Ungenutzte Marken verfallen zum Saisonende, Stufe und Abzeichen bleiben.',
+          'Neuer Reiter „Meisterschaft“ im Menü K (wechseln mit T) mit allen Klassen, deinem laufenden Lauf und dem Marken-Laden.',
+          'Die Meisterschaft übersteht Prestige und „Spielstand zurücksetzen“. Wer sie mitlöschen möchte, setzt im Zurücksetzen-Dialog das Häkchen „Auch Meisterschaft löschen“.',
           'Neun Talente erhalten ihre ursprünglich geplante Wirkung: Zähe Knochen (+4 % Dienerleben pro Punkt), Schattenhauptmann (doppelte Größe, dreifaches Leben), Dickes Fell (+4 % Bestienleben pro Punkt), Treuer Gefährte (die Bestie fängt 20 % deines Schadens ab), Kriegsbestie (+30 % Rüstung mit sichtbaren Rüstungsteilen), Wiederkehr (Rückkehr nach 3 statt 10 s), Urkraft (+3 % Bestienleben pro Punkt), Seelenbund (Schaden und Heilung geteilt, die Bestie fällt nicht, solange du lebst) und Dornenfell (20 % Rückschaden). Bereits verteilte Punkte bleiben erhalten.',
         ],
         Verbesserungen: [

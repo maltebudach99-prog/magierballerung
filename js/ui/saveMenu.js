@@ -9,7 +9,10 @@
   }
 
   class SaveMenu {
-    constructor({ saveManager, loop, input, playStats, settings, canOpenSettings, onSettingsChanged }) {
+    // mastery (optional): Klassen-Meisterschaft – „Lauf beenden“ und Häkchen „Auch Meisterschaft löschen“
+    constructor({ saveManager, loop, input, playStats, settings, canOpenSettings, onSettingsChanged, mastery, onEndRun }) {
+      this.mastery = mastery || null;
+      this.onEndRun = onEndRun || null;
       this.save = saveManager;
       this.loop = loop;
       this.input = input;
@@ -25,6 +28,7 @@
       this.importFile = document.getElementById('import-file');
       this.importError = document.getElementById('import-error');
       this.restoreButton = document.getElementById('btn-restore');
+      this.endRunButton = document.getElementById('btn-end-run');
       this.isOpen = false;
 
       this.root.addEventListener('click', (e) => {
@@ -131,6 +135,7 @@
         G.t('save.info', { time: this.playStats.formatPlayTime(), saved: formatTime(this.save.lastSavedAt) }) +
         (G.VERSION ? G.t('save.infoVersion', { version: G.VERSION }) : '');
       this.restoreButton.classList.toggle('hidden', !this.save.hasBackup());
+      this.endRunButton.classList.toggle('hidden', !(this.mastery && this.mastery.run));
     }
 
     _onKeyDown(e) {
@@ -184,6 +189,9 @@
           break;
         case 'reset':
           await this._reset();
+          break;
+        case 'end-run':
+          await this._endRun();
           break;
       }
     }
@@ -256,14 +264,35 @@
       }
     }
 
+    // Lauf jetzt werten (Klassen-Meisterschaft)
+    async _endRun() {
+      if (!this.mastery || !this.mastery.run) return;
+      const ok = await G.confirmDialog({
+        title: G.t('save.endRunTitle'),
+        text: G.t('save.endRunText', { min: G.masteryData.minWaves }),
+        confirmLabel: G.t('pause.endRun'),
+        danger: false,
+      });
+      if (!ok) return;
+      if (this.onEndRun) this.onEndRun();
+      this.close();
+    }
+
     async _reset() {
       const ok = await G.confirmDialog({
         title: G.t('save.resetTitle'),
         text: G.t('save.resetText'),
         confirmLabel: G.t('save.resetConfirm'),
+        checkbox: this.mastery ? G.t('save.resetMastery') : null,
       });
       if (!ok) return;
+      const wipeMastery = this.mastery && G.confirmDialog.checked;
       this.save.resetAll();
+      // Meisterschaft übersteht das Zurücksetzen – außer mit Häkchen
+      if (wipeMastery) {
+        this.mastery.wipe();
+        this.save.save('reset');
+      }
       G.toast(G.t('save.wasReset'), 'info');
       this.close();
     }

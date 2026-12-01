@@ -6,8 +6,8 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Stand
 - Live: **0.2** auf `main` (Tag `v0.2`, Commit 2fe8bce) – https://maltebudach99-prog.github.io/magierballerung/
-- Arbeitsbranch: **`patch/0.3`** (`$devBranch` in `publish.ps1`), Speicherformat `CURRENT_VERSION` 12
-- Tests: 19 Seiten (neu `i18n`, `allies`), 367/367 grün beim Release 0.2; nach Etappe B alle 19 Seiten grün (390/390)
+- Arbeitsbranch: **`patch/0.3`** (`$devBranch` in `publish.ps1`), Speicherformat `CURRENT_VERSION` 13 (0.3: Slice `mastery`)
+- Tests: 21 Seiten (neu in 0.3: `i18n`, `allies`, `mastery`), 367/367 grün beim Release 0.2; nach Etappe C alle 21 Seiten grün (406/406)
 
 ## 0.3 – Etappe A fertig (Mehrsprachigkeit, Teil 1 + 2)
 - `G.t()` + `G.i18n.apply()` in `js/core/i18n.js`, Texte in `js/data/lang/de.js` (579 Schlüssel), Regeln in
@@ -32,6 +32,15 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - **Offen für E:** Nekromant/Bestienzähmer sind dadurch schwächer (Verbündete fallen) → nach Spieltest
   `hpShare`/`allies` in `js/data/summons.js` anpassen; Zustände (Gift/Verlangsamung) wirken nicht auf Verbündete
 
+## 0.3 – Etappe C fertig (Klassen-Meisterschaft + 3. Talentseite)
+- `js/data/mastery.js` (Noten, XP, Marken, Saison ab 07.12.2026, Meilensteine, Laden, Abzeichen, Titel),
+  `js/systems/mastery.js` (nur EventBus, Slice `mastery`, Migration 12 → 13), Reiter „Meisterschaft“ in Menü K,
+  „Lauf beenden“ im Pausenmenü, Häkchen „Auch Meisterschaft löschen“ (`G.confirmDialog({ checkbox })`),
+  Boni über `player.mastery`, 3. Seite über `talents.pageLock` (`pages: 3`), Titel über `G.titleName()`
+- Meilenstein „1× B + 4 Läufe“ = 4 gewertete Läufe, davon ≥ 1× B (der B-Lauf zählt mit); Marken je Klasse
+- **Offen:** echter 0.2-Spielstand als Fixture für `release.test` (bisher 0.0/0.1, beide laufen über 12 → 13);
+  Notenwerte nach Spieltest feinjustieren (`js/data/mastery.js`)
+
 ## In 0.2 fertig
 - Fähigkeiten-Ränge automatisch (alle 7 Stufen, voll mit Stufe 46), Bestandsschutz `legacyRanks` bis Prestige
 - Talentsystem: Punkte (1 pro 3 Stufen, max. 24 + 6 Welt-Endbosse = 30), 2 Seiten, Umverteilen zwischen Wellen
@@ -42,7 +51,7 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Migration 11 → 12, Fixture `tests/fixtures/save-v0.1.js` (echter 0.1-Stand)
 
 ## Offen / verschoben (nach 0.3, siehe roadmap.md)
-- Klassen-Meisterschaft (+ 3. Talentseite als Belohnung; Seitenzahl = `pages` in `js/data/talents.js`)
+
 - Mehrsprachigkeit (Grundlage), Speicherstand-Export als Datei
 
 ## Bekannte Baustellen
@@ -86,10 +95,10 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Nächste Schritte (Patch 0.3)
 Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
-„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe C (Klassen-Meisterschaft + 3. Talentseite).**
+„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe D (Speicherstand-Export/-Import als `.mbsave`).**
 1. A ✔ (System, HUD, Meldungen, Menüs, index.html); Datendateien später je eigene kurze Sitzung
 2. B ✔ (Zielwahl, Leben/Balken/Rückkehr, 9 Original-Talente)
-3. C – Meisterschaft (Lauf-Ereignis `runEnded`, Note D–S, Saisons, Marken) + 3. Talentseite, Migration 12 → 13
+3. C ✔ (Meisterschaft, Saisons, Marken-Laden, 3. Talentseite, Migration 12 → 13)
 4. D – Export-Datei `.mbsave` + Import aus Datei (Text-Export/Sicherung gibt es schon)
 5. E – Bugs (`summons.js:194`, Schildstoß/Klingensturm umbenennen), Balance nach Spieltest, Patchnotes
 
@@ -97,5 +106,5 @@ Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheid
 - Immer über `tests/run-tests.ps1` – gibt nur „name: x/y bestanden“ bzw. die fehlgeschlagenen Prüfungen aus
 - Während der Arbeit nur betroffene Seiten: `powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Only talents,abilities`
 - Alle Seiten nur vor „Patch hochladen“ (Dauer einige Minuten); Seiten mit Spiel-iframe laufen in Echtzeit
-- Seiten: abilities, allies, balance, classes, crafting, enemies, game, i18n, items, patchnotes, polish, quests, release, save,
+- Seiten: abilities, allies, balance, classes, crafting, enemies, game, i18n, items, mastery, patchnotes, polish, quests, release, save,
   shop, talentblocks, talents, talenttrees, worlds
