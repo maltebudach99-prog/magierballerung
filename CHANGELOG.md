@@ -4,7 +4,7 @@ Alle Versionen mit Datum und Änderungen, neueste oben. Inhalt identisch mit `js
 (dort für die Anzeige im Spiel). Kategorien: Neu, Balance, Verbesserungen, Fehlerbehebungen.
 Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 · große Updates → 1.0
 
-## 0.3 (in Arbeit) – Meisterschaft
+## 0.3 (01.12.2026) – Meisterschaft
 
 ### Neu
 - Klassen-Meisterschaft: Jeder Lauf wird am Ende mit einer Note von D bis S bewertet – nach geschafften Wellen (schwere Welten zählen mehr), besiegten Bossen, wenig erlittenem Schaden und Kills pro Minute (auch die deiner Verbündeten). Gewertet wird ab 3 Wellen. Mit „Lauf beenden“ im Pausenmenü lässt du deinen Lauf jederzeit werten.
