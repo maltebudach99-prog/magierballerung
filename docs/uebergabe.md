@@ -1,7 +1,8 @@
 # Übergabe – Stand 01.12.2026
 
-Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/roadmap.md` (Fahrplan), `docs/patch-0.2-plan.md`
-(Talent-Konzept), `docs/talentkatalog-0.2.md`, `docs/klassen/` (Entwürfe 6–8), `docs/art-direction.md`.
+Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md` (technische Konventionen je System),
+`docs/roadmap.md` (Fahrplan), `docs/patch-0.2-plan.md` (Talent-Konzept), `docs/talentkatalog-0.2.md`,
+`docs/klassen/` (Entwürfe 6–8), `docs/art-direction.md`.
 
 ## Stand
 - Live: **0.2** auf `main` (Tag `v0.2`, Commit 2fe8bce) – https://maltebudach99-prog.github.io/magierballerung/
