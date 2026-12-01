@@ -13,8 +13,8 @@
   G.balance = Object.freeze({
     playerDamage: 1,
     playerHp: 1,
-    enemyHp: 1,
-    enemyDamage: 1,
+    enemyHp: 1.2,      // Patch 0.3.1: Gegner +20 % Leben (Spieltest: zu leicht)
+    enemyDamage: 1.15, // Patch 0.3.1: Gegner +15 % Schaden
     xpRate: 1,
     dropChance: 1,
     glueglue: 1,

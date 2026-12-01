@@ -20,7 +20,7 @@
     magnetSpeed: 420,
     collectRadius: 10,     // zusätzlich zum Spielerradius
     maxCount: 200,
-    healFraction: 0.2,     // Heilkugel: 20 % der max. Lebenspunkte
+    healFraction: 0.15,    // Heilkugel: 15 % der max. Lebenspunkte (Patch 0.3.1: vorher 20 %)
     manaAmount: 35,        // Manakugel
   });
 })();

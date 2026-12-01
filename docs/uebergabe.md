@@ -11,6 +11,19 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Tests: 20 Seiten, 415/415 grün beim Release 0.3
 - `Ausgaben/` = lokale Arbeitsnotizen des Nutzers: nie hochladen (in `publish.ps1` ausgeschlossen), nie löschen
 
+## Hotfix 0.3.1 (vorbereitet auf `patch/0.4`, noch nicht veröffentlicht)
+- Grundlage `docs/feedback-0.4.md` Abschnitt 1c. Auf `patch/0.4` lag beim Start noch keine 0.4-Arbeit (geprüft:
+  nur Doku + `publish.ps1`) → Hotfix dort, Release als `v0.3.1`. **Vor „Patch hochladen“ erneut prüfen:** liegt
+  inzwischen 0.4-Spielcode auf `patch/0.4`, dann eigenen Hotfix-Branch von `main` (dafür `publish.ps1` erweitern:
+  Branch-Muster `patch/X.Y.Z`, Release von wählbarem Branch)
+- Umgesetzt (nur Daten): Legendär-Gewichte ca. ×0,35 in `js/data/items.js` (Rest an Episch), Welt-Bonus-Faktoren
+  als Daten `drops.rarityBoost` (Legendär 1,5 → 1), `balance.js` enemyHp 1,2 / enemyDamage 1,15, Heilkugel 15 %
+  (`progression.js`), `G.VERSION` 0.3.1, Patchnotes 0.3.1. Messung: vorher 2,2–2,8 Legendäre pro 10 Wellen
+  (Wellen 1–10), nachher 0,8–0,9 (Wellen 11–20: 1,0–1,2)
+- **Offen (wartet auf OK):** Kistenpreise – mit Glücksbonus liefert die Holztruhe ca. 4.400 Glüglü/Legendär, in
+  der MIMO-Welt ca. 1,4 Legendäre pro 10 Wellen nur aus Kisten. Vorschlag: Holztruhe 100 → 140, Legendäre Truhe
+  2.000 → 2.500 (Chancen unverändert)
+
 ## Nächster Schritt: Patch 0.4 planen (Controller & neue Welt, keine neue Klasse)
 Wie bei 0.3: erst Analyse und Plan als `docs/patch-0.4-plan.md` (Etappen, je Ziel/Dateien/Speicher ja-nein/Tests/
 Aufwand/Risiken, offene Entscheidungen mit Empfehlung), kein Spielcode, auf Freigabe warten. Grundlagen dafür:

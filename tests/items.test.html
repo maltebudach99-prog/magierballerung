@@ -159,6 +159,18 @@
       return `Ø Stärke Stufe 20: Legendär ${Math.round(l / 300)}, MIMO ${Math.round(m / 300)}`;
     });
 
+    test('Legendär ist etwas Besonderes: in jeder Gegnerart seltener als Episch, Welt-Bonus aus den Daten (0.3.1)', () => {
+      for (const [cat, c] of Object.entries(D.drops.byCategory)) {
+        const w = c.rarityWeights;
+        assert(w.legendary < w.epic && w.mimo < w.legendary, `${cat}: Legendär ${w.legendary} / Episch ${w.epic} / MIMO ${w.mimo}`);
+      }
+      const f = D.drops.rarityBoost;
+      assert(f && f.epic > 0 && f.legendary > 0 && f.mimo > 0 && f.legendary <= f.epic, 'Bonus-Faktoren');
+      const base = D.drops.byCategory.boss.rarityWeights;
+      const b = gen.boostedWeights(base, 1);
+      assert(Math.abs(b.legendary - base.legendary * (1 + f.legendary)) < 1e-9 && Math.abs(b.mimo - base.mimo * (1 + f.mimo)) < 1e-9, 'Bonus folgt nicht den Daten');
+    });
+
     test('MIMO extrem selten, Bosse garantieren Episch+', () => {
       const n = 200000;
       const count = { normal: 0, epic: 0, legendary: 0, mimo: 0 };
