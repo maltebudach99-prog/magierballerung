@@ -6,6 +6,11 @@ Versionsschema: kleine Fehlerbehebungen 0.0 → 0.0.1 · neue Inhalte → 0.1 ·
 
 ## 0.3 (in Arbeit) – Meisterschaft
 
+### Neu
+- Verbündete mit Leben: Gegner greifen jetzt auch deine Bestie, deine Diener und gerufenen Wesen an – je nach Nähe und Bedrohung. Bosse und Mini-Bosse nehmen weiterhin immer dich ins Visier. Verbündete fangen feindliche Geschosse ab, und beschädigte Verbündete zeigen einen kleinen Lebensbalken.
+- Fällt deine Bestie, kehrt sie nach 10 Sekunden zurück. Diener und gerufene Wesen verschwinden, wenn sie fallen. Zum Wellenende erholen sich alle Verbündeten um 50 %, die Bestie heilt sich außerdem langsam selbst.
+- Neun Talente erhalten ihre ursprünglich geplante Wirkung: Zähe Knochen (+4 % Dienerleben pro Punkt), Schattenhauptmann (doppelte Größe, dreifaches Leben), Dickes Fell (+4 % Bestienleben pro Punkt), Treuer Gefährte (die Bestie fängt 20 % deines Schadens ab), Kriegsbestie (+30 % Rüstung mit sichtbaren Rüstungsteilen), Wiederkehr (Rückkehr nach 3 statt 10 s), Urkraft (+3 % Bestienleben pro Punkt), Seelenbund (Schaden und Heilung geteilt, die Bestie fällt nicht, solange du lebst) und Dornenfell (20 % Rückschaden). Bereits verteilte Punkte bleiben erhalten.
+
 ### Verbesserungen
 - Vorbereitung auf weitere Sprachen: Die Texte von Spielanzeige, Menüs, Einblendungen und Meldungen stehen jetzt gesammelt an einer Stelle. Im Spiel ändert sich dadurch nichts.
 

@@ -295,6 +295,8 @@
         this.shield -= absorbed;
         dealt -= absorbed;
       }
+      // Talente „Treuer Gefährte“/„Seelenbund“: die Bestie fängt einen Teil ab (Patch 0.3)
+      if (this.allies && dealt > 0) dealt -= this.allies.absorbForPlayer(dealt, attacker || null);
       this.hp -= dealt;
       if (this.undyingTime > 0 && this.hp < 1) this.hp = 1;
       this.hurtFlash = 0.15;
@@ -332,11 +334,23 @@
       }
     }
 
+    // Geteilter Schaden (Talent „Seelenbund“: Treffer an der Bestie) – ohne Rüstung, Schild und Talent-Auslöser
+    takeSharedDamage(amount) {
+      if (this.dead || !this.classDef || this.buffs.invulnerable || this.passiveInvuln > 0 || amount <= 0) return 0;
+      this.hp -= amount;
+      if (this.undyingTime > 0 && this.hp < 1) this.hp = 1;
+      this.hurtFlash = 0.15;
+      if (this.hp <= 0) this._lethal();
+      return amount;
+    }
+
     heal(amount) {
       if (this.dead || !this.classDef) return 0;
       const before = this.hp;
       this.hp = Math.min(this.maxHp, this.hp + amount * (1 + this._talent('healingReceived')));
-      return this.hp - before;
+      const healed = this.hp - before;
+      if (this.allies && healed > 0) this.allies.onPlayerHealed(healed); // „Seelenbund“: Bestie heilt mit
+      return healed;
     }
 
     restoreMana(amount) {

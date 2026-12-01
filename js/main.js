@@ -204,6 +204,8 @@
   // Beschworene Verbündete: Klassenbestie, Schattendiener, gerufene Wesen (js/systems/summons.js)
   const summons = new G.SummonSystem({ data: G.summonData, player, combat, enemySystem });
   summons.particles = particles;
+  enemySystem.allies = summons; // Gegner greifen auch Bestie, Diener und gerufene Wesen an (Patch 0.3)
+  player.allies = summons;      // Talente „Treuer Gefährte“/„Seelenbund“
 
   const companionUnlockContext = () => ({
     bossKills: progression.bossKills,
@@ -424,6 +426,7 @@
         );
         events.emit('waveCompleted', { wave });
         talentFx.onWaveEnd();
+        summons.healAll(G.summonData.allies.waveClearHeal); // Verbündete erholen sich zwischen den Wellen
         worlds.checkUnlocks();
         saveManager.save('wave');
       },

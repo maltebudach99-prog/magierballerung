@@ -2,6 +2,8 @@
 // Boss-Muster). Arbeitet nur mit Daten aus js/data/enemies.js und der EnemySystem-Schnittstelle:
 //   sys.player, sys.world, sys.spawnHostile(), sys.spawnGroundAoe(), sys.spawnEnemy(),
 //   sys.countMinions(), sys.canSpawnMore(), sys.spawnEffect(), sys.onBossEnrage()
+//   Patch 0.3 (optional): sys.targetFor(e, dt), sys.damageTarget(), sys.hitArea(), sys.touching() –
+//   Ziel ist der Spieler oder ein Verbündeter (e.target); Flächenangriffe treffen alle.
 (function () {
   'use strict';
   const G = (window.G = window.G || {});
@@ -12,6 +14,24 @@
     melee: 0.25, shoot: 0.2, explode: 0, charge: 0.5, blink: 0.3,
     summon: 0.3, nova: 0.3, slam: 0.4, spiral: 0.3, barrage: 0.3,
   });
+
+  // Aktuelles Ziel (Spieler oder Verbündeter, gesetzt in update über sys.targetFor)
+  function target(e, sys) {
+    return e.target || sys.player;
+  }
+
+  function hitTarget(sys, t, amount, effect, attacker) {
+    return sys.damageTarget ? sys.damageTarget(t, amount, effect, attacker) : t.takeDamage(amount, effect, attacker);
+  }
+
+  // Flächenschaden um (x, y): Spieler und Verbündete
+  function hitArea(sys, x, y, radius, amount, effect, attacker) {
+    if (sys.hitArea) return sys.hitArea(x, y, radius, amount, effect, attacker);
+    const p = sys.player;
+    const dx = p.x - x;
+    const dy = p.y - y;
+    return dx * dx + dy * dy <= (radius + p.radius) * (radius + p.radius) ? p.takeDamage(amount, effect, attacker) : 0;
+  }
 
   function clampToWorld(e, world) {
     const r = e.radius;
@@ -88,7 +108,7 @@
   // ---------- Aktionen ----------
 
   function canUse(e, a, dist, sys) {
-    const p = sys.player;
+    const p = target(e, sys);
     switch (a.type) {
       case 'melee': return dist <= a.range + e.radius + p.radius;
       case 'shoot': return dist <= a.range;
@@ -109,8 +129,9 @@
     if (index >= 0) e.cooldowns[index] = (a.cooldown || 0) * e.cooldownMult + a.windup;
     if (a.type === 'charge') {
       // Richtung wird zu Beginn festgelegt und angezeigt → Spieler kann ausweichen
-      const dx = sys.player.x - e.x;
-      const dy = sys.player.y - e.y;
+      const t = target(e, sys);
+      const dx = t.x - e.x;
+      const dy = t.y - e.y;
       const len = Math.sqrt(dx * dx + dy * dy) || 1;
       e.chargeDirX = dx / len;
       e.chargeDirY = dy / len;
@@ -140,7 +161,7 @@
 
   function executeAction(e, sys) {
     const a = e.action;
-    const p = sys.player;
+    const p = target(e, sys);
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -148,11 +169,14 @@
 
     switch (a.type) {
       case 'melee': {
-        const reach = (a.aoe || a.range) + e.radius + p.radius;
-        if (dist <= reach) {
-          const dealt = p.takeDamage(actionDamage(e, a), a.effect || null, e); // e = Nahkampf-Angreifer (Talente)
-          if (a.lifesteal && dealt > 0) e.heal(dealt * a.lifesteal);
+        let dealt = 0;
+        if (a.aoe) {
+          // Rundumschlag: trifft Spieler und Verbündete im Umkreis
+          dealt = hitArea(sys, e.x, e.y, a.aoe + e.radius, actionDamage(e, a), a.effect || null, e);
+        } else if (dist <= a.range + e.radius + p.radius) {
+          dealt = hitTarget(sys, p, actionDamage(e, a), a.effect || null, e); // e = Nahkampf-Angreifer (Talente)
         }
+        if (a.lifesteal && dealt > 0) e.heal(dealt * a.lifesteal);
         sys.spawnEffect(a.aoe ? 'slam' : 'slash', a.aoe ? e.x : e.x + Math.cos(toPlayer) * e.radius, a.aoe ? e.y : e.y + Math.sin(toPlayer) * e.radius, a.aoe ? a.aoe + e.radius : a.range + 10, 0.25, '#ffffff');
         break;
       }
@@ -166,7 +190,7 @@
         break;
       }
       case 'explode': {
-        if (dist <= a.radius + p.radius) p.takeDamage(actionDamage(e, a), a.effect || null);
+        hitArea(sys, e.x, e.y, a.radius, actionDamage(e, a), a.effect || null, null); // Explosion trifft alle
         sys.spawnEffect('explosion', e.x, e.y, a.radius, 0.35, '#ff7a1a');
         e.noReward = true; // selbst gesprengt = keine Belohnung
         e.hp = 0;
@@ -187,7 +211,7 @@
           tx = e.x - nx * a.distance;
           ty = e.y - ny * a.distance;
         } else if (a.mode === 'behind') {
-          const look = p.aimAngle || 0;
+          const look = p.aimAngle !== undefined ? p.aimAngle : p.facing || 0;
           tx = p.x - Math.cos(look) * (a.distance + e.radius);
           ty = p.y - Math.sin(look) * (a.distance + e.radius);
         } else {
@@ -259,7 +283,8 @@
         e.channelAngle += a.turnSpeed * a.interval;
       }
     } else if (e.channelTimer <= 0 && e.channelShots > 0) {
-      const toPlayer = Math.atan2(sys.player.y - e.y, sys.player.x - e.x);
+      const t = target(e, sys);
+      const toPlayer = Math.atan2(t.y - e.y, t.x - e.x);
       fire(e, sys, toPlayer + (Math.random() - 0.5) * (a.spread || 0) * DEG, a);
       e.channelShots--;
       e.channelTimer = a.interval;
@@ -270,7 +295,6 @@
 
   function updateCharge(e, dt, sys) {
     const a = e.action;
-    const p = sys.player;
     const step = a.speed * dt;
     e.x += e.chargeDirX * step;
     e.y += e.chargeDirY * step;
@@ -279,11 +303,18 @@
     clampToWorld(e, sys.world);
     const hitWall = bx !== e.x || by !== e.y;
     if (!e.chargeHit) {
-      const dx = p.x - e.x;
-      const dy = p.y - e.y;
-      const reach = e.radius + p.radius + 4;
-      if (dx * dx + dy * dy <= reach * reach) {
-        p.takeDamage(actionDamage(e, a), a.effect || null, e); // Ansturm = Nahkampf
+      // Ansturm = Nahkampf: trifft den Ersten, der im Weg steht (Spieler oder Verbündeter)
+      let hit = null;
+      if (sys.touching) hit = sys.touching(e.x, e.y, e.radius + 4);
+      else {
+        const p = sys.player;
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const reach = e.radius + p.radius + 4;
+        if (dx * dx + dy * dy <= reach * reach) hit = p;
+      }
+      if (hit) {
+        hitTarget(sys, hit, actionDamage(e, a), a.effect || null, e);
         e.chargeHit = true;
       }
     }
@@ -378,7 +409,6 @@
 
   function update(e, dt, sys) {
     const def = e.def;
-    const p = sys.player;
     e.prevX = e.x;
     e.prevY = e.y;
     e.animTime += dt;
@@ -397,7 +427,9 @@
 
     // Unsichtbarer Spieler (Talente): normale Gegner verlieren ihn – keine neuen Angriffe, sie bleiben stehen.
     // Bosse und Mini-Bosse sehen weiter (faire Bosskämpfe); laufende Aktionen enden normal.
-    if (p.invisibleTime > 0 && e.state === 'move' && def.category !== 'boss' && def.category !== 'miniboss') {
+    // Ziel wählen: Spieler oder Verbündeter (Bosse/Mini-Bosse immer der Spieler)
+    const p = sys.targetFor ? sys.targetFor(e, dt) : sys.player;
+    if (p === sys.player && p.invisibleTime > 0 && e.state === 'move' && def.category !== 'boss' && def.category !== 'miniboss') {
       clampToWorld(e, sys.world);
       return;
     }

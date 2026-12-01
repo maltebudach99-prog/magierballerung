@@ -7,7 +7,7 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 ## Stand
 - Live: **0.2** auf `main` (Tag `v0.2`, Commit 2fe8bce) – https://maltebudach99-prog.github.io/magierballerung/
 - Arbeitsbranch: **`patch/0.3`** (`$devBranch` in `publish.ps1`), Speicherformat `CURRENT_VERSION` 12
-- Tests: 18 Seiten (neu `i18n`), 367/367 grün beim Release 0.2; nach A1 Teil 1 alle betroffenen 17 Seiten grün
+- Tests: 19 Seiten (neu `i18n`, `allies`), 367/367 grün beim Release 0.2; nach Etappe B alle 19 Seiten grün (390/390)
 
 ## 0.3 – Etappe A fertig (Mehrsprachigkeit, Teil 1 + 2)
 - `G.t()` + `G.i18n.apply()` in `js/core/i18n.js`, Texte in `js/data/lang/de.js` (579 Schlüssel), Regeln in
@@ -22,6 +22,16 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
     `summons.js`, `classes.js`, `upgrades.js`, `prestige.js`, `crafting.js`, `chests.js`
   - Nicht übersetzt werden: `patchnotes.js`/CHANGELOG (bleiben Deutsch, später eigene Lösung)
 
+## 0.3 – Etappe B fertig (Verbündete mit Leben + 9 Original-Talente)
+- Zielwahl `enemySystem.targetFor()` (Nähe/Bedrohung, alle 0,5 s, Bosse → Spieler, unsichtbar → Verbündete),
+  Treffer über `damageTarget`/`hitArea`/`touching`; Geschosse und Bodenangriffe treffen Verbündete
+- Leben/Rüstung/Tod/Rückkehr in `js/systems/summons.js` (`damageAlly`, `absorbForPlayer`, `beastDown`), Werte in
+  `js/data/summons.js` (`allies`, `hpShare`), Lebensbalken + Rüstungsteile (`allyAI.render`)
+- 9 Talente mit Original-Wirkung (IDs gleich): na_bones, na_captain, bp_fur, bp_loyal, bp_warBeast, bp_return,
+  bp_primal, bp_soulBond, bu_thornFur; Test `tests/allies.test.html` (15 Prüfungen inkl. Leistung)
+- **Offen für E:** Nekromant/Bestienzähmer sind dadurch schwächer (Verbündete fallen) → nach Spieltest
+  `hpShare`/`allies` in `js/data/summons.js` anpassen; Zustände (Gift/Verlangsamung) wirken nicht auf Verbündete
+
 ## In 0.2 fertig
 - Fähigkeiten-Ränge automatisch (alle 7 Stufen, voll mit Stufe 46), Bestandsschutz `legacyRanks` bis Prestige
 - Talentsystem: Punkte (1 pro 3 Stufen, max. 24 + 6 Welt-Endbosse = 30), 2 Seiten, Umverteilen zwischen Wellen
@@ -33,8 +43,6 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Offen / verschoben (nach 0.3, siehe roadmap.md)
 - Klassen-Meisterschaft (+ 3. Talentseite als Belohnung; Seitenzahl = `pages` in `js/data/talents.js`)
-- Verbündete mit Leben → danach Original-Talente aus dem Katalog statt der 9 Gegenvorschläge (Zähe Knochen,
-  Schattenhauptmann, Dickes Fell, Treuer Gefährte, Kriegsbestie, Wiederkehr, Urkraft, Seelenbund, Dornenfell)
 - Mehrsprachigkeit (Grundlage), Speicherstand-Export als Datei
 
 ## Bekannte Baustellen
@@ -54,7 +62,7 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - Talentpunkte aus Endbossen überstehen Prestige – Prestige soll nicht alles wegnehmen
 - Lebensraub nur bei eigenen Treffern – sonst heilten Diener/Bestie unbeabsichtigt mit
 - Talent-Folgeschaden ist `noProc` – verhindert Endlosketten; Ketten über Gegnertode max. 30 pro Tick
-- Gegner greifen Verbündete nicht an (bis 0.3) – „Verbündete mit Leben“ ist ein eigenes großes System
+- Verbündete mit Leben (0.3): Bosse zielen immer auf den Spieler, Begleiter unangreifbar, Leben als Anteil am Spielerleben
 - Release nur auf „Patch hochladen“ + „Ja“; `publish.ps1` lädt nur auf `patch/X.Y`
 
 ## Wo liegt was
@@ -78,9 +86,9 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 
 ## Nächste Schritte (Patch 0.3)
 Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheidungen beschlossen (Abschnitt
-„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe B (Verbündete mit Leben).**
+„Entscheidungen“, Marken-Zähler bestätigt). **Nächste Sitzung: Etappe C (Klassen-Meisterschaft + 3. Talentseite).**
 1. A ✔ (System, HUD, Meldungen, Menüs, index.html); Datendateien später je eigene kurze Sitzung
-2. B – Gegner-Zielwahl inkl. Verbündete, Leben/Balken/Rückkehr, dann die 9 Original-Talente (IDs bleiben)
+2. B ✔ (Zielwahl, Leben/Balken/Rückkehr, 9 Original-Talente)
 3. C – Meisterschaft (Lauf-Ereignis `runEnded`, Note D–S, Saisons, Marken) + 3. Talentseite, Migration 12 → 13
 4. D – Export-Datei `.mbsave` + Import aus Datei (Text-Export/Sicherung gibt es schon)
 5. E – Bugs (`summons.js:194`, Schildstoß/Klingensturm umbenennen), Balance nach Spieltest, Patchnotes
@@ -89,5 +97,5 @@ Plan: `docs/patch-0.3-plan.md` – **freigegeben 01.12.2026**, alle 13 Entscheid
 - Immer über `tests/run-tests.ps1` – gibt nur „name: x/y bestanden“ bzw. die fehlgeschlagenen Prüfungen aus
 - Während der Arbeit nur betroffene Seiten: `powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Only talents,abilities`
 - Alle Seiten nur vor „Patch hochladen“ (Dauer einige Minuten); Seiten mit Spiel-iframe laufen in Echtzeit
-- Seiten: abilities, balance, classes, crafting, enemies, game, i18n, items, patchnotes, polish, quests, release, save,
+- Seiten: abilities, allies, balance, classes, crafting, enemies, game, i18n, items, patchnotes, polish, quests, release, save,
   shop, talentblocks, talents, talenttrees, worlds

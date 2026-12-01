@@ -611,5 +611,6 @@
     'inv.cleanupText': 'Du erhältst {total} Glüglü. Legendäre und MIMO-Items, ausgerüstete und gesperrte Items sind nie dabei.',
     'inv.cleanupConfirm': 'Alle verkaufen',
     'inv.cleanupDone': '{count} Items verkauft (+{amount} Glüglü)',
+    'msg.beastDown': 'Bestie gefallen – zurück in {seconds} s',
   };
 })();
