@@ -64,12 +64,12 @@ Zu Beginn jeder Sitzung nur diese Datei lesen. Ausführliches: `docs/technik.md`
 - `tests/run-tests.ps1` – sparsame Testausführung (nur Zusammenfassung)
 
 ## Nächste Schritte (Patch 0.3)
-1. Analyse und Plan als `docs/patch-0.3-plan.md` (wie bei 0.2), auf Freigabe warten
-2. Mehrsprachigkeit-Grundlage zuerst – damit neue 0.3-Texte gleich in Sprachdateien landen
-3. Verbündete mit Leben (Gegner-Zielwahl, Lebensbalken, Rückkehr), dann Original-Talente zurück
-4. Klassen-Meisterschaft + 3. Talentseite
-5. Speicherstand-Export/-Import als Datei
-6. Balance-Durchgang (Spieltest-Ergebnisse 0.2 einarbeiten) + Patchnotes
+Plan: `docs/patch-0.3-plan.md` (Etappen A–E, 13 offene Entscheidungen) – **wartet auf Freigabe**, danach:
+1. A1 – `G.t()` + `js/data/lang/de.js` + `index.html`/HUD/Meldungen; A2 – Menüs (Datendateien später einzeln)
+2. B – Gegner-Zielwahl inkl. Verbündete, Leben/Balken/Rückkehr, dann die 9 Original-Talente (IDs bleiben)
+3. C – Meisterschaft (Lauf-Ereignis `runEnded`, Note D–S, Saisons, Marken) + 3. Talentseite, Migration 12 → 13
+4. D – Export-Datei `.mbsave` + Import aus Datei (Text-Export/Sicherung gibt es schon)
+5. E – Bugs (`summons.js:194`, Schildstoß/Klingensturm umbenennen), Balance nach Spieltest, Patchnotes
 
 ## Tests
 - Immer über `tests/run-tests.ps1` – gibt nur „name: x/y bestanden“ bzw. die fehlgeschlagenen Prüfungen aus
