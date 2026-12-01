@@ -20,7 +20,7 @@
 
     // Werte-Steigerung pro Welle (Welle 1 = Grundwerte aus enemies.js)
     scaling: Object.freeze({
-      hpPerWave: 0.13,       // +13 % Leben pro Welle (Patch 0.1: vorher 10 %)
+      hpPerWave: 0.14,       // +14 % Leben pro Welle (Patch 0.1: 10 % → 13 %, Patch 0.2: 13 % → 14 % als Ausgleich für Talente)
       damagePerWave: 0.055,  // +5,5 % Schaden pro Welle (Patch 0.1: vorher 4,5 %)
       rewardPerWave: 0.04,   // +4 % XP/Glüglü pro Welle
       bossHpPerWave: 0.08,   // Bosse/Mini-Bosse steigen langsamer (sonst werden Kämpfe zu lang)

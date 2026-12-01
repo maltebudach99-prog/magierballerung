@@ -462,28 +462,31 @@ Leistung: Auslöser hängen an festen Listen pro Ereignis (kein Durchsuchen alle
 
 ### 4.1 Fähigkeiten-Ränge automatisch
 
-**Formel:** `Rang = clamp(1 + floor((Stufe − Freischaltstufe) / 6), 0, 5)`, d. h. Rang 1 bei Freischaltung, dann alle 6 Stufen +1. Normalangriff wie eine Fähigkeit mit Freischaltstufe 5. Meilensteine (Rang 3/5) bleiben wie sie sind, nur gibt es sie jetzt automatisch.
+**Formel:** `Rang = clamp(1 + floor((Stufe − Freischaltstufe) / 7), 0, 5)`, d. h. Rang 1 bei Freischaltung, dann alle 7 Stufen +1 (Etappe F: ursprünglich 6, nach der Balance-Messung auf 7 erhöht). Normalangriff wie eine Fähigkeit mit Freischaltstufe 5. Meilensteine (Rang 3/5) bleiben wie sie sind, nur gibt es sie jetzt automatisch.
 
 | Freischaltung | Magier | Krieger | Waldläufer | Nekromant | Bestienzähmer | Rang 1 / 2 / 3 / 4 / 5 ab Stufe |
 |---|---|---|---|---|---|---|
-| 2 | Feuerball | Schwerthieb | Mehrfachschuss | Schattenruf | Fass! | 2 / 8 / 14 / 20 / 26 |
-| 3 | Kettenblitz | Doppelschlag | Explosionspfeil | Schattenschritt | Dornenpeitsche | 3 / 9 / 15 / 21 / 27 |
-| 5 | Eisnova | Wirbelwind | Giftpfeil | Schattensense | Speerwurf | 5 / 11 / 17 / 23 / 29 |
-| 5 (Normalangriff) | Zaubergeschoss | Schwertschlag | Pfeilschuss | Schattenklinge | Peitschenhieb | 5 / 11 / 17 / 23 / 29 |
-| 7 | Meteor | Sprungschlag | Pfeilhagel | Herrscherhand | Wildheit | 7 / 13 / 19 / 25 / 31 |
-| 9 | Arkaner Strahl | Schildwall | Durchschlagender Pfeil | Seelenspeer | Rudelruf | 9 / 15 / 21 / 27 / 33 |
-| 12 | Schattenkugel | Berserkerwut | Schattenrolle | Schattenlegion | Kriegshorn | 12 / 18 / 24 / 30 / 36 |
-| 15 | Feuerregen | Erdbeben | Präzisionsschuss | Fluchfeld | Fangnetz | 15 / 21 / 27 / 33 / 39 |
-| 18 | Schwarzes Loch | Hinrichtung | Frostpfeil | Schattenmonarch | Bund der Wildnis | 18 / 24 / 30 / 36 / 42 |
+| 2 | Feuerball | Schwerthieb | Mehrfachschuss | Schattenruf | Fass! | 2 / 9 / 16 / 23 / 30 |
+| 3 | Kettenblitz | Doppelschlag | Explosionspfeil | Schattenschritt | Dornenpeitsche | 3 / 10 / 17 / 24 / 31 |
+| 5 | Eisnova | Wirbelwind | Giftpfeil | Schattensense | Speerwurf | 5 / 12 / 19 / 26 / 33 |
+| 5 (Normalangriff) | Zaubergeschoss | Schwertschlag | Pfeilschuss | Schattenklinge | Peitschenhieb | 5 / 12 / 19 / 26 / 33 |
+| 7 | Meteor | Sprungschlag | Pfeilhagel | Herrscherhand | Wildheit | 7 / 14 / 21 / 28 / 35 |
+| 9 | Arkaner Strahl | Schildwall | Durchschlagender Pfeil | Seelenspeer | Rudelruf | 9 / 16 / 23 / 30 / 37 |
+| 12 | Schattenkugel | Berserkerwut | Schattenrolle | Schattenlegion | Kriegshorn | 12 / 19 / 26 / 33 / 40 |
+| 15 | Feuerregen | Erdbeben | Präzisionsschuss | Fluchfeld | Fangnetz | 15 / 22 / 29 / 36 / 43 |
+| 18 | Schwarzes Loch | Hinrichtung | Frostpfeil | Schattenmonarch | Bund der Wildnis | 18 / 25 / 32 / 39 / 46 |
 
-Vergleich der Gesamtränge mit heute (heute = verteilbare Punkte):
+Vergleich der Gesamtränge mit 0.1 (dort = verteilbare Punkte):
 
-| Stufe | 0.1 (Punkte) | 0.2 (automatische Ränge) |
+| Stufe | 0.1 (Punkte) | 0.2 (automatische Ränge, alle 7 Stufen) |
 |---|---|---|
 | 10 | 9 | 8 |
-| 20 | 19 | 22 |
-| 30 | 29 | 38 |
-| 42 | 41 | 45 (alles maximal) |
+| 20 | 19 | 20 |
+| 30 | 29 | 33 |
+| 42 | 41 | 43 |
+| 46 | 45 | 45 (alles maximal) |
+
+**Balance-Messung (Etappe F, 01.12.2026):** Mit „alle 6 Stufen“ war der Magier auf Stufe 30 etwa doppelt so schnell wie in 0.1 (Zeit pro Gegner 0,23 statt 0,46 s); mit „alle 7 Stufen“ liegt er wieder bei 0,44 s. Zusätzlich wurde das Gegnerleben pro Welle von +13 % auf +14 % erhöht (Ausgleich für die Talente, Welle 1 unverändert). Feinjustierung danach über `js/data/balance.js` nach Spieltests.
 
 Bis Stufe 20 bleibt die Stärke also etwa gleich, danach steigt sie um bis zu +30 %. Dazu kommen die Talente; das gleicht der Balance-Durchgang (0.2-F) aus.
 

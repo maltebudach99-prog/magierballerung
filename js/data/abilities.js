@@ -630,8 +630,9 @@
     MAX_RANK,
     SLOT_COUNT: 4,
     BASIC_MAX_RANK: MAX_RANK,
-    // Ab Patch 0.2 steigen Ränge automatisch: Rang 1 bei Freischaltung, dann alle 6 Stufen +1
-    RANK_EVERY_LEVELS: 6,
+    // Ab Patch 0.2 steigen Ränge automatisch: Rang 1 bei Freischaltung, dann alle 7 Stufen +1
+    // (Balance 0.2: 6 → 7, damit wie in 0.1 erst mit Stufe 46 alles voll ausgebaut ist)
+    RANK_EVERY_LEVELS: 7,
     BASIC_UNLOCK_LEVEL: 5, // Normalangriff verbessert sich wie eine Fähigkeit mit Freischaltung auf Stufe 5
     byClass,
     byId,

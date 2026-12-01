@@ -52,7 +52,7 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - ✔ Talent-Bausteine (Etappe B): Auslöser, Bedingungen, ~25 Wirkungen, Stapel, Ladeanzeigen, Auren, Fallen, Markierungen/Flüche, eingefroren, Aufladungen, Talent-Fähigkeiten, Verwandlung, Unsichtbarkeit; Schaden über Zeit skaliert mit dem Spielerschaden, Boss-Vorwarnungen nicht mehr abbrechbar
 - ✔ Talentbäume Magier, Krieger, Waldläufer: je 3 Bäume, 6 Ebenen, Schlüsselsteine – 135 Talente (Etappe C)
 - ✔ Talentbäume Nekromant und Bestienzähmer – 90 Talente, Gegenvorschläge statt „Verbündete mit Leben“ (Etappe D) → alle 5 Klassen, 225 Talente
-- Balance-Durchgang (Etappe F)
+- ✔ Balance-Durchgang (Etappe F): Ränge alle 7 statt 6 Stufen (wie 0.1 erst mit Stufe 46 voll), Gegnerleben pro Welle +14 % statt +13 %; Messung gegen 0.1 in `docs/patch-0.2-plan.md` (4.1). Feinjustierung nach Spieltests über `js/data/balance.js`
 - Details: `docs/talentkatalog-0.2.md`, `docs/patch-0.2-plan.md`
 - Verschoben nach 0.3 (Beschluss 30.11.2026): Klassen-Meisterschaft, Verbündete mit Leben, 3. Talentseite
 

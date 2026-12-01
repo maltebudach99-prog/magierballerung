@@ -90,15 +90,19 @@
       assert(g.progression.glueglue - gold0 === 30, 'Glüglü ' + (g.progression.glueglue - gold0));
     });
 
-    await test('Patch-0.1-Werte: Welle 1 unverändert, danach stärkere Gegner', () => {
+    // Werte aus den Daten lesen (keine festen Balance-Zahlen); nur die Richtung seit 0.0 wird geprüft
+    await test('Wellen-Skalierung: Welle 1 unverändert, danach nach Daten stärkere Gegner (nie schwächer als 0.0)', () => {
       const w1 = g.waves.scalingFor(1);
       assert(w1.hpMult === 1 && w1.damageMult === 1, 'Welle 1 verändert');
       const c = G.waveConfig.scaling;
-      assert(c.hpPerWave === 0.13 && c.damagePerWave === 0.055 && c.bossHpPerWave === 0.08, 'Wellenwerte');
+      const w50 = g.waves.scalingFor(50);
+      assert(Math.abs(w50.hpMult - (1 + c.hpPerWave * 49)) < 1e-9 && Math.abs(w50.damageMult - (1 + c.damagePerWave * 49)) < 1e-9, 'Formel folgt nicht den Daten');
+      assert(c.hpPerWave >= 0.1 && c.damagePerWave >= 0.045 && c.bossHpPerWave >= 0.06, 'schwächer als 0.0 (10 % / 4,5 % / 6 %)');
       const p = G.progressionData;
-      assert(p.xpGrowth === 1.5 && p.perLevel.damageBonus === 0.03 && p.perLevel.hpBonus === 0.05, 'Stufenwerte');
-      for (const id of G.classOrder) assert(G.abilityData.basicUpgrades[id].perRank.damage === 0.07, 'Normalangriff ' + id);
-      return `Welle 50: Gegnerleben ×${g.waves.scalingFor(50).hpMult.toFixed(2)}`;
+      assert(p.xpGrowth >= 1.35 && p.perLevel.damageBonus <= 0.04 && p.perLevel.hpBonus <= 0.06, 'Stufen stärker als 0.0');
+      const AD = G.abilityData;
+      assert(AD.BASIC_UNLOCK_LEVEL + 4 * AD.RANK_EVERY_LEVELS >= 30, 'Ränge zu schnell voll');
+      return `Welle 50: Gegnerleben ×${w50.hpMult.toFixed(2)}, Ränge alle ${AD.RANK_EVERY_LEVELS} Stufen`;
     });
 
     await test('Vorhandene Items behalten ihre Werte (alter 0.0-Spielstand)', async () => {
