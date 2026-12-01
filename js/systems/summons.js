@@ -16,7 +16,7 @@
       this.particles = null; // optional: G.ParticleSystem
       this.onMessage = null; // (text) => void
       this.pool = new G.Pool(
-        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0, category: '', tag: '', scale: 1, lastTarget: null, slot: 0 }),
+        () => ({ kind: '', def: null, visual: null, x: 0, y: 0, prevX: 0, prevY: 0, radius: 10, facing: 0, anim: 0, cooldown: 0, lunge: 0, life: 0, maxLife: 0, power: 1, focus: null, fade: 0, category: '', tag: '', scale: 1, lastTarget: null, slot: 0, hpFrac: 1, hpMult: 1, gen: 0, hurt: 0 }),
         8,
         data.servants.maxHard + 8
       );
@@ -31,6 +31,119 @@
       };
       this._servantDefs = new Map(); // Gegner-ID → Werte/Aussehen des Dieners (einmal gebaut)
       this.bossSoulTime = 0;         // > 0: Bosse/Mini-Bosse hinterlassen ebenfalls eine Seele
+      this.beastDown = [0, 0];       // Sekunden bis zur Rückkehr der gefallenen Bestie (je Platz)
+      // Talent „Dornenfell“: Rückschaden ohne Folgeeffekte
+      this._thornOpts = { critChance: 0, critMultiplier: 1, noProc: true, source: 'talent', allyKind: 'beast' };
+      this._renderOpts = { alpha: 1, scale: 1, armor: false, hurt: false };
+    }
+
+    // ---------- Leben (Patch 0.3: Gegner greifen Verbündete an) ----------
+    // Leben wird als Anteil (hpFrac) gespeichert: wächst das Spielerleben, wächst das Leben der Verbündeten mit.
+
+    allyMaxHp(s) {
+      const beast = s.kind === 'beast';
+      const share = s.def.hpShare || (s.category && this.data.servants.hpShare[s.category]) || this.data.servants.hpShare.normal;
+      const t = this._talent(beast ? 'beastHp' : 'minionHp'); // Talente „Dickes Fell“, „Urkraft“, „Zähe Knochen“
+      return Math.max(1, this.player.maxHp * share * s.hpMult * (1 + t));
+    }
+
+    allyArmor(s) {
+      const A = this.data.allies;
+      const base = this.player.getArmor ? this.player.getArmor() : 0;
+      if (s.kind !== 'beast') return base * A.armorFactor;
+      return base * A.beastArmorFactor * (1 + this._talent('beastArmor')); // Talent „Kriegsbestie“
+    }
+
+    allyHp(s) {
+      return s.hpFrac * this.allyMaxHp(s);
+    }
+
+    _soulBond(s) {
+      return s.kind === 'beast' && this._talent('beastSoulBond') > 0 && !this.player.dead;
+    }
+
+    // Gegner trifft einen Verbündeten. raw: Schaden schon verrechnet (vom Spieler abgefangen) → ohne Rüstung/Teilen.
+    // Gibt den erlittenen Schaden zurück.
+    damageAlly(s, amount, attacker, raw) {
+      if (!s || s.hpFrac <= 0 || amount <= 0) return 0;
+      const p = this.player;
+      const max = this.allyMaxHp(s);
+      let dealt = amount;
+      if (!raw) {
+        const armor = this.allyArmor(s);
+        dealt = amount * (1 - armor / (armor + p.cfg.armorConstant));
+        // Talent „Seelenbund“: die Hälfte trägt der Spieler
+        if (this._soulBond(s) && p.takeSharedDamage) {
+          const toPlayer = dealt * this.data.allies.soulBondShare;
+          dealt -= toPlayer;
+          p.takeSharedDamage(toPlayer);
+        }
+      }
+      s.hpFrac -= dealt / max;
+      s.hurt = 0.15;
+      // Talent „Dornenfell“: Teil des Schadens auf den Angreifer zurück
+      const thorns = s.kind === 'beast' ? this._talent('beastThorns') : 0;
+      if (thorns > 0 && attacker && attacker.isAlive && attacker.isAlive()) {
+        this.combat.dealDamage(attacker, Math.max(1, dealt * thorns), this._thornOpts);
+      }
+      if (s.hpFrac <= 0) {
+        if (this._soulBond(s)) s.hpFrac = 1 / max; // stirbt nicht, solange du lebst
+        else this._kill(s);
+      }
+      return dealt;
+    }
+
+    // Spieler wird getroffen: Bestie fängt einen Teil ab (Talente „Treuer Gefährte“, „Seelenbund“).
+    // amount nach Rüstung des Spielers; gibt den abgefangenen Teil zurück.
+    absorbForPlayer(amount, attacker) {
+      const b = this.beast();
+      if (!b || amount <= 0) return 0;
+      const A = this.data.allies;
+      const share = Math.min(A.maxShare, this._talent('beastShare') + (this._soulBond(b) ? A.soulBondShare : 0));
+      if (share <= 0) return 0;
+      let part = amount * share;
+      // Seelenbund allein: die Bestie fängt nur ab, solange sie über 1 Leben hat
+      if (this._soulBond(b)) part = Math.min(part, Math.max(0, this.allyHp(b) - 1));
+      if (part <= 0) return 0;
+      this.damageAlly(b, part, attacker, true);
+      return part;
+    }
+
+    // Heilung des Spielers: mit „Seelenbund“ heilt die Bestie um denselben Anteil
+    onPlayerHealed(amount) {
+      if (amount <= 0) return;
+      const list = this.pool.active;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (this._soulBond(s)) s.hpFrac = Math.min(1, s.hpFrac + amount / Math.max(1, this.player.maxHp));
+      }
+    }
+
+    // alle Verbündeten um einen Anteil heilen (z. B. Wellenende)
+    healAll(fraction) {
+      const list = this.pool.active;
+      for (let i = 0; i < list.length; i++) list[i].hpFrac = Math.min(1, list[i].hpFrac + fraction);
+    }
+
+    // Verbündeter fällt: Bestie kehrt nach Zeit zurück, Diener/gerufene Wesen verschwinden
+    _kill(s) {
+      const i = this.pool.active.indexOf(s);
+      if (i < 0) return;
+      if (this.particles) this.particles.burst(s.kind === 'beast' ? 'dust' : 'shadowSmoke', s.x, s.y, 14);
+      if (s.kind === 'beast') {
+        const A = this.data.allies;
+        const t = Math.max(A.minRespawn, A.beastRespawn + this._talent('beastRespawn')); // Talent „Wiederkehr“
+        this.beastDown[s.slot] = t;
+        if (this.combat && this.combat.showText) this.combat.showText(s.x, s.y - s.radius - 12, G.t('msg.beastDown', { seconds: Math.round(t) }), 'info');
+      }
+      this._release(i);
+    }
+
+    _release(i) {
+      const s = this.pool.active[i];
+      s.gen++;      // Gegner, die diesen Verbündeten anvisieren, erkennen so, dass er weg ist
+      s.hpFrac = 0;
+      this.pool.releaseAt(i);
     }
 
     get active() {
@@ -110,22 +223,28 @@
       return raised;
     }
 
-    // Diener-Werte aus dem Gegnertyp ableiten (abgeschwächt), Aussehen schwarz-violett
-    _servantDef(enemyId) {
-      let d = this._servantDefs.get(enemyId);
+    // Diener-Werte aus dem Gegnertyp ableiten (abgeschwächt). Aussehen: look 'shadow' (Standard) schwarz-violett,
+    // look 'wild' (gezähmte Gegner des Bestienzähmers) mit den eigenen Farben und warmem Leuchten.
+    _servantDef(enemyId, look) {
+      const wild = look === 'wild';
+      const key = wild ? 'wild:' + enemyId : enemyId;
+      let d = this._servantDefs.get(key);
       if (d) return d;
       const ed = G.enemies[enemyId];
       const S = this.data.servants;
-      const pal = S.palette;
-      const v = Object.assign({}, ed.visual, { body: pal.body, skin: pal.skin, accent: pal.accent, eyes: pal.eyes, glow: pal.glow, aura: null, flames: false });
+      const pal = wild ? S.wildPalette : S.palette;
+      const v = wild
+        ? Object.assign({}, ed.visual, { eyes: pal.eyes, glow: pal.glow, aura: null, flames: false })
+        : Object.assign({}, ed.visual, { body: pal.body, skin: pal.skin, accent: pal.accent, eyes: pal.eyes, glow: pal.glow, aura: null, flames: false });
       d = {
-        name: `Schattendiener (${ed.name})`,
+        name: wild ? G.t('summons.tamedName', { name: ed.name }) : G.t('summons.servantName', { name: ed.name }),
+        look: wild ? 'wild' : 'shadow',
         speed: Math.max(160, ed.speed * S.speedFactor),
         radius: Math.max(8, Math.min(22, ed.radius * S.radiusFactor)),
         attack: S.byCategory[ed.category] || S.byCategory.normal,
         visual: Object.freeze(v),
       };
-      this._servantDefs.set(enemyId, d);
+      this._servantDefs.set(key, d);
       return d;
     }
 
@@ -169,7 +288,11 @@
       s.scale = 1;
       s.lastTarget = null;
       s.slot = 0;
-      if (this.particles) this.particles.burst(kind === 'beast' ? 'dust' : 'shadowSmoke', x, y, 10);
+      s.hpFrac = 1;
+      s.hpMult = 1;
+      s.hurt = 0;
+      s.gen++;
+      if (this.particles) this.particles.burst(kind === 'beast' || def.look === 'wild' ? 'dust' : 'shadowSmoke', x, y, 10);
       return s;
     }
 
@@ -187,11 +310,11 @@
     }
 
     // Diener direkt aus einem besiegten Gegner erwecken (z. B. „Seelenklinge“, „Ruf der Wildnis“)
-    raiseFrom(enemy, duration, power) {
+    raiseFrom(enemy, duration, power, look) {
       if (!enemy || !enemy.def) return null;
       const cat = enemy.def.category;
       if (cat === 'boss' || cat === 'miniboss' || !this.data.servants.byCategory[cat]) return null;
-      const s = this._spawn('servant', this._servantDef(enemy.def.id), enemy.x, enemy.y, duration, power);
+      const s = this._spawn('servant', this._servantDef(enemy.def.id, look), enemy.x, enemy.y, duration, power);
       if (s) {
         s.category = cat;
         if (this.talentFx) this.talentFx.event('servantRaised', s);
@@ -215,7 +338,7 @@
         if (s.kind === 'beast') continue;
         out.push(s.x, s.y);
         if (this.particles) this.particles.burst('shadowSmoke', s.x, s.y, 12);
-        this.pool.releaseAt(i);
+        this._release(i);
       }
       return out;
     }
@@ -252,27 +375,38 @@
     _syncBeast() {
       const c = this.player.classDef;
       const want = c && c.summons && c.summons.beast && !this.player.dead ? c.summons.beast : null;
-      const wantCount = want ? 1 + Math.floor(this._talent('extraBeast')) : 0;
+      const wantCount = want ? Math.min(2, 1 + Math.floor(this._talent('extraBeast'))) : 0;
       const have = this.count('beast');
       if (have < wantCount) {
-        const def = this.data.defs[want];
-        const s = this._spawn('beast', def, this.player.x - 36, this.player.y + 18 + have * 20, Infinity, 1);
-        if (s) {
-          s.slot = have;
-          if (have > 0) {
-            s.scale = 0.75;
-            s.radius = Math.round(s.radius * 0.75);
+        // fehlenden Platz besetzen – gefallene Bestien erst nach Ablauf ihrer Rückkehrzeit
+        for (let slot = 0; slot < wantCount; slot++) {
+          if (this.beastDown[slot] > 0 || this._beastInSlot(slot)) continue;
+          const def = this.data.defs[want];
+          const s = this._spawn('beast', def, this.player.x - 36, this.player.y + 18 + slot * 20, Infinity, 1);
+          if (s) {
+            s.slot = slot;
+            if (slot > 0) {
+              s.scale = 0.75;
+              s.radius = Math.round(s.radius * 0.75);
+            }
           }
+          break;
         }
       } else if (have > wantCount) {
         const list = this.pool.active;
         for (let i = list.length - 1; i >= 0; i--) {
           if (list[i].kind === 'beast' && (wantCount === 0 || list[i].slot > 0)) {
-            this.pool.releaseAt(i);
+            this._release(i);
             break;
           }
         }
       }
+    }
+
+    _beastInSlot(slot) {
+      const list = this.pool.active;
+      for (let i = 0; i < list.length; i++) if (list[i].kind === 'beast' && list[i].slot === slot) return true;
+      return false;
     }
 
     // ---------- Update / Darstellung ----------
@@ -284,7 +418,9 @@
 
     // Nach Laden, Tod, Weltwechsel: alles Beschworene weg (Bestie kommt von selbst zurück)
     clear() {
+      for (const s of this.pool.active) { s.gen++; s.hpFrac = 0; }
       this.pool.releaseAll();
+      this.beastDown[0] = this.beastDown[1] = 0;
       this.souls.releaseAll();
       this.bossSoulTime = 0;
     }
@@ -292,6 +428,8 @@
     update(dt) {
       const p = this.player;
       if (this.bossSoulTime > 0) this.bossSoulTime -= dt;
+      if (this.beastDown[0] > 0) this.beastDown[0] -= dt;
+      if (this.beastDown[1] > 0) this.beastDown[1] -= dt;
       const souls = this.souls.active;
       for (let i = souls.length - 1; i >= 0; i--) {
         const s = souls[i];
@@ -319,7 +457,7 @@
           const s = this.pool.active[i];
           s.prevX = s.x;
           s.prevY = s.y;
-          if (s.kind !== 'beast' || !p.classDef) this.pool.releaseAt(i);
+          if (s.kind !== 'beast' || !p.classDef) this._release(i);
         }
         return;
       }
@@ -336,10 +474,12 @@
         if (s.life <= 0) {
           if (this.particles) this.particles.burst('shadowSmoke', s.x, s.y, 8);
           if (this.talentFx) this.talentFx.event('allyExpired', s); // z. B. Talent „Knochenbersten“
-          this.pool.releaseAt(i);
+          this._release(i);
           continue;
         }
         if (s.focus && !s.focus.alive) s.focus = null;
+        if (s.hurt > 0) s.hurt -= dt;
+        if (s.kind === 'beast' && s.hpFrac < 1) s.hpFrac = Math.min(1, s.hpFrac + this.data.allies.beastRegen * dt);
         // Platz um den Spieler (Diener im Kreis verteilt, Bestie schräg hinten – zweite Bestie auf der anderen Seite)
         const slot = s.kind === 'beast' ? p.aimAngle + Math.PI + (s.slot > 0 ? -0.7 : 0.7) : (TAU * i) / Math.max(1, list.length) + p.aimAngle * 0.2;
         const dist = s.kind === 'beast' ? 46 : 58;
@@ -389,14 +529,33 @@
       ctx.globalAlpha = 1;
       const b = this.player.buffs || {};
       const list = this.pool.active;
+      const o = this._renderOpts;
+      const armored = this._talent('beastArmor') > 0; // Talent „Kriegsbestie“: sichtbare Rüstungsteile
       for (let i = 0; i < list.length; i++) {
         const s = list[i];
         const fadeIn = Math.min(1, (s.maxLife - s.life) / 0.3);
         const fadeOut = s.life === Infinity ? 1 : Math.min(1, s.life / 0.6);
         // Größe: Bestie wächst durch Stärkungen und Talente (z. B. „Uralte Bestie“), einzelne Wesen über s.scale
         const scale = (s.kind === 'beast' ? (b.beastScale || 1) * (1 + this._talent('beastScale')) : 1) * (s.scale || 1);
-        G.allyAI.render(ctx, s, s.visual, alpha, { alpha: Math.min(fadeIn || 1, fadeOut), scale });
+        o.alpha = Math.min(fadeIn || 1, fadeOut);
+        o.scale = scale;
+        o.armor = armored && s.kind === 'beast';
+        o.hurt = s.hurt > 0;
+        G.allyAI.render(ctx, s, s.visual, alpha, o);
+        if (s.hpFrac < 1) this._renderHpBar(ctx, s, alpha, scale);
       }
+    }
+
+    // Kleiner Lebensbalken über beschädigten Verbündeten (reines Zeichnen, keine Allokation)
+    _renderHpBar(ctx, s, alpha, scale) {
+      const x = s.prevX + (s.x - s.prevX) * alpha;
+      const y = s.prevY + (s.y - s.prevY) * alpha;
+      const w = Math.max(22, s.radius * scale * 2);
+      const top = y - s.radius * scale - 12;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillRect(x - w / 2 - 1, top - 1, w + 2, 5);
+      ctx.fillStyle = s.kind === 'beast' ? '#5ee08a' : '#a98bff';
+      ctx.fillRect(x - w / 2, top, w * Math.max(0, s.hpFrac), 3);
     }
   }
 

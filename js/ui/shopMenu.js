@@ -120,7 +120,7 @@
       const shop = this.shop;
       const d = G.chestData;
       const rd = G.itemData.rarities;
-      this.goldEl.textContent = `${gold(this.progression.glueglue)} Glüglü`;
+      this.goldEl.textContent = G.t('common.glueglue', { amount: gold(this.progression.glueglue) });
       this.luckValueEl.textContent = `+${Math.round(shop.luck * 100)} %`;
       this.luckFillEl.style.width = `${(shop.luck / d.luck.max) * 100}%`;
 
@@ -144,10 +144,10 @@
             `<h2>${chest.name}</h2>` +
             `<p class="muted">${chest.description}</p>` +
             `<div class="chance-list">${rows}</div>` +
-            `<div class="shop-card-foot"><span class="muted">Stufe ${shop.itemLevelFor(chest.id)} · ${shop.opened[chest.id] || 0}× geöffnet</span></div>` +
+            `<div class="shop-card-foot"><span class="muted">${G.t('shop.chestInfo', { level: shop.itemLevelFor(chest.id), count: shop.opened[chest.id] || 0 })}</span></div>` +
             `<button type="button" class="shop-buy ${affordable ? '' : 'poor'}" data-open="${chest.id}" ${error ? `disabled title="${error}"` : ''}>` +
-            `<span class="coin-sm"></span> ${gold(chest.price)} Glüglü</button>` +
-            (error && error !== 'Nicht genug Glüglü.' ? `<div class="shop-error">${error}</div>` : '') +
+            `<span class="coin-sm"></span> ${G.t('common.glueglue', { amount: gold(chest.price) })}</button>` +
+            (error && error !== G.t('error.noGlueglue') ? `<div class="shop-error">${error}</div>` : '') +
           '</div>'
         );
       }
@@ -160,7 +160,7 @@
       if (this.animating) return;
       const result = this.shop.open(chestId);
       if (!result) {
-        G.toast(this.shop.buyError(chestId) || 'Kauf nicht möglich.', 'error');
+        G.toast(this.shop.buyError(chestId) || G.t('shop.buyFailed'), 'error');
         return;
       }
       this.result = result;
@@ -238,18 +238,18 @@
       const err = this.inv.equipError(item, this.inv.targetSlotFor(item));
       const sell = this.inv.sellValue(item);
       let luckText = '';
-      if (res.luckAfter > res.luckBefore) luckText = `🍀 Glücksbonus steigt auf +${Math.round(res.luckAfter * 100)} %`;
-      else if (res.luckBefore > 0) luckText = `🍀 Glücksbonus (+${Math.round(res.luckBefore * 100)} %) wurde eingesetzt und zurückgesetzt`;
+      if (res.luckAfter > res.luckBefore) luckText = G.t('shop.luckUp', { percent: Math.round(res.luckAfter * 100) });
+      else if (res.luckBefore > 0) luckText = G.t('shop.luckUsed', { percent: Math.round(res.luckBefore * 100) });
       const again = this.shop.buyError(res.chest.id) === null;
       this.stageResult.innerHTML =
-        `<div class="result-title">Du erhältst:</div>` +
+        `<div class="result-title">${G.t('shop.youGet')}</div>` +
         `<div class="result-card r-box-${item.rarity}"><div class="result-icon">${item.icon}</div>${G.itemText.itemInfoHtml(item, this.inv, this.player.classId)}</div>` +
         (luckText ? `<div class="result-luck">${luckText}</div>` : '') +
         `<div class="result-actions">` +
-          `<button type="button" data-action="equip" ${err ? `disabled title="${err}"` : ''}>Ausrüsten</button>` +
-          `<button type="button" data-action="keep">Behalten</button>` +
-          `<button type="button" data-action="sell">Verkaufen (${gold(sell)} Glüglü)</button>` +
-          `<button type="button" data-action="again" class="again" ${again ? '' : 'disabled'}>Noch eine (${gold(res.chest.price)})</button>` +
+          `<button type="button" data-action="equip" ${err ? `disabled title="${err}"` : ''}>${G.t('shop.equip')}</button>` +
+          `<button type="button" data-action="keep">${G.t('shop.keep')}</button>` +
+          `<button type="button" data-action="sell">${G.t('shop.sell', { amount: gold(sell) })}</button>` +
+          `<button type="button" data-action="again" class="again" ${again ? '' : 'disabled'}>${G.t('shop.again', { price: gold(res.chest.price) })}</button>` +
         `</div>`;
       this.stageResult.classList.remove('hidden');
     }
@@ -261,21 +261,21 @@
       if (action === 'equip' && item) {
         this.inv.equip(item.id);
         this.player.refreshBonuses(false);
-        G.toast(`Ausgerüstet: ${item.name}`, 'success');
+        G.toast(G.t('shop.equipped', { name: item.name }), 'success');
       } else if (action === 'sell' && item) {
         let confirmed = false;
         if (this.inv.isProtected(item)) {
           confirmed = await G.confirmDialog({
-            title: item.rarity === 'mimo' ? 'MIMO-Item verkaufen?' : 'Legendäres Item verkaufen?',
-            text: `„${item.name}“ ist sehr wertvoll. Verkaufen kann nicht rückgängig gemacht werden.`,
-            confirmLabel: `Für ${gold(this.inv.sellValue(item))} Glüglü verkaufen`,
+            title: item.rarity === 'mimo' ? G.t('sell.mimoTitle') : G.t('sell.legendaryTitle'),
+            text: G.t('sell.valuableText', { name: item.name }),
+            confirmLabel: G.t('sell.confirm', { amount: gold(this.inv.sellValue(item)) }),
           });
           if (!confirmed) return;
         }
         const g = this.inv.sellOne(item.id, confirmed);
         if (g > 0) {
           this.progression.addGlueglue(g);
-          G.toast(`Verkauft: ${item.name} (+${gold(g)} Glüglü)`, 'success');
+          G.toast(G.t('sell.done', { name: item.name, amount: gold(g) }), 'success');
         }
       }
       if (this.onChanged) this.onChanged();

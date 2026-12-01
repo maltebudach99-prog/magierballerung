@@ -18,6 +18,7 @@
       this.onChanged = null; // () => void, nach jeder Änderung der Verteilung
       this.version = 0;      // steigt bei jeder Änderung (Caches in SkillTree/TalentEffects)
       this.dynamic = null;   // laufende Werte (vom TalentEffectSystem gesetzt)
+      this.pageLock = null;  // (index) => true, wenn die Seite freigeschaltet ist (3. Seite: Klassen-Meisterschaft)
       this._agg = null;
       this._aggKey = '';
       this.reset();
@@ -59,7 +60,13 @@
 
     page() {
       const s = this._state();
+      if (s && !this.isPageUnlocked(s.active)) s.active = 0; // z. B. nach „Auch Meisterschaft löschen“
       return s ? s.pages[s.active] : null;
+    }
+
+    // Weitere Seiten über die Klassen-Meisterschaft (pageLock: (index) => freigeschaltet?)
+    isPageUnlocked(index) {
+      return !this.pageLock || this.pageLock(index);
     }
 
     activePageIndex() {
@@ -208,7 +215,7 @@
 
     setActivePage(index) {
       const s = this._state();
-      if (!s || index === s.active || index < 0 || index >= s.pages.length || !this.canRespec()) return false;
+      if (!s || index === s.active || index < 0 || index >= s.pages.length || !this.canRespec() || !this.isPageUnlocked(index)) return false;
       s.active = index;
       this.validate(); // andere Seite kann mehr Punkte haben, als gerade da sind
       this._changed();

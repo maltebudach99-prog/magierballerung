@@ -4,12 +4,15 @@
   const G = (window.G = window.G || {});
 
   function formatTime(date) {
-    if (!date || isNaN(date.getTime())) return 'noch nie';
+    if (!date || isNaN(date.getTime())) return G.t('save.never');
     return date.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
   }
 
   class SaveMenu {
-    constructor({ saveManager, loop, input, playStats, settings, canOpenSettings, onSettingsChanged }) {
+    // mastery (optional): Klassen-Meisterschaft – „Lauf beenden“ und Häkchen „Auch Meisterschaft löschen“
+    constructor({ saveManager, loop, input, playStats, settings, canOpenSettings, onSettingsChanged, mastery, onEndRun }) {
+      this.mastery = mastery || null;
+      this.onEndRun = onEndRun || null;
       this.save = saveManager;
       this.loop = loop;
       this.input = input;
@@ -25,6 +28,7 @@
       this.importFile = document.getElementById('import-file');
       this.importError = document.getElementById('import-error');
       this.restoreButton = document.getElementById('btn-restore');
+      this.endRunButton = document.getElementById('btn-end-run');
       this.isOpen = false;
 
       this.root.addEventListener('click', (e) => {
@@ -128,9 +132,10 @@
 
     _refreshInfo() {
       this.info.textContent =
-        `Spielzeit: ${this.playStats.formatPlayTime()} · Zuletzt gespeichert: ${formatTime(this.save.lastSavedAt)}` +
-        (G.VERSION ? ` · Version ${G.VERSION}` : '');
+        G.t('save.info', { time: this.playStats.formatPlayTime(), saved: formatTime(this.save.lastSavedAt) }) +
+        (G.VERSION ? G.t('save.infoVersion', { version: G.VERSION }) : '');
       this.restoreButton.classList.toggle('hidden', !this.save.hasBackup());
+      this.endRunButton.classList.toggle('hidden', !(this.mastery && this.mastery.run));
     }
 
     _onKeyDown(e) {
@@ -154,7 +159,7 @@
           this.close();
           break;
         case 'save':
-          if (this.save.save('manual')) G.toast('Spiel gespeichert.', 'success');
+          if (this.save.save('manual')) G.toast(G.t('save.saved'), 'success');
           this._refreshInfo();
           break;
         case 'show-settings':
@@ -174,7 +179,7 @@
           break;
         case 'download-export':
           this.save.downloadExport();
-          G.toast('Spielstand-Datei wird heruntergeladen.', 'success');
+          G.toast(G.t('save.downloading'), 'success');
           break;
         case 'do-import':
           await this._import(this.importText.value);
@@ -184,6 +189,9 @@
           break;
         case 'reset':
           await this._reset();
+          break;
+        case 'end-run':
+          await this._endRun();
           break;
       }
     }
@@ -196,11 +204,11 @@
         // Fallback für Browser ohne Clipboard-API (z. B. bei file://)
         this.exportText.select();
         if (!document.execCommand('copy')) {
-          G.toast('Kopieren nicht möglich – bitte manuell markieren und kopieren.', 'error', 4000);
+          G.toast(G.t('save.copyFailed'), 'error', 4000);
           return;
         }
       }
-      G.toast('Spielstand-Code kopiert.', 'success');
+      G.toast(G.t('save.copied'), 'success');
     }
 
     async _importFromFile() {
@@ -212,28 +220,40 @@
         this.importText.value = text;
         await this._import(text);
       } catch (err) {
-        this.importError.textContent = 'Die Datei konnte nicht gelesen werden.';
+        this.importError.textContent = G.t('save.fileUnreadable');
       }
+    }
+
+    // Vorschau des Spielstands für die Rückfrage („Magier · Stufe 34 · Welle 18 im Vulkan · gespeichert am …“)
+    _previewText(info) {
+      const s = info.summary;
+      if (!s || !s.classId) return G.t('save.previewNoClass');
+      const parts = [G.t('save.previewMain', { name: s.name || '–', class: G.classes[s.classId].name, level: s.level, wave: s.wave, world: s.world ? G.worldData.byId[s.world].name : '–' })];
+      if (s.prestige > 0) parts.push(G.t('save.previewPrestige', { level: s.prestige }));
+      const date = info.savedAt ? new Date(info.savedAt) : null;
+      if (date && !isNaN(date.getTime())) parts.push(G.t('save.previewDate', { date: formatTime(date) }));
+      return parts.join(' · ');
     }
 
     async _import(text) {
       this.importError.textContent = '';
+      let info;
       try {
-        // Erst prüfen, dann fragen – so sieht man Fehler, bevor man etwas bestätigt.
-        G.SaveFormat.validateSave(G.SaveFormat.parseSaveText(text), this.save.gameId);
+        // Erst prüfen (Format, Prüfsumme, Migration), dann fragen – so sieht man Fehler, bevor man etwas bestätigt.
+        info = this.save.inspectImport(text);
       } catch (err) {
         this.importError.textContent = err.message;
         return;
       }
       const ok = await G.confirmDialog({
-        title: 'Spielstand importieren?',
-        text: 'Dein aktueller Spielstand wird überschrieben. Er wird vorher als Sicherung abgelegt.',
-        confirmLabel: 'Importieren',
+        title: G.t('save.importTitle'),
+        text: `${this._previewText(info)}. ${G.t('save.importText')}`,
+        confirmLabel: G.t('import.button'),
       });
       if (!ok) return;
       try {
-        this.save.importString(text);
-        G.toast('Spielstand importiert.', 'success');
+        this.save.importInspected(info);
+        G.toast(G.t('save.imported'), 'success');
         this.close();
       } catch (err) {
         this.importError.textContent = err.message;
@@ -242,29 +262,50 @@
 
     async _restoreBackup() {
       const ok = await G.confirmDialog({
-        title: 'Sicherung wiederherstellen?',
-        text: 'Der aktuelle Spielstand wird mit der Sicherung getauscht. Du kannst den Tausch später wieder rückgängig machen.',
-        confirmLabel: 'Wiederherstellen',
+        title: G.t('save.restoreTitle'),
+        text: G.t('save.restoreText'),
+        confirmLabel: G.t('save.restoreConfirm'),
       });
       if (!ok) return;
       try {
         this.save.restoreBackup();
-        G.toast('Sicherung wiederhergestellt.', 'success');
+        G.toast(G.t('save.restored'), 'success');
         this.close();
       } catch (err) {
         G.toast(err.message, 'error', 4000);
       }
     }
 
-    async _reset() {
+    // Lauf jetzt werten (Klassen-Meisterschaft)
+    async _endRun() {
+      if (!this.mastery || !this.mastery.run) return;
       const ok = await G.confirmDialog({
-        title: 'Spielstand wirklich zurücksetzen?',
-        text: 'Dein gesamter Fortschritt wird gelöscht und ein neues Spiel beginnt. Der alte Stand bleibt nur als einzelne Sicherung erhalten.',
-        confirmLabel: 'Endgültig zurücksetzen',
+        title: G.t('save.endRunTitle'),
+        text: G.t('save.endRunText', { min: G.masteryData.minWaves }),
+        confirmLabel: G.t('pause.endRun'),
+        danger: false,
       });
       if (!ok) return;
+      if (this.onEndRun) this.onEndRun();
+      this.close();
+    }
+
+    async _reset() {
+      const ok = await G.confirmDialog({
+        title: G.t('save.resetTitle'),
+        text: G.t('save.resetText'),
+        confirmLabel: G.t('save.resetConfirm'),
+        checkbox: this.mastery ? G.t('save.resetMastery') : null,
+      });
+      if (!ok) return;
+      const wipeMastery = this.mastery && G.confirmDialog.checked;
       this.save.resetAll();
-      G.toast('Spielstand zurückgesetzt.', 'info');
+      // Meisterschaft übersteht das Zurücksetzen – außer mit Häkchen
+      if (wipeMastery) {
+        this.mastery.wipe();
+        this.save.save('reset');
+      }
+      G.toast(G.t('save.wasReset'), 'info');
       this.close();
     }
   }

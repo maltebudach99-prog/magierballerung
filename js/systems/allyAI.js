@@ -112,6 +112,30 @@
     if (e.lunge > 0) ctx.scale(1.12, 1.12);
     ctx.rotate(e.facing);
     G.enemyVisuals.SHAPES[v.shape](ctx, r, e.anim, v);
+    // Rüstungsteile (Talent „Kriegsbestie“): Stahlplatte auf dem Rücken mit Nieten
+    if (opts && opts.armor) {
+      ctx.fillStyle = '#9aa4b2';
+      ctx.strokeStyle = '#4a525e';
+      ctx.lineWidth = Math.max(1, r * 0.08);
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.15, 0, r * 0.55, r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e6edf3';
+      ctx.beginPath();
+      ctx.arc(-r * 0.45, 0, r * 0.07, 0, Math.PI * 2);
+      ctx.moveTo(r * 0.22, 0);
+      ctx.arc(r * 0.15, 0, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Treffer: kurz rot aufblitzen
+    if (opts && opts.hurt) {
+      ctx.globalAlpha *= 0.45;
+      ctx.fillStyle = '#ff5a5a';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
   }

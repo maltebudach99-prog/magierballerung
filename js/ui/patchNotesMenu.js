@@ -70,8 +70,8 @@
       const current = G.compareVersions(v.version, this.patchNotes.currentVersion) === 0;
       const inWork = !v.date;
       let html = `<article class="pn-card${highlight ? ' pn-new' : ''}${inWork ? ' pn-wip' : ''}">`;
-      html += `<header class="pn-head"><h2>Version ${esc(v.version)}</h2><span class="pn-title">${esc(v.title)}</span>` +
-        `<span class="pn-date">${inWork ? 'in Arbeit' : esc(v.date)}</span>${current ? '<span class="pn-badge">Deine Version</span>' : ''}</header>`;
+      html += `<header class="pn-head"><h2>${G.t('patchnotes.version', { version: esc(v.version) })}</h2><span class="pn-title">${esc(v.title)}</span>` +
+        `<span class="pn-date">${inWork ? G.t('patchnotes.inWork') : esc(v.date)}</span>${current ? `<span class="pn-badge">${G.t('patchnotes.yourVersion')}</span>` : ''}</header>`;
       for (const name of d.sectionOrder) {
         const items = v.sections[name];
         if (!items || !items.length) continue;
@@ -86,15 +86,15 @@
       const unseen = auto ? this.patchNotes.unseenVersions() : [];
       const unseenSet = new Set(unseen.map((v) => v.version));
       this.subtitle.textContent = auto && unseen.length
-        ? `Neu in Version ${this.patchNotes.currentVersion}`
-        : `Du spielst Version ${this.patchNotes.currentVersion}`;
+        ? G.t('patchnotes.newIn', { version: this.patchNotes.currentVersion })
+        : G.t('patchnotes.youPlay', { version: this.patchNotes.currentVersion });
       let html = '';
       if (auto && unseen.length) {
-        html += '<p class="pn-intro">Seit deinem letzten Besuch hat sich einiges getan:</p>';
+        html += `<p class="pn-intro">${G.t('patchnotes.intro')}</p>`;
         for (const v of unseen) html += this._versionCard(v, true);
         const older = this.data.versions.filter((v) => !unseenSet.has(v.version) && G.compareVersions(v.version, this.patchNotes.currentVersion) <= 0);
         if (older.length) {
-          html += `<details class="pn-older"><summary>Frühere Versionen (${older.length})</summary>`;
+          html += `<details class="pn-older"><summary>${G.t('patchnotes.older', { count: older.length })}</summary>`;
           for (const v of older) html += this._versionCard(v, false);
           html += '</details>';
         }

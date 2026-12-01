@@ -162,7 +162,7 @@
       const pl = this.player;
       // Treffer-Feedback: Aufblitzen (takeDamage), leichter Rückschlag, Partikel, Klang
       // Rückschlag: Fähigkeiten können ihn verstärken (opts.knockback, z. B. Herrscherhand)
-      // Talent-Treffer (noProc) stoßen nur zurück, wenn sie es ausdrücklich angeben (z. B. Schildstoß); Verbündete nie
+      // Talent-Treffer (noProc) stoßen nur zurück, wenn sie es ausdrücklich angeben (z. B. Schildschlag); Verbündete nie
       if (pl && target.knockback && (!opts.noProc || (opts.knockback && opts.source === 'talent'))) target.knockback(pl.x, pl.y, opts.knockback || (crit ? 220 : 120));
       if (this.particles) {
         const dir = pl ? Math.atan2(target.y - pl.y, target.x - pl.x) : undefined;

@@ -14,6 +14,8 @@
   <ul id="results"></ul>
 
   <script src="../js/data/config.js"></script>
+  <script src="../js/data/lang/de.js"></script>
+  <script src="../js/core/i18n.js"></script>
   <script src="../js/utils/base64.js"></script>
   <script src="../js/save/migrations.js"></script>
   <script src="../js/save/saveManager.js"></script>
@@ -169,7 +171,7 @@
       const a = makeManager(memoryStorage());
       a.state.gold = 1234; a.state.name = 'Glüglü-Händler';
       const code = a.sm.exportString();
-      assert(code.startsWith(EXPORT_PREFIX));
+      assert(code.startsWith(G.SaveFormat.MBSAVE_PREFIX), 'Export nicht im Format 2 (.mbsave)');
       const storageB = memoryStorage();
       const b = makeManager(storageB);
       b.state.gold = 5;
@@ -177,6 +179,61 @@
       assert(b.state.gold === 1234 && b.state.name === 'Glüglü-Händler');
       assert(JSON.parse(storageB.getItem('backup')).data.test.gold === 5, 'alter Stand nicht gesichert');
       assert(JSON.parse(storageB.getItem('save')).data.test.gold === 1234, 'Import nicht gespeichert');
+    });
+
+    // ----- Etappe D (0.3): .mbsave-Format mit Prüfsumme und Vorschau -----
+    function envelopeOf(code) {
+      return JSON.parse(G.base64.decode(code.slice(G.SaveFormat.MBSAVE_PREFIX.length)));
+    }
+    function codeOf(env) {
+      return G.SaveFormat.MBSAVE_PREFIX + G.base64.encode(JSON.stringify(env));
+    }
+
+    test('.mbsave: Hülle mit Spiel, Format 2, Prüfsumme, Vorschau; Dateiname endet auf .mbsave', () => {
+      const a = makeManager(memoryStorage());
+      a.sm.summarize = (data) => ({ gold: data.test.gold });
+      a.sm.gameVersion = '9.9';
+      a.state.gold = 77;
+      const env = envelopeOf(a.sm.exportString());
+      assert(env.game === a.sm.gameId && env.format === 2 && env.gameVersion === '9.9', 'Kopf');
+      assert(env.summary && env.summary.gold === 77, 'Vorschau im Kopf');
+      assert(env.checksum === G.SaveFormat.checksum(JSON.stringify(env.save)), 'Prüfsumme');
+      assert(a.sm.exportFileName(new Date(2026, 11, 1, 9, 5)).endsWith('_2026-12-01_09-05.mbsave'), a.sm.exportFileName());
+    });
+
+    test('.mbsave: veränderte oder beschädigte Datei wird abgelehnt, aktueller Stand bleibt', () => {
+      const a = makeManager(memoryStorage());
+      a.state.gold = 100;
+      const code = a.sm.exportString();
+      const b = makeManager(memoryStorage());
+      b.state.gold = 5;
+      const tampered = envelopeOf(code);
+      tampered.save.data.test.gold = 999999; // von Hand „verbessert“
+      const broken = code.slice(0, code.length - 12) + 'xx!!';
+      const otherGame = envelopeOf(code);
+      otherGame.save.game = 'anderesSpiel';
+      otherGame.checksum = G.SaveFormat.checksum(JSON.stringify(otherGame.save));
+      for (const [name, text] of [['verändert', codeOf(tampered)], ['beschädigt', broken], ['anderes Spiel', codeOf(otherGame)], ['ohne Prüfsumme', codeOf(Object.assign({}, tampered, { checksum: undefined }))]]) {
+        let threw = false;
+        try { b.sm.importString(text); } catch (e) { threw = e instanceof G.SaveError; }
+        assert(threw, name + ' nicht abgelehnt');
+        assert(b.state.gold === 5, name + ': Stand verändert');
+      }
+    });
+
+    test('Alte Exporte (Code bis 0.2, reines JSON) bleiben importierbar; Vorschau ohne Änderung', () => {
+      const a = makeManager(memoryStorage());
+      a.state.gold = 4321;
+      const snap = a.sm.createSnapshot();
+      const oldCode = EXPORT_PREFIX + G.base64.encode(JSON.stringify(snap));
+      const b = makeManager(memoryStorage());
+      b.sm.summarize = (data) => ({ gold: data.test.gold });
+      b.state.gold = 1;
+      const info = b.sm.inspectImport(oldCode);
+      assert(info.summary.gold === 4321 && b.state.gold === 1, 'Vorschau falsch oder Stand schon geändert');
+      assert(b.sm.importInspected(info).status === 'imported' && b.state.gold === 4321, 'alter Code');
+      b.state.gold = 2;
+      assert(b.sm.importString(JSON.stringify(snap)).status === 'imported' && b.state.gold === 4321, 'reines JSON');
     });
 
     test('Ungültiger Import ändert nichts', () => {

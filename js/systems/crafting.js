@@ -70,7 +70,7 @@
     // costs: { glueglue, materials: { id: n } }
     missing(costs) {
       const lacks = [];
-      if ((costs.glueglue || 0) > this.progression.glueglue) lacks.push('Glüglü');
+      if ((costs.glueglue || 0) > this.progression.glueglue) lacks.push(G.t('common.currency'));
       for (const id of Object.keys(costs.materials || {})) {
         if (this.count(id) < costs.materials[id]) lacks.push(this.data.materials[id].name);
       }
@@ -98,7 +98,7 @@
 
     upgradeError(item) {
       const cost = this.upgradeCost(item);
-      if (!cost) return 'Bereits auf der Höchststufe (+10).';
+      if (!cost) return G.t('error.upgradeMaxed');
       const lacks = this.missing(cost);
       return lacks.length ? `Es fehlt: ${lacks.join(', ')}` : null;
     }
@@ -136,8 +136,8 @@
     }
 
     craftError(recipe) {
-      if (!this.isDiscovered(recipe.id)) return 'Rezept unbekannt.';
-      if (recipe.type === 'item' && !this.player.classId) return 'Wähle zuerst eine Klasse.';
+      if (!this.isDiscovered(recipe.id)) return G.t('error.recipeUnknown');
+      if (recipe.type === 'item' && !this.player.classId) return G.t('error.chooseClass');
       const lacks = this.missing(recipe.cost);
       return lacks.length ? `Es fehlt: ${lacks.join(', ')}` : null;
     }

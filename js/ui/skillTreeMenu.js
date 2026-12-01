@@ -19,70 +19,70 @@
   // Lesbare Zusammenfassung der aktuellen Werte
   function summarize(def, s) {
     const lines = [];
-    if (s.damage) lines.push(`Schaden ${fmt(s.damage)}${s.ticks > 1 ? ` × ${s.ticks}` : ''}${s.hits > 1 ? ` × ${s.hits}` : ''}`);
-    if (s.count > 1) lines.push(`${s.count} ${def.type === 'zone' ? 'Einschläge' : 'Geschosse'}`);
-    if (s.splashRadius) lines.push(`Explosion ${fmt(s.splashRadius)}`);
-    if (s.radius && def.type !== 'projectile') lines.push(`Radius ${fmt(s.radius)}`);
-    if (s.pierce === -1) lines.push('Durchbohrt alle');
-    else if (s.pierce > 0) lines.push(`Durchbohrt ${s.pierce}`);
-    if (s.jumps) lines.push(`${s.jumps} Sprünge`);
-    if (s.length) lines.push(`Länge ${fmt(s.length)}`);
-    if (def.type === 'leap' || def.type === 'zone' || def.type === 'chain') if (s.range) lines.push(`Reichweite ${fmt(s.range)}`);
-    if (s.distance) lines.push(`Distanz ${fmt(s.distance)}`);
-    if (s.duration && def.type === 'buff') lines.push(`Dauer ${fmt(s.duration)} s`);
-    if (s.damageTakenMult && s.damageTakenMult < 1) lines.push(`−${pct(1 - s.damageTakenMult)} erlittener Schaden`);
-    if (s.damageTakenMult && s.damageTakenMult > 1.001) lines.push(`+${pct(s.damageTakenMult - 1)} erlittener Schaden`);
-    if (s.damageMult) lines.push(`+${pct(s.damageMult - 1)} Schaden`);
-    if (s.attackSpeedMult) lines.push(`+${pct(s.attackSpeedMult - 1)} Angriffsgeschwindigkeit`);
-    if (s.lifesteal) lines.push(`${pct(s.lifesteal)} Lebensraub`);
-    if (s.healOnCast) lines.push(`Heilt ${pct(s.healOnCast)}`);
-    if (s.executeThreshold) lines.push(`×${s.executeMultiplier} unter ${pct(s.executeThreshold)} Leben`);
-    if (s.guaranteedCrit) lines.push('Immer kritisch');
-    if (s.extraCritMult) lines.push(`+${pct(s.extraCritMult)} Krit-Schaden`);
-    if (s.nextAttackCrit) lines.push('Nächster Angriff kritisch');
-    if (s.pull) lines.push('Zieht Gegner an');
-    if (s.finalDamage) lines.push(`Schlussexplosion ${fmt(s.finalDamage)}`);
-    if (s.knockback) lines.push('Schleudert Gegner weg');
-    if (def.type === 'summon' && s.mode === 'raise') lines.push(`Bis zu ${Math.floor(s.maxMinions)} Diener · ${s.duration > 1e6 ? 'dauerhaft' : fmt(s.duration) + ' s'}`);
-    if (def.type === 'sacrifice') lines.push(`Sprengt alle Diener · heilt ${pct(s.healPerMinion)} je Diener`);
-    if (def.type === 'summon' && s.mode === 'conjure') lines.push(`${s.count} Verbündete · ${fmt(s.duration)} s`);
-    if (def.type === 'toggle') lines.push(`Ein/aus · Treffer alle ${fmt(s.interval)} s · ${fmt(s.manaPerSecond)} Mana/s`);
-    if (s.charges > 1) lines.push(`${Math.floor(s.charges)} Aufladungen`);
-    if (s.toAim) lines.push('Teleport zur Maus');
-    if (s.power && s.power !== 1) lines.push(`Stärke der Diener ${pct(s.power)}`);
-    if (s.minionDamageMult) lines.push(`Diener +${pct(s.minionDamageMult - 1)} Schaden`);
-    if (s.minionSpeedMult) lines.push(`Diener +${pct(s.minionSpeedMult - 1)} Tempo`);
-    if (s.beastDamageMult) lines.push(`Bestie +${pct(s.beastDamageMult - 1)} Schaden`);
-    if (s.beastSpeedMult) lines.push(`Bestie +${pct(s.beastSpeedMult - 1)} Tempo`);
-    if (s.bossSouls) lines.push('Bosse hinterlassen Seelen');
+    if (s.damage) lines.push(G.t('skills.statDamage', { value: fmt(s.damage) }) + (s.ticks > 1 ? ` × ${s.ticks}` : '') + (s.hits > 1 ? ` × ${s.hits}` : ''));
+    if (s.count > 1) lines.push(def.type === 'zone' ? G.t('skills.statImpacts', { count: s.count }) : G.t('skills.statProjectiles', { count: s.count }));
+    if (s.splashRadius) lines.push(G.t('skills.statSplash', { value: fmt(s.splashRadius) }));
+    if (s.radius && def.type !== 'projectile') lines.push(G.t('skills.statRadius', { value: fmt(s.radius) }));
+    if (s.pierce === -1) lines.push(G.t('skills.statPierceAll'));
+    else if (s.pierce > 0) lines.push(G.t('skills.statPierce', { count: s.pierce }));
+    if (s.jumps) lines.push(G.t('skills.statJumps', { count: s.jumps }));
+    if (s.length) lines.push(G.t('skills.statLength', { value: fmt(s.length) }));
+    if (def.type === 'leap' || def.type === 'zone' || def.type === 'chain') if (s.range) lines.push(G.t('skills.statRange', { value: fmt(s.range) }));
+    if (s.distance) lines.push(G.t('skills.statDistance', { value: fmt(s.distance) }));
+    if (s.duration && def.type === 'buff') lines.push(G.t('skills.statDuration', { value: fmt(s.duration) }));
+    if (s.damageTakenMult && s.damageTakenMult < 1) lines.push(G.t('skills.statDamageTakenLess', { value: pct(1 - s.damageTakenMult) }));
+    if (s.damageTakenMult && s.damageTakenMult > 1.001) lines.push(G.t('skills.statDamageTakenMore', { value: pct(s.damageTakenMult - 1) }));
+    if (s.damageMult) lines.push(G.t('skills.statDamageMult', { value: pct(s.damageMult - 1) }));
+    if (s.attackSpeedMult) lines.push(G.t('skills.statAttackSpeed', { value: pct(s.attackSpeedMult - 1) }));
+    if (s.lifesteal) lines.push(G.t('skills.statLifesteal', { value: pct(s.lifesteal) }));
+    if (s.healOnCast) lines.push(G.t('skills.statHeal', { value: pct(s.healOnCast) }));
+    if (s.executeThreshold) lines.push(G.t('skills.statExecute', { mult: s.executeMultiplier, threshold: pct(s.executeThreshold) }));
+    if (s.guaranteedCrit) lines.push(G.t('skills.statAlwaysCrit'));
+    if (s.extraCritMult) lines.push(G.t('skills.statCritDamage', { value: pct(s.extraCritMult) }));
+    if (s.nextAttackCrit) lines.push(G.t('skills.statNextCrit'));
+    if (s.pull) lines.push(G.t('skills.statPull'));
+    if (s.finalDamage) lines.push(G.t('skills.statFinalDamage', { value: fmt(s.finalDamage) }));
+    if (s.knockback) lines.push(G.t('skills.statKnockback'));
+    if (def.type === 'summon' && s.mode === 'raise') lines.push(G.t('skills.statRaise', { count: Math.floor(s.maxMinions), duration: s.duration > 1e6 ? G.t('skills.permanent') : G.t('skills.seconds', { value: fmt(s.duration) }) }));
+    if (def.type === 'sacrifice') lines.push(G.t('skills.statSacrifice', { value: pct(s.healPerMinion) }));
+    if (def.type === 'summon' && s.mode === 'conjure') lines.push(G.t('skills.statConjure', { count: s.count, duration: fmt(s.duration) }));
+    if (def.type === 'toggle') lines.push(G.t('skills.statToggle', { interval: fmt(s.interval), mana: fmt(s.manaPerSecond) }));
+    if (s.charges > 1) lines.push(G.t('skills.statCharges', { count: Math.floor(s.charges) }));
+    if (s.toAim) lines.push(G.t('skills.statToAim'));
+    if (s.power && s.power !== 1) lines.push(G.t('skills.statPower', { value: pct(s.power) }));
+    if (s.minionDamageMult) lines.push(G.t('skills.statMinionDamage', { value: pct(s.minionDamageMult - 1) }));
+    if (s.minionSpeedMult) lines.push(G.t('skills.statMinionSpeed', { value: pct(s.minionSpeedMult - 1) }));
+    if (s.beastDamageMult) lines.push(G.t('skills.statBeastDamage', { value: pct(s.beastDamageMult - 1) }));
+    if (s.beastSpeedMult) lines.push(G.t('skills.statBeastSpeed', { value: pct(s.beastSpeedMult - 1) }));
+    if (s.bossSouls) lines.push(G.t('skills.statBossSouls'));
     const e = s.effects || {};
-    if (e.burn) lines.push(`Brennen ${fmt(e.burn.dps)}/s (${fmt(e.burn.duration)} s)`);
-    if (e.poison) lines.push(`Gift ${fmt(e.poison.dps)}/s (${fmt(e.poison.duration)} s)`);
-    if (e.bleed) lines.push(`Blutung ${fmt(e.bleed.dps)}/s (${fmt(e.bleed.duration)} s)`);
-    if (e.slow) lines.push(`Verlangsamt ${pct(1 - e.slow.factor)} (${fmt(e.slow.duration)} s)`);
-    if (e.stun) lines.push(`Betäubt ${fmt(e.stun.duration)} s`);
-    lines.push(`Abklingzeit ${fmt(s.cooldown)} s`);
-    if (s.manaCost) lines.push(`Mana ${s.manaCost}`);
+    if (e.burn) lines.push(G.t('skills.statBurn', { dps: fmt(e.burn.dps), duration: fmt(e.burn.duration) }));
+    if (e.poison) lines.push(G.t('skills.statPoison', { dps: fmt(e.poison.dps), duration: fmt(e.poison.duration) }));
+    if (e.bleed) lines.push(G.t('skills.statBleed', { dps: fmt(e.bleed.dps), duration: fmt(e.bleed.duration) }));
+    if (e.slow) lines.push(G.t('skills.statSlow', { value: pct(1 - e.slow.factor), duration: fmt(e.slow.duration) }));
+    if (e.stun) lines.push(G.t('skills.statStun', { duration: fmt(e.stun.duration) }));
+    lines.push(G.t('skills.statCooldown', { value: fmt(s.cooldown) }));
+    if (s.manaCost) lines.push(G.t('skills.statMana', { value: s.manaCost }));
     return lines.join(' · ');
   }
 
   const PER_RANK_LABELS = {
-    damage: (v) => `${v > 0 ? '+' : ''}${pct(v)} Schaden`,
-    cooldown: (v) => `${pct(v).replace('-', '−')} Abklingzeit`,
-    radius: (v) => `+${fmt(v)} Radius`,
-    splashRadius: (v) => `+${fmt(v)} Explosionsradius`,
-    range: (v) => `+${fmt(v)} Reichweite`,
-    jumpRange: (v) => `+${fmt(v)} Sprungweite`,
-    length: (v) => `+${fmt(v)} Länge`,
-    distance: (v) => `+${fmt(v)} Distanz`,
-    duration: (v) => `+${fmt(v)} s Dauer`,
-    damageMult: (v) => `+${pct(v)} Schadensbonus`,
-    count: (v) => `+${v} Einschlag`,
-    maxMinions: (v) => `+${v} Diener`,
-    power: (v) => `+${pct(v)} Stärke der Diener`,
-    minionDamageMult: (v) => `+${pct(v)} Schaden der Diener`,
-    beastDamageMult: (v) => `+${pct(v)} Schaden der Bestie`,
-    knockback: (v) => `+${fmt(v)} Rückstoß`,
+    damage: (v) => G.t('perRank.damage', { value: `${v > 0 ? '+' : ''}${pct(v)}` }),
+    cooldown: (v) => G.t('perRank.cooldown', { value: pct(v).replace('-', '−') }),
+    radius: (v) => G.t('perRank.radius', { value: fmt(v) }),
+    splashRadius: (v) => G.t('perRank.splashRadius', { value: fmt(v) }),
+    range: (v) => G.t('perRank.range', { value: fmt(v) }),
+    jumpRange: (v) => G.t('perRank.jumpRange', { value: fmt(v) }),
+    length: (v) => G.t('perRank.length', { value: fmt(v) }),
+    distance: (v) => G.t('perRank.distance', { value: fmt(v) }),
+    duration: (v) => G.t('perRank.duration', { value: fmt(v) }),
+    damageMult: (v) => G.t('perRank.damageMult', { value: pct(v) }),
+    count: (v) => G.t('perRank.count', { value: v }),
+    maxMinions: (v) => G.t('perRank.maxMinions', { value: v }),
+    power: (v) => G.t('perRank.power', { value: pct(v) }),
+    minionDamageMult: (v) => G.t('perRank.minionDamageMult', { value: pct(v) }),
+    beastDamageMult: (v) => G.t('perRank.beastDamageMult', { value: pct(v) }),
+    knockback: (v) => G.t('perRank.knockback', { value: fmt(v) }),
   };
 
   function perRankText(perRank) {
@@ -104,10 +104,27 @@
 
   const NARROW = 640; // ab hier ein Baum pro Reiter (Handy)
 
+  // Texte des Reiters „Meisterschaft“ (Funktionen: Schlüssel fest im Code, Sprachwechsel greift)
+  const BADGE_TEXT = {
+    bronze: () => G.t('mastery.badgeBronze'),
+    silver: () => G.t('mastery.badgeSilver'),
+    gold: () => G.t('mastery.badgeGold'),
+    crystal: () => G.t('mastery.badgeCrystal'),
+    cosmos: () => G.t('mastery.badgeCosmos'),
+  };
+  const SHOP_TEXT = {
+    damage: () => G.t('mastery.shopDamage'),
+    hp: () => G.t('mastery.shopHp'),
+    talentPage: () => G.t('mastery.shopTalentPage'),
+    glueglue: (item) => G.t('mastery.shopGlueglue', { amount: item.reward.glueglue.toLocaleString('de-DE') }),
+    chest: () => G.t('mastery.shopChest'),
+  };
+
   class SkillTreeMenu {
-    constructor({ skillTree, talents, loop, input, canOpen, onChanged }) {
+    constructor({ skillTree, talents, mastery, loop, input, canOpen, onChanged }) {
       this.tree = skillTree;
       this.talents = talents || null;
+      this.mastery = mastery || null; // Reiter „Meisterschaft“ (Patch 0.3)
       this.loop = loop;
       this.input = input;
       this.canOpen = canOpen;
@@ -115,7 +132,7 @@
       this.root = document.getElementById('skill-tree');
       this.content = document.getElementById('skill-content');
       this.isOpen = false;
-      this.tab = 'abilities'; // 'abilities' | 'talents'
+      this.tab = 'abilities'; // 'abilities' | 'talents' | 'mastery'
       this.treeTab = 0;       // Handy: angezeigter Baum
       this.selected = null;   // gewähltes Talent (Detailfeld)
       this._narrow = false;
@@ -128,7 +145,8 @@
           if (this.isOpen || (!this.loop.paused && this.canOpen())) this.toggle();
           e.preventDefault();
         } else if (e.code === 'KeyT' && this.isOpen && this.talents && !G.confirmDialog.isOpen()) {
-          this.setTab(this.tab === 'abilities' ? 'talents' : 'abilities');
+          const ids = this._tabIds();
+          this.setTab(ids[(ids.indexOf(this.tab) + 1) % ids.length]);
           e.preventDefault();
         } else if (e.code === 'Escape' && this.isOpen && !G.confirmDialog.isOpen()) {
           this.close();
@@ -140,6 +158,12 @@
       window.addEventListener('resize', () => {
         if (this.isOpen && (window.innerWidth < NARROW) !== this._narrow) this.render();
       });
+    }
+
+    _tabIds() {
+      const ids = ['abilities', 'talents'];
+      if (this.mastery) ids.push('mastery');
+      return ids;
     }
 
     setTab(tab) {
@@ -191,7 +215,13 @@
         const tabs = el('div', 'skill-tabs');
         tabs.setAttribute('role', 'tablist');
         const free = this.talents.trees().length ? this.talents.availablePoints() : 0;
-        for (const [id, label] of [['abilities', '✦ Fähigkeiten'], ['talents', `🌟 Talente${free > 0 ? ` (${free} frei)` : ''}`]]) {
+        const labels = {
+          abilities: () => G.t('skills.tabAbilities'),
+          talents: () => G.t('skills.tabTalents') + (free > 0 ? G.t('skills.tabTalentsFree', { count: free }) : ''),
+          mastery: () => G.t('mastery.tab'),
+        };
+        for (const id of this._tabIds()) {
+          const label = labels[id]();
           const b = el('button', `skill-tab${this.tab === id ? ' active' : ''}`, label);
           b.type = 'button';
           b.setAttribute('role', 'tab');
@@ -204,7 +234,89 @@
       c.appendChild(head);
 
       if (this.talents && this.tab === 'talents') this._renderTalents(c);
+      else if (this.mastery && this.tab === 'mastery') this._renderMastery(c);
       else this._renderAbilities(c);
+    }
+
+    // ---------- Reiter „Meisterschaft“ ----------
+
+    _renderMastery(c) {
+      const M = this.mastery;
+      const D = G.masteryData;
+      M.checkSeason();
+      c.appendChild(el('p', 'skill-points', G.t('mastery.season', { season: M.season + 1, days: M.daysLeft() })));
+
+      // Laufender Lauf mit Vorschau der Note
+      const run = el('div', 'mastery-run');
+      run.appendChild(el('h3', null, G.t('mastery.runTitle')));
+      if (M.run) {
+        const r = M.run;
+        const sc = M.score(r);
+        run.appendChild(el('p', null, G.t('mastery.runInfo', { class: G.classes[r.classId].name, waves: r.waves, bosses: r.bosses, kills: r.kills })));
+        run.appendChild(el('p', 'muted small', r.waves >= D.minWaves
+          ? G.t('mastery.runPreview', { grade: M.gradeFor(sc.total).id, points: Math.round(sc.total) })
+          : G.t('mastery.runTooShort', { min: D.minWaves, waves: r.waves })));
+      } else {
+        run.appendChild(el('p', 'muted', G.t('mastery.noRun')));
+      }
+      c.appendChild(run);
+
+      // Alle Klassen
+      const grid = el('div', 'mastery-grid');
+      for (const id of Object.keys(G.classes)) {
+        const cs = M.classes[id] || null;
+        const level = cs ? cs.level : 0;
+        const card = el('div', `mastery-card${id === this.tree.classId ? ' current' : ''}`);
+        const badge = M.badge(id);
+        const head = el('div', 'mastery-head');
+        head.append(el('span', 'mastery-badge', badge ? badge.icon : '·'), el('strong', null, G.classes[id].name), el('span', 'muted small', G.t('mastery.level', { level })));
+        card.appendChild(head);
+        if (badge) card.appendChild(el('p', 'muted small', G.t('mastery.badge', { name: BADGE_TEXT[badge.id]() })));
+        const need = M.xpForLevel(level + 1);
+        const xp = cs ? cs.xp : 0;
+        const bar = el('div', 'mastery-bar');
+        const fill = el('div', 'mastery-fill');
+        fill.style.width = `${Math.min(100, (xp / need) * 100)}%`;
+        bar.appendChild(fill);
+        card.append(bar, el('p', 'muted small', G.t('mastery.xp', { xp: Math.floor(xp), need })));
+        if (cs && M.blockedByMarks(id)) card.appendChild(el('p', 'skill-lock', G.t('mastery.needsMarks', { marks: M.marksForLevel(level + 1), have: cs.totalMarks })));
+        if (cs) {
+          card.appendChild(el('p', null, G.t('mastery.marks', { marks: cs.marks, total: cs.totalMarks })));
+          const m = M.currentMilestone(cs);
+          const repeat = cs.milestone >= D.milestones.length;
+          const mv = { count: m.count, grade: m.grade, runs: m.runs, hits: Math.min(cs.msHits, m.count), done: cs.msRuns, marks: m.marks };
+          card.appendChild(el('p', 'small', (repeat ? G.t('mastery.milestoneRepeat', mv) : G.t('mastery.milestone', mv)) + (m.title ? G.t('mastery.milestoneTitle') : '')));
+          card.appendChild(el('p', 'muted small', G.t('mastery.grades', { last: cs.lastGrade || '–', best: cs.bestGrade || '–', runs: cs.runs })));
+          if (cs.title) card.appendChild(el('p', 'up small', G.t('mastery.titleActive', { title: G.masteryTitleText(id) })));
+        } else {
+          card.appendChild(el('p', 'muted small', G.t('mastery.notPlayed')));
+        }
+        grid.appendChild(card);
+      }
+      c.appendChild(grid);
+
+      // Marken-Laden der gespielten Klasse
+      const cur = M.classes[this.tree.classId] || { marks: 0, bonuses: {} };
+      const shop = el('div', 'mastery-shop');
+      shop.appendChild(el('h3', null, G.t('mastery.shop', { marks: cur.marks })));
+      shop.appendChild(el('p', 'muted small', G.t('mastery.bonusInfo', {
+        damage: cur.bonuses.damage || 0, hp: cur.bonuses.hp || 0, cap: D.bonusCap,
+      })));
+      const row = el('div', 'mastery-shop-row');
+      for (const item of D.shop) {
+        const err = M.buyError(item.id);
+        const b = el('button', 'small-button', `${item.icon} ${SHOP_TEXT[item.id](item)} · ${G.t('mastery.cost', { count: item.cost })}`);
+        b.type = 'button';
+        b.disabled = !!err;
+        if (err) b.title = err;
+        b.addEventListener('click', () => {
+          if (M.buy(item.id)) this._changed();
+        });
+        row.appendChild(b);
+      }
+      shop.appendChild(row);
+      c.appendChild(shop);
+      c.appendChild(el('p', 'muted small', G.t('mastery.rules', { min: D.minWaves })));
     }
 
     // ---------- Reiter „Fähigkeiten“ ----------
@@ -212,17 +324,17 @@
     _renderAbilities(c) {
       const t = this.tree;
       const every = G.abilityData.RANK_EVERY_LEVELS;
-      c.appendChild(el('p', 'skill-points', `Stufe ${t.level()} · Ränge steigen automatisch (alle ${every} Stufen ein Rang mehr)`));
+      c.appendChild(el('p', 'skill-points', G.t('skills.rankInfo', { level: t.level(), every })));
 
       // Belegte Plätze
       const slots = el('div', 'skill-slots');
       t.slots.forEach((id, i) => {
         const s = el('div', 'skill-slot');
-        s.append(el('span', 'slot-key', SLOT_KEYS[i]), el('span', 'slot-icon', id ? G.abilityData.byId[id].icon : '–'), el('span', 'slot-name', id ? G.abilityData.byId[id].name : 'leer'));
+        s.append(el('span', 'slot-key', SLOT_KEYS[i]), el('span', 'slot-icon', id ? G.abilityData.byId[id].icon : '–'), el('span', 'slot-name', id ? G.abilityData.byId[id].name : G.t('skills.empty')));
         if (id) {
           const rm = el('button', 'slot-remove', '×');
           rm.type = 'button';
-          rm.title = 'Platz leeren';
+          rm.title = G.t('skills.clearSlot');
           rm.addEventListener('click', () => {
             t.unequip(i);
             this._changed();
@@ -237,10 +349,10 @@
       const basic = G.abilityData.basicUpgrades[t.classId];
       const bCard = el('div', 'skill-card basic');
       bCard.style.setProperty('--skill-color', basic.color);
-      bCard.append(this._cardHeader(basic.icon, `Normalangriff: ${basic.name}`, t.basicRank, G.abilityData.BASIC_MAX_RANK));
-      bCard.appendChild(el('p', 'skill-desc', `Pro Rang: ${perRankText(basic.perRank)}`));
+      bCard.append(this._cardHeader(basic.icon, G.t('skills.basicAttack', { name: basic.name }), t.basicRank, G.abilityData.BASIC_MAX_RANK));
+      bCard.appendChild(el('p', 'skill-desc', G.t('skills.perRank', { text: perRankText(basic.perRank) })));
       const bNext = t.basicNextRankLevel();
-      bCard.appendChild(el('p', bNext ? 'skill-next' : 'skill-stats', bNext ? `Rang ${t.basicRank + 1} ab Stufe ${bNext}` : 'Höchster Rang erreicht'));
+      bCard.appendChild(el('p', bNext ? 'skill-next' : 'skill-stats', bNext ? G.t('skills.basicNext', { rank: t.basicRank + 1, level: bNext }) : G.t('skills.maxRank')));
       bCard.appendChild(this._milestones(basic.milestones, t.basicRank));
       c.appendChild(bCard);
 
@@ -266,7 +378,7 @@
       const granted = t.grantedAbilities();
       if (granted.length) {
         const head3 = el('div', 'skill-branch');
-        head3.append(el('h2', null, '🌟 Durch Talente'), el('p', 'muted', 'Diese Fähigkeiten schaltet ein gewähltes Talent frei. Ohne das Talent verschwinden sie wieder vom Platz.'));
+        head3.append(el('h2', null, G.t('skills.fromTalents')), el('p', 'muted', G.t('skills.fromTalentsHint')));
         c.appendChild(head3);
         const grid = el('div', 'skill-grid');
         for (const def of granted) grid.appendChild(this._abilityCard(def));
@@ -285,33 +397,35 @@
       // Punkte, Seiten, Zurücksetzen
       const bar = el('div', 'talent-bar');
       bar.appendChild(el('p', 'skill-points',
-        `${T.availablePoints()} Talentpunkt${T.availablePoints() === 1 ? '' : 'e'} frei · ${T.spentPoints()} / ${T.totalPoints()} verteilt`));
+        G.t('talents.points', { count: T.availablePoints(), spent: T.spentPoints(), total: T.totalPoints() })));
       bar.appendChild(el('p', 'muted small talent-sources',
-        `Aus Stufen: ${T.pointsFromLevel()} / ${P.maxFromLevel} (1 pro ${P.perLevels} Stufen) · Erster Sieg über Welt-Endbosse: ${T.bossPoints()} / ${P.bossIds.length}`));
+        G.t('talents.sources', { level: T.pointsFromLevel(), maxLevel: P.maxFromLevel, per: P.perLevels, boss: T.bossPoints(), maxBoss: P.bossIds.length })));
       c.appendChild(bar);
       if (!trees.length) {
-        c.appendChild(el('p', 'skill-lock', 'Für diese Klasse gibt es noch keine Talentbäume. Deine Punkte bleiben gespeichert.'));
+        c.appendChild(el('p', 'skill-lock', G.t('talents.noTrees')));
         return;
       }
 
       const tools = el('div', 'talent-tools');
       T.pages().forEach((p, i) => {
-        const b = el('button', `slot-btn talent-page${i === T.activePageIndex() ? ' active' : ''}`, p.name);
+        const unlocked = T.isPageUnlocked(i);
+        const b = el('button', `slot-btn talent-page${i === T.activePageIndex() ? ' active' : ''}`, unlocked ? p.name : `🔒 ${p.name}`);
         b.type = 'button';
-        b.disabled = !canRespec && i !== T.activePageIndex();
+        b.disabled = (!canRespec && i !== T.activePageIndex()) || !unlocked;
+        if (!unlocked) b.title = G.t('talents.pageLocked');
         b.addEventListener('click', () => {
           if (T.setActivePage(i)) this._changed();
         });
         tools.appendChild(b);
       });
-      const reset = el('button', 'small-button', 'Seite zurücksetzen');
+      const reset = el('button', 'small-button', G.t('talents.resetPage'));
       reset.type = 'button';
       reset.disabled = !canRespec || T.spentPoints() === 0;
       reset.addEventListener('click', async () => {
         const ok = await G.confirmDialog({
-          title: 'Talente zurücksetzen?',
-          text: 'Alle Punkte dieser Seite werden zurückerstattet.',
-          confirmLabel: 'Zurücksetzen',
+          title: G.t('talents.resetTitle'),
+          text: G.t('talents.resetText'),
+          confirmLabel: G.t('talents.resetConfirm'),
         });
         if (ok && T.resetPage()) {
           this.selected = null;
@@ -319,7 +433,7 @@
         }
       });
       tools.appendChild(reset);
-      if (!canRespec) tools.appendChild(el('span', 'muted small', 'Umverteilen und Seite wechseln nur zwischen den Wellen'));
+      if (!canRespec) tools.appendChild(el('span', 'muted small', G.t('talents.betweenWaves')));
       c.appendChild(tools);
 
       // Handy: ein Baum pro Reiter
@@ -362,7 +476,7 @@
         const unlocked = T.tierUnlocked(tree, ti);
         const row = el('div', `talent-tier tier-${tier.kind}${unlocked ? '' : ' locked'}`);
         const label = el('div', 'talent-tier-label', `E${ti + 1}`);
-        label.title = tier.kind === 'split' ? `Bis zu ${tier.points} Punkte frei verteilbar` : tier.kind === 'keystone' ? 'Schlüsselstein: genau einer' : 'Genau eines wählen';
+        label.title = tier.kind === 'split' ? G.t('talents.tierSplit', { points: tier.points }) : tier.kind === 'keystone' ? G.t('talents.tierKeystone') : G.t('talents.tierChoice');
         row.appendChild(label);
         const items = el('div', 'talent-items');
         for (const t of list) {
@@ -384,7 +498,7 @@
           items.appendChild(b);
         }
         row.appendChild(items);
-        if (!unlocked) row.appendChild(el('div', 'talent-lock muted small', `🔒 ab ${tier.requires} Punkten in ${tree.name}`));
+        if (!unlocked) row.appendChild(el('div', 'talent-lock muted small', G.t('talents.tierLocked', { points: tier.requires, tree: tree.name })));
         col.appendChild(row);
       });
       return col;
@@ -395,7 +509,7 @@
       const box = el('div', 'talent-detail');
       const info = this.selected ? T.info(this.selected) : null;
       if (!info) {
-        box.appendChild(el('p', 'muted', 'Tippe oder klicke auf ein Talent, um es anzusehen und Punkte zu verteilen.'));
+        box.appendChild(el('p', 'muted', G.t('talents.detailHint')));
         return box;
       }
       const t = info.talent;
@@ -404,12 +518,12 @@
       box.style.setProperty('--skill-color', info.tree.color || '#ffd23f');
       const head = el('div', 'skill-card-head');
       head.append(el('span', 'skill-icon', t.icon || '•'), el('strong', null, t.name));
-      const kind = tier.kind === 'split' ? `${pts} / ${tier.points} Punkte (mit dem Nachbartalent geteilt)` : tier.kind === 'keystone' ? 'Schlüsselstein' : 'Wahl (genau eines)';
-      head.appendChild(el('span', 'muted small', `${info.tree.name} · E${info.tierIndex + 1} · ${kind}`));
+      const kind = tier.kind === 'split' ? G.t('talents.kindSplit', { points: pts, max: tier.points }) : tier.kind === 'keystone' ? G.t('talents.kindKeystone') : G.t('talents.kindChoice');
+      head.appendChild(el('span', 'muted small', G.t('talents.detailHead', { tree: info.tree.name, tier: info.tierIndex + 1, kind })));
       box.appendChild(head);
       box.appendChild(el('p', 'skill-desc', talentText(t, pts)));
-      if (tier.kind === 'split' && t.valuePerPoint) box.appendChild(el('p', 'skill-stats', `Pro Punkt: ${t.text.replace('{v}', fmt(t.valuePerPoint))}`));
-      if (!T.tierUnlocked(info.tree, info.tierIndex)) box.appendChild(el('p', 'skill-lock', `🔒 Braucht ${tier.requires} Punkte in den Ebenen darunter.`));
+      if (tier.kind === 'split' && t.valuePerPoint) box.appendChild(el('p', 'skill-stats', G.t('talents.perPoint', { text: t.text.replace('{v}', fmt(t.valuePerPoint)) })));
+      if (!T.tierUnlocked(info.tree, info.tierIndex)) box.appendChild(el('p', 'skill-lock', G.t('talents.needsPoints', { points: tier.requires })));
 
       const actions = el('div', 'skill-actions');
       const btn = (label, enabled, fn) => {
@@ -425,11 +539,11 @@
         btn('−', T.canRemove(t.id), () => T.remove(t.id));
         btn('+', T.canAdd(t.id), () => T.add(t.id));
       } else if (pts > 0) {
-        btn('Gewählt – entfernen', T.canRemove(t.id), () => T.remove(t.id));
+        btn(G.t('talents.remove'), T.canRemove(t.id), () => T.remove(t.id));
       } else if (T.canSwitchTo(t.id)) {
-        btn('Stattdessen wählen', true, () => T.switchTo(t.id));
+        btn(G.t('talents.switch'), true, () => T.switchTo(t.id));
       } else {
-        btn('Wählen (1 Punkt)', T.canAdd(t.id), () => T.add(t.id));
+        btn(G.t('talents.choose'), T.canAdd(t.id), () => T.add(t.id));
       }
       box.appendChild(actions);
       return box;
@@ -447,7 +561,7 @@
     _milestones(milestones, rank) {
       const ul = el('ul', 'skill-milestones');
       for (const r of Object.keys(milestones)) {
-        ul.appendChild(el('li', Number(r) <= rank ? 'done' : '', `Rang ${r}: ${milestones[r].text}`));
+        ul.appendChild(el('li', Number(r) <= rank ? 'done' : '', G.t('skills.milestone', { rank: r, text: milestones[r].text })));
       }
       return ul;
     }
@@ -461,23 +575,23 @@
       card.appendChild(this._cardHeader(def.icon, def.name, rank, def.maxRank));
       card.appendChild(el('p', 'skill-desc', def.description));
       if (!unlocked) {
-        card.appendChild(el('p', 'skill-lock', `🔒 Freigeschaltet ab Stufe ${def.unlockLevel}`));
+        card.appendChild(el('p', 'skill-lock', G.t('skills.unlockAt', { level: def.unlockLevel })));
       }
       const stats = rank > 0 ? t.getAbilityStats(def.id) : t.previewStats(def.id, 1);
-      card.appendChild(el('p', 'skill-stats', (rank > 0 ? 'Aktuell: ' : 'Rang 1: ') + summarize(def, stats)));
+      card.appendChild(el('p', 'skill-stats', (rank > 0 ? G.t('skills.currentStats', { stats: summarize(def, stats) }) : G.t('skills.rank1Stats', { stats: summarize(def, stats) }))));
       const nextLevel = t.nextRankLevel(def.id);
       if (rank > 0 && nextLevel) {
         const next = rank + 1;
         const extra = def.milestones[next] ? ` + ${def.milestones[next].text}` : '';
-        card.appendChild(el('p', 'skill-next', `Rang ${next} ab Stufe ${nextLevel}: ${perRankText(def.perRank)}${extra}`));
+        card.appendChild(el('p', 'skill-next', G.t('skills.nextRank', { rank: next, level: nextLevel, text: perRankText(def.perRank) }) + extra));
       }
-      if (rank > t.autoRank(def.id)) card.appendChild(el('p', 'skill-stats', 'Rang aus deinem alten Spielstand – bleibt bis zum nächsten Prestige erhalten.'));
+      if (rank > t.autoRank(def.id)) card.appendChild(el('p', 'skill-stats', G.t('skills.legacyRank')));
       card.appendChild(this._milestones(def.milestones, rank));
 
       const actions = el('div', 'skill-actions');
       if (rank > 0) {
         const equip = el('div', 'skill-equip');
-        equip.appendChild(el('span', 'muted', 'Platz:'));
+        equip.appendChild(el('span', 'muted', G.t('skills.slot')));
         for (let i = 0; i < t.slots.length; i++) {
           const b = el('button', t.slots[i] === def.id ? 'slot-btn active' : 'slot-btn', SLOT_KEYS[i]);
           b.type = 'button';

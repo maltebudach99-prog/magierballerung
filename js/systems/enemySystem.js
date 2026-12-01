@@ -31,6 +31,7 @@
       this.particles = null; // optional: G.ParticleSystem (nur Anzeige)
       this.audio = null;     // optional: G.AudioSystem
       this.camera = null;    // optional: Bildschirmwackeln
+      this.allies = null;    // optional: G.SummonSystem – Gegner greifen auch Verbündete an (Patch 0.3)
 
       this.pool = new G.Pool(() => new G.Enemy(), 32, HARD_CAP);
       this.hostile = new G.Pool(
@@ -70,7 +71,8 @@
       const e = this.pool.acquire();
       if (!e) return null;
       const isBossLike = def.category === 'boss' || def.category === 'miniboss';
-      const s = isBossLike && scaling.bossHpMult ? { hpMult: scaling.bossHpMult, damageMult: scaling.damageMult, rewardMult: scaling.rewardMult, itemLevel: scaling.itemLevel, rarityBoost: scaling.rarityBoost } : scaling;
+      // Bosse/Mini-Bosse: eigenes Leben-Wachstum und Schaden ohne den Grundschaden-Faktor der Standardgegner
+      const s = isBossLike && scaling.bossHpMult ? { hpMult: scaling.bossHpMult, damageMult: scaling.bossDamageMult || scaling.damageMult, rewardMult: scaling.rewardMult, itemLevel: scaling.itemLevel, rarityBoost: scaling.rarityBoost } : scaling;
       e.spawn(def, x, y, s, options);
       if (isBossLike) this.featured = e;
       if (this.particles) this.particles.burst('spawn', x, y, isBossLike ? 30 : 8, def.visual.aura || null);
@@ -131,6 +133,91 @@
 
     onBossEnrage(e) {
       if (this.callbacks.onBossEnrage) this.callbacks.onBossEnrage(e);
+    }
+
+    // ---------- Ziele: Spieler oder Verbündete (Patch 0.3) ----------
+
+    // Aktuelles Ziel des Gegners; neue Wahl alle allies.retarget Sekunden oder wenn das Ziel weg ist.
+    // Gewicht = Bedrohung ÷ Abstand (Spieler ×1,5, Verbündeter, der diesen Gegner angreift, ×1,3).
+    // Bosse und Mini-Bosse zielen immer auf den Spieler. Unsichtbarer Spieler: normale Gegner nehmen Verbündete.
+    targetFor(e, dt) {
+      const p = this.player;
+      const allies = this.allies;
+      const cat = e.def.category;
+      if (!allies || cat === 'boss' || cat === 'miniboss' || allies.active.length === 0) {
+        e.target = p;
+        return p;
+      }
+      const t = e.target;
+      const valid = t === p || (t !== null && t.gen === e.targetGen && t.hpFrac > 0);
+      e.retargetTimer -= dt;
+      if (valid && e.retargetTimer > 0) return t;
+      const A = allies.data.allies;
+      e.retargetTimer = A.retarget * (0.8 + Math.random() * 0.4);
+      let best = p;
+      let bestScore = 0;
+      if (!p.dead && !(p.invisibleTime > 0)) {
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        bestScore = A.playerWeight / Math.max(40, Math.sqrt(dx * dx + dy * dy));
+      }
+      const list = allies.active;
+      const r2 = A.aggroRange * A.aggroRange;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (s.hpFrac <= 0) continue;
+        const dx = s.x - e.x;
+        const dy = s.y - e.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const score = (s.lastTarget === e ? A.attackerWeight : 1) / Math.max(40, Math.sqrt(d2));
+        if (score > bestScore) {
+          bestScore = score;
+          best = s;
+        }
+      }
+      e.target = best;
+      e.targetGen = best === p ? 0 : best.gen;
+      return best;
+    }
+
+    // Schaden an ein Ziel (Spieler oder Verbündeter). Gibt den erlittenen Schaden zurück.
+    damageTarget(t, amount, effect, attacker) {
+      if (t === this.player) return this.player.takeDamage(amount, effect, attacker);
+      return this.allies ? this.allies.damageAlly(t, amount, attacker || null) : 0;
+    }
+
+    // Flächenschaden: Spieler und alle Verbündeten im Kreis (Rand des Ziels zählt, Faktor für den Spielerradius)
+    hitArea(x, y, radius, amount, effect, attacker, playerRadiusFactor) {
+      const p = this.player;
+      let dealt = 0;
+      const pr = p.radius * (playerRadiusFactor === undefined ? 1 : playerRadiusFactor);
+      if (!p.dead && (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) <= (radius + pr) * (radius + pr)) {
+        dealt += p.takeDamage(amount, effect, attacker);
+      }
+      if (this.allies) {
+        const list = this.allies.active;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const s = list[i];
+          const r = radius + s.radius * (playerRadiusFactor === undefined ? 1 : playerRadiusFactor);
+          if ((s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) <= r * r) dealt += this.allies.damageAlly(s, amount, attacker || null);
+        }
+      }
+      return dealt;
+    }
+
+    // Erstes berührtes Ziel im Kreis (Spieler zuerst) – z. B. für Ansturm
+    touching(x, y, radius) {
+      const p = this.player;
+      if (!p.dead && (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) <= (radius + p.radius) * (radius + p.radius)) return p;
+      if (!this.allies) return null;
+      const list = this.allies.active;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        const r = radius + s.radius;
+        if ((s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) <= r * r) return s;
+      }
+      return null;
     }
 
     clear() {
@@ -331,21 +418,34 @@
           this.hostile.releaseAt(i);
           continue;
         }
+        // Verbündete fangen Geschosse ebenfalls ab
+        const ally = this.allies ? this._allyOnSegment(h) : null;
+        if (ally) {
+          this.allies.damageAlly(ally, h.damage, null);
+          this.spawnEffect('hit', h.x, h.y, 10, 0.15, h.color);
+          this.hostile.releaseAt(i);
+          continue;
+        }
         if (h.life <= 0 || h.x < -50 || h.y < -50 || h.x > W + 50 || h.y > H + 50) this.hostile.releaseAt(i);
       }
     }
 
+    _allyOnSegment(h) {
+      const list = this.allies.active;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (segmentHitsCircle(h.prevX, h.prevY, h.x, h.y, s.x, s.y, h.radius + s.radius)) return s;
+      }
+      return null;
+    }
+
     _updateGroundAoes(dt) {
       const list = this.groundAoes.active;
-      const p = this.player;
       for (let i = list.length - 1; i >= 0; i--) {
         const g = list[i];
         g.time += dt;
         if (g.time < g.delay) continue;
-        const dx = p.x - g.x;
-        const dy = p.y - g.y;
-        const r = g.radius + p.radius * 0.5;
-        if (!p.dead && dx * dx + dy * dy <= r * r) p.takeDamage(g.damage, g.effect);
+        this.hitArea(g.x, g.y, g.radius, g.damage, g.effect, null, 0.5); // Spieler und Verbündete
         this.spawnEffect('slam', g.x, g.y, g.radius, 0.3, '#ff6a3a');
         if (this.particles) this.particles.burst('debris', g.x, g.y, 8, '#8a5a3a');
         if (this.camera && g.radius >= 70) this.camera.shake(0.25); // große Bossangriffe

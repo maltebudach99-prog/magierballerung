@@ -3,6 +3,7 @@
   'use strict';
   const G = window.G;
   const cfg = G.config;
+  G.i18n.apply(document); // feste Texte aus index.html über G.t (data-i18n)
 
   // ----- Canvas -----
   const canvas = document.getElementById('game');
@@ -48,6 +49,11 @@
   const events = new G.EventBus();
   const stats = new G.StatsSystem({ data: G.questData, playTimeSource: () => playStats.playTime });
   stats.bind(events);
+  // Klassen-Meisterschaft (Patch 0.3): Läufe werten, Saisons, Marken – nur über den EventBus angebunden
+  const mastery = new G.MasterySystem({ data: G.masteryData, classProvider: () => player.classId });
+  mastery.bind(events);
+  player.mastery = mastery;
+  talents.pageLock = (i) => mastery.pageUnlocked(i); // 3. Talentseite aus dem Marken-Laden
   const leaderboard = new G.Leaderboard({ size: G.questData.leaderboardSize });
   const updateRun = () => leaderboard.update(waves.wave, progression.level, stats.selectedTitle, worlds.currentId);
 
@@ -80,7 +86,7 @@
       // starke Treffer (z. B. Bossangriffe) lassen den Bildschirm wackeln
       if (player.maxHp > 0 && amount >= player.maxHp * 0.08) camera.shake(Math.min(0.5, (amount / player.maxHp) * 2));
     }
-    events.emit('playerDamaged', { amount });
+    events.emit('playerDamaged', { amount, maxHp: player.maxHp });
   };
   inventory.onItemAdded = (item) => events.emit('itemFound', { item });
   inventory.onBulkSold = (count) => events.emit('itemsSold', { count });
@@ -93,8 +99,8 @@
     inventory,
     itemData: G.itemData,
     onItemSpawn(item) {
-      if (item.rarity === 'mimo') waveHud.showBanner('✦ MIMO-Fund! ✦', item.name, '#ff7ad9');
-      else if (item.rarity === 'legendary') waveHud.showBanner('Legendärer Fund!', item.name, '#ffb020');
+      if (item.rarity === 'mimo') waveHud.showBanner(G.t('banner.mimoFound'), item.name, '#ff7ad9');
+      else if (item.rarity === 'legendary') waveHud.showBanner(G.t('banner.legendaryFound'), item.name, '#ffb020');
       // Wertvolle Funde sofort sichern
       if (G.itemData.rarities[item.rarity].protected) saveManager.save('loot');
     },
@@ -122,12 +128,12 @@
   pickups.onMaterial = (id, n) => crafting.addMaterial(id, n);
   crafting.onMaterial = (id, n) => events.emit('materialFound', { id, count: n });
   crafting.onDiscover = (r) => {
-    waveHud.showBanner('Neues Rezept entdeckt!', `${r.icon} ${r.name} – Crafting mit [H]`, '#ffb36b');
+    waveHud.showBanner(G.t('banner.recipe'), G.t('banner.recipeSub', { icon: r.icon, name: r.name }), '#ffb36b');
     saveManager.save('recipe');
   };
   crafting.onCrafted = (r, res) => {
     events.emit('itemCrafted', { recipe: r.id });
-    if (res.item && res.item.rarity === 'mimo') waveHud.showBanner('✦ MIMO geschmiedet! ✦', res.item.name, '#ff7ad9');
+    if (res.item && res.item.rarity === 'mimo') waveHud.showBanner(G.t('banner.mimoCrafted'), res.item.name, '#ff7ad9');
   };
   crafting.onUpgraded = (item) => events.emit('itemUpgraded', { level: item.upgrade });
 
@@ -146,19 +152,19 @@
         talentFx.onEnemyDeath(e); // Talente: z. B. brennende Gegner explodieren
       },
       onBossEnrage(e) {
-        waveHud.showBanner(`${e.def.name} ist wütend!`, 'Neue Angriffe – pass auf!', '#ff5a3a');
+        waveHud.showBanner(G.t('banner.bossEnraged', { name: e.def.name }), G.t('banner.bossEnragedSub'), '#ff5a3a');
         camera.shake(0.5);
         audio.play('bossAppear', 0.7);
       },
       onBossSpawn(e) {
-        waveHud.showBossIntro(e.def.name, `Endboss · ${worlds.current().name}`);
+        waveHud.showBossIntro(e.def.name, G.t('banner.bossIntro', { world: worlds.current().name }));
       },
       onBossDefeated(e) {
         player.refreshBonuses(true); // Trophäe erhöht Leben → voll heilen
         const t = G.progressionData.bossTrophy;
         waveHud.showBanner(
-          `${e.def.name} besiegt!`,
-          `Trophäe: +${Math.round(t.hpBonus * 100)} % Leben, +${Math.round(t.damageBonus * 100)} % Schaden (dauerhaft)`,
+          G.t('banner.bossDefeated', { name: e.def.name }),
+          G.t('banner.bossDefeatedSub', { hp: Math.round(t.hpBonus * 100), damage: Math.round(t.damageBonus * 100) }),
           '#ffd23f'
         );
         // Erstsieg über den Boss dieser Welt: Sonderbelohnung der Welt
@@ -169,11 +175,15 @@
             const item = itemGen.generate({ rarity: fb.item, ilvl: waves.scaling.itemLevel, classId: player.classId });
             pickups.spawnItem(item, e.x, e.y, 60);
           }
-          waveHud.showBanner(`Erstsieg in ${worlds.current().name}!`, `+${fb.glueglue.toLocaleString('de-DE')} Glüglü und ein besonderes Item`, '#5ee08a');
+          waveHud.showBanner(
+            G.t('banner.firstWin', { world: worlds.current().name }),
+            G.t('banner.firstWinSub', { glueglue: fb.glueglue.toLocaleString('de-DE') }),
+            '#5ee08a'
+          );
         }
         // Erster Sieg über einen Welt-Endboss: +1 Talentpunkt (bleibt auch nach Prestige)
         if (G.talentData.points.bossIds.includes(e.def.id) && progression.bossKills[e.def.id] === 1) {
-          waveHud.showBanner('+1 Talentpunkt!', `Erster Sieg über ${e.def.name} – verteilen mit [K]`, '#ffd23f');
+          waveHud.showBanner(G.t('banner.bossTalent'), G.t('banner.bossTalentSub', { name: e.def.name }), '#ffd23f');
           saveManager.save('talents');
         }
         companions.checkUnlocks(companionUnlockContext());
@@ -193,12 +203,14 @@
   pickups.goldMultProvider = () => companions.glueglueMult() * prestige.glueglueMult();
   enemySystem.dropBonusProvider = () => companions.dropBonus();
   companions.onUnlock = (def) => {
-    waveHud.showBanner('Neuer Begleiter!', `${def.icon} ${def.name} – ansehen mit [C]`, def.visual.glow);
+    waveHud.showBanner(G.t('banner.companion'), G.t('banner.companionSub', { icon: def.icon, name: def.name }), def.visual.glow);
     saveManager.save('companion');
   };
   // Beschworene Verbündete: Klassenbestie, Schattendiener, gerufene Wesen (js/systems/summons.js)
   const summons = new G.SummonSystem({ data: G.summonData, player, combat, enemySystem });
   summons.particles = particles;
+  enemySystem.allies = summons; // Gegner greifen auch Bestie, Diener und gerufene Wesen an (Patch 0.3)
+  player.allies = summons;      // Talente „Treuer Gefährte“/„Seelenbund“
 
   const companionUnlockContext = () => ({
     bossKills: progression.bossKills,
@@ -309,6 +321,7 @@
     summons.update(dt);
     abilities.update(dt, aim);
     talentFx.update(dt);
+    mastery.update(dt);
     enemySystem.update(dt);
     combat.update(dt);
     particles.update(dt);
@@ -341,8 +354,9 @@
     companions.render(ctx, alpha);
     player.render(ctx, alpha);
     if (player.classDef) {
-      const title = stats.selectedTitle ? G.questData.titles[stats.selectedTitle] : '';
-      G.renderPlayerName(ctx, player.prevX + (player.x - player.prevX) * alpha, player.prevY + (player.y - player.prevY) * alpha - player.renderLift, player.radius, stats.playerName, title);
+      const title = G.titleName(stats.selectedTitle);
+      const badge = mastery.badge(player.classId); // Abzeichen der Klassen-Meisterschaft vor dem Namen
+      G.renderPlayerName(ctx, player.prevX + (player.x - player.prevX) * alpha, player.prevY + (player.y - player.prevY) * alpha - player.renderLift, player.radius, badge ? `${badge.icon} ${stats.playerName}` : stats.playerName, title);
     }
     abilities.renderTop(ctx);
     particles.render(ctx, camera.renderX, camera.renderY, viewWidth, viewHeight);
@@ -391,6 +405,16 @@
     autosaveIntervalMs: cfg.save.autosaveIntervalMs,
     exportFilePrefix: cfg.save.exportFilePrefix,
     migrations: G.saveMigrations,
+    gameVersion: G.VERSION,
+    // Vorschau vor dem Import und Kopf der .mbsave-Datei (nur Anzeige)
+    summarize: (data) => ({
+      classId: data.player && G.classes[data.player.classId] ? data.player.classId : null,
+      level: data.progression ? data.progression.level : 0,
+      wave: data.waves ? data.waves.wave : 0,
+      world: data.worlds && G.worldData.byId[data.worlds.current] ? data.worlds.current : null,
+      prestige: data.prestige ? data.prestige.level || 0 : 0,
+      name: data.stats && typeof data.stats.playerName === 'string' ? data.stats.playerName : '',
+    }),
   });
 
   // ----- Wellen -----
@@ -403,17 +427,23 @@
     world,
     callbacks: {
       onWaveStart(wave, info) {
-        if (info.boss) waveHud.showBanner(`Welle ${wave}`, `Endboss: ${info.boss.name}!`, '#ff5a3a');
-        else if (info.miniboss) waveHud.showBanner(`Welle ${wave}`, `Mini-Boss: ${info.miniboss.name}`, '#ffb07a');
-        else waveHud.showBanner(`Welle ${wave}`, wave === 1 ? 'Überlebe!' : `${info.count} Gegner`, '#ffffff');
-        events.emit('waveStarted', { wave });
+        const title = G.t('wave.title', { wave });
+        if (info.boss) waveHud.showBanner(title, G.t('banner.waveBoss', { name: info.boss.name }), '#ff5a3a');
+        else if (info.miniboss) waveHud.showBanner(title, G.t('banner.waveMiniboss', { name: info.miniboss.name }), '#ffb07a');
+        else waveHud.showBanner(title, wave === 1 ? G.t('banner.waveFirst') : G.t('banner.waveCount', { count: info.count }), '#ffffff');
+        events.emit('waveStarted', { wave, world: worlds.currentId, classId: player.classId });
         talentFx.onWaveStart(); // „1× pro Welle“-Talente wieder bereit
         updateRun();
       },
       onWaveComplete(wave) {
-        waveHud.showBanner(`Welle ${wave} geschafft!`, `+${Math.round(G.waveConfig.waveClearHeal * 100)} % Leben`, '#5ee08a');
+        waveHud.showBanner(
+          G.t('banner.waveDone', { wave }),
+          G.t('banner.waveDoneSub', { percent: Math.round(G.waveConfig.waveClearHeal * 100) }),
+          '#5ee08a'
+        );
         events.emit('waveCompleted', { wave });
         talentFx.onWaveEnd();
+        summons.healAll(G.summonData.allies.waveClearHeal); // Verbündete erholen sich zwischen den Wellen
         worlds.checkUnlocks();
         saveManager.save('wave');
       },
@@ -427,8 +457,7 @@
         summons.clear();
         levelUpFx.clear();
         waveHud.clearBanners();
-        document.getElementById('defeat-wave').textContent =
-          `Du bist in Welle ${wave} gefallen. Höchste geschaffte Welle: ${waves.bestWave}.`;
+        document.getElementById('defeat-wave').textContent = G.t('defeat.text', { wave, best: waves.bestWave });
         defeatOverlay.classList.remove('hidden');
         input.clear();
         loop.setPaused(true, 'defeat');
@@ -449,7 +478,7 @@
   waves.worlds = worlds;
   worlds.waves = waves;
   worlds.onUnlock = (w) => {
-    waveHud.showBanner('Neue Welt freigeschaltet!', `${w.icon} ${w.name} – Weltkarte mit [M]`, '#7fe3ff');
+    waveHud.showBanner(G.t('banner.worldUnlocked'), G.t('banner.worldUnlockedSub', { icon: w.icon, name: w.name }), '#7fe3ff');
   };
 
   // ----- Stufenaufstieg, Verbesserungen, Fähigkeitenbaum -----
@@ -482,6 +511,7 @@
   const skillMenu = new G.SkillTreeMenu({
     skillTree,
     talents,
+    mastery,
     loop,
     input,
     canOpen: canOpenMenu,
@@ -537,9 +567,12 @@
     stats,
     grantReward,
     notify(kind, def, rewardText) {
-      if (kind === 'secret') waveHud.showBanner('🏆 Geheimer Erfolg!', `${def.name} – ${rewardText}`, '#ffd23f');
-      else if (kind === 'challenge') waveHud.showBanner('Herausforderung geschafft!', `${def.name} – ${rewardText}`, '#5ee08a');
-      G.toast(`${kind === 'daily' ? 'Tagesquest' : kind === 'weekly' ? 'Wochenquest' : kind === 'challenge' ? 'Herausforderung' : 'Geheimer Erfolg'} abgeschlossen: ${def.name} (${rewardText})`, 'success', 4500);
+      const sub = G.t('banner.questSub', { name: def.name, reward: rewardText });
+      if (kind === 'secret') waveHud.showBanner(G.t('banner.secret'), sub, '#ffd23f');
+      else if (kind === 'challenge') waveHud.showBanner(G.t('banner.challenge'), sub, '#5ee08a');
+      const kindText = kind === 'daily' ? G.t('quest.kindDaily') : kind === 'weekly' ? G.t('quest.kindWeekly')
+        : kind === 'challenge' ? G.t('quest.kindChallenge') : G.t('quest.kindSecret');
+      G.toast(G.t('toast.questDone', { kind: kindText, name: def.name, reward: rewardText }), 'success', 4500);
       if (kind === 'challenge' || kind === 'secret') companions.checkUnlocks(companionUnlockContext());
       audio.play('quest');
       if (player.classDef) particles.burst('confetti', player.x, player.y - player.radius, 30);
@@ -552,6 +585,47 @@
     },
   });
   quests.bind(events);
+
+  // ----- Klassen-Meisterschaft: Ergebnis eines Laufs, Belohnungen, Saison-Titel (über den EventBus) -----
+  // Saison-Klassentitel gelten nur, solange die Meisterschaft sie meldet (Saisonende nimmt sie wieder weg)
+  function syncMasteryTitles() {
+    const active = mastery.activeTitles();
+    for (const id of Object.keys(G.classes)) {
+      const t = mastery.titleId(id);
+      if (active.includes(t)) quests.titles[t] = true;
+      else {
+        delete quests.titles[t];
+        if (stats.selectedTitle === t) stats.selectedTitle = null;
+      }
+    }
+  }
+  events.on('masteryChanged', () => {
+    syncMasteryTitles();
+    if (player.classDef) player.refreshBonuses(false); // Boni aus dem Marken-Laden wirken sofort
+  });
+  events.on('masteryReward', ({ reward }) => {
+    G.toast(G.t('mastery.rewardToast', { reward: grantReward(reward) }), 'success', 3500);
+    saveManager.save('mastery');
+  });
+  events.on('runEnded', (r) => {
+    if (r.graded) {
+      const grade = G.masteryData.grades.find((g) => g.id === r.grade);
+      const text = G.t('mastery.runResult', { grade: r.grade, points: Math.round(r.points), xp: r.xp });
+      G.toast(text, 'success', 6000);
+      // Bei einer Niederlage räumt die Niederlage-Anzeige die Banner ab – dort reicht der Hinweis oben
+      if (r.reason !== 'defeat') waveHud.showBanner(G.t('mastery.runBanner', { grade: r.grade }), text, grade.color);
+      if (r.levelUps > 0) {
+        G.toast(G.t('mastery.levelUp', { name: G.classes[r.classId].name, level: mastery.cls(r.classId).level }), 'success', 5000);
+      }
+      if (r.milestone) {
+        G.toast(G.t('mastery.milestoneDone', { count: r.milestone.marks }), 'success', 5000);
+        if (r.milestone.title) G.toast(G.t('mastery.titleEarned', { title: G.masteryTitleText(r.classId) }), 'success', 6000);
+      }
+    } else if (r.reason === 'manual') {
+      G.toast(G.t('mastery.runNotGraded', { min: G.masteryData.minWaves }), 'info', 4000);
+    }
+    saveManager.save('mastery');
+  });
 
   const journalMenu = new G.JournalMenu({
     quests,
@@ -573,6 +647,7 @@
   // Weltwechsel: Arena aufräumen, Fortschritt der Zielwelt laden, Welle neu starten
   function switchWorld(id) {
     if (!worlds.switchTo(id)) return false;
+    events.emit('worldSwitched', { world: id }); // Meisterschaft: Weltwechsel beendet den Lauf
     enemySystem.clear();
     pickups.clear(); // Legendär/MIMO vom Boden ins Inventar
     combat.clearTransient();
@@ -586,7 +661,7 @@
     camera.snapToTarget();
     companions.snapToPlayer();
     const w = worlds.current();
-    waveHud.showBanner(`${w.icon} ${w.name}`, `Welle ${waves.wave} · Boss: ${G.enemies[w.boss].name}`, '#ffffff');
+    waveHud.showBanner(`${w.icon} ${w.name}`, G.t('banner.worldSwitchSub', { wave: waves.wave, boss: G.enemies[w.boss].name }), '#ffffff');
     updateRun();
     saveManager.save('world');
     return true;
@@ -652,8 +727,10 @@
     leaderboard.startRun(player.classId, undefined, prestige.level);
     updateRun();
     levelUpFx.trigger(player.x, player.y);
-    waveHud.showBanner(`🔱 Prestige ${prestige.level}!`, `+${points} Prestige-Punkte – Boni mit [P] kaufen`, '#ffd23f');
-    for (const t of newTitles) waveHud.showBanner('Neuer Prestige-Titel!', `„${G.questData.titles[t]}“`, '#ffd23f');
+    waveHud.showBanner(G.t('banner.prestige', { level: prestige.level }), G.t('banner.prestigeSub', { points }), '#ffd23f');
+    for (const t of newTitles) {
+      waveHud.showBanner(G.t('banner.prestigeTitle'), G.t('banner.prestigeTitleSub', { title: G.titleName(t) }), '#ffd23f');
+    }
     saveManager.save('prestige');
     return true;
   }
@@ -696,15 +773,22 @@
     const d = G.progressionData.perLevel;
     const newTalentPoints = talents.pointsFromLevel(level) - talents.pointsFromLevel(level - gained);
     waveHud.showBanner(
-      `Stufe ${level}!`,
-      `+${Math.round(d.hpBonus * 100)} % Leben, +${Math.round(d.damageBonus * 100)} % Schaden${newTalentPoints > 0 ? `, +${newTalentPoints} Talentpunkt${newTalentPoints > 1 ? 'e' : ''}` : ''}`,
+      G.t('banner.levelUp', { level }),
+      G.t('banner.levelUpSub', { hp: Math.round(d.hpBonus * 100), damage: Math.round(d.damageBonus * 100) }) +
+        (newTalentPoints > 0 ? G.t('banner.levelUpTalents', { count: newTalentPoints }) : ''),
       '#ffd23f'
     );
     // Ränge steigen automatisch: neue Fähigkeiten und Rangaufstiege melden (bei mehreren Stufen auf einmal alle)
     for (let l = level - gained + 1; l <= level; l++) {
       for (const { def, rank } of skillTree.rankUpsAt(l)) {
-        if (rank === 1) waveHud.showBanner('Neue Fähigkeit!', `${def.icon} ${def.name} – Plätze mit [K]`, def.color);
-        else waveHud.showBanner(`${def.icon} ${def.name}: Rang ${rank}`, def.milestones[rank] ? def.milestones[rank].text : 'Stärker geworden', def.color);
+        if (rank === 1) waveHud.showBanner(G.t('banner.newAbility'), G.t('banner.newAbilitySub', { icon: def.icon, name: def.name }), def.color);
+        else {
+          waveHud.showBanner(
+            G.t('banner.rankUp', { icon: def.icon, name: def.name, rank }),
+            def.milestones[rank] ? def.milestones[rank].text : G.t('banner.rankUpDefault'),
+            def.color
+          );
+        }
       }
     }
     skillTree.sync(); // neue Fähigkeiten auf freie Plätze legen
@@ -717,6 +801,7 @@
   saveManager.register('meta', playStats);
   saveManager.register('progression', progression);
   saveManager.register('prestige', prestige); // vor dem Spieler: Prestige-Boni beeinflussen max. Leben
+  saveManager.register('mastery', mastery);   // vor dem Spieler (Boni); übersteht Prestige und „Zurücksetzen“
   saveManager.register('upgrades', upgrades);
   saveManager.register('skills', skillTree);
   saveManager.register('talents', talents); // vor dem Spieler: Talente beeinflussen max. Leben/Mana
@@ -746,7 +831,7 @@
       input.clear();
       loop.setPaused(false, 'classSelect');
       saveManager.save('class');
-      G.toast(`Du spielst jetzt als ${player.classDef.name}.`, 'success');
+      G.toast(G.t('toast.classChosen', { name: player.classDef.name }), 'success');
       showPatchNotesIfNew();
     },
   });
@@ -777,6 +862,7 @@
     inventory.refresh();
     stats.prestige = prestige.level; // Prestige-System ist maßgeblich
     for (const t of prestige.earnedTitles()) quests.titles[t] = true;
+    syncMasteryTitles(); // Saison-Klassentitel der Meisterschaft
     applyWorldTheme();
     defeatOverlay.classList.add('hidden');
     loop.setPaused(false, 'defeat');
@@ -813,15 +899,15 @@
     showPatchNotesIfNew();
   });
   saveManager.on('saved', ({ reason }) => {
-    if (reason === 'autosave') G.toast('Automatisch gespeichert.', 'info', 1500);
+    if (reason === 'autosave') G.toast(G.t('toast.autosaved'), 'info', 1500);
   });
   saveManager.on('error', ({ message }) => G.toast(message, 'error', 6000));
 
   const loadResult = saveManager.load();
-  if (loadResult.status === 'loaded') G.toast('Spielstand geladen.', 'success');
-  else if (loadResult.status === 'migrated') G.toast(`Spielstand von Format ${loadResult.fromVersion} aktualisiert.`, 'success');
+  if (loadResult.status === 'loaded') G.toast(G.t('toast.loaded'), 'success');
+  else if (loadResult.status === 'migrated') G.toast(G.t('toast.migrated', { version: loadResult.fromVersion }), 'success');
   else if (loadResult.status === 'new') {
-    G.toast('Neues Spiel gestartet.', 'info');
+    G.toast(G.t('toast.newGame'), 'info');
     saveManager.save('new');
   }
 
@@ -833,6 +919,8 @@
     settings,
     canOpenSettings: () => !upgradeChoice.isOpen && !menus.some((m) => m.isOpen) && !loop.pauseReasons.has('classSelect'),
     onSettingsChanged: () => saveManager.save('settings'),
+    mastery,
+    onEndRun: () => events.emit('runEndRequested'),
   });
 
   // Touch-Steuerung (aktiv ab der ersten Berührung)
@@ -866,5 +954,5 @@
   loop.start();
 
   // Für Tests in der Browser-Konsole
-  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons, talents, talentFx };
+  G.game = { loop, saveManager, player, camera, world, playStats, combat, input, enemySystem, waves, progression, pickups, abilities, skillTree, upgrades, upgradeChoice, skillMenu, levelUpFx, inventory, itemGen, inventoryMenu, shop, shopMenu, events, stats, quests, leaderboard, journalMenu, worlds, weather, companions, worldMenu, companionMenu, switchWorld, crafting, prestige, craftingMenu, prestigeMenu, performPrestige, settings, audio, particles, saveMenu, touchControls, waveHud, patchNotes, patchNotesMenu, summons, talents, talentFx, mastery };
 })();

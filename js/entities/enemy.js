@@ -84,6 +84,9 @@
       this.markDealt = 1;        // Faktor auf verursachten Schaden (Flüche)
       this.lastHitSplash = false; // letzter Treffer war eine Explosion (Talent „Kettenreaktion“)
       this.talentCounters = null; // Zähler einzelner Talente pro Ziel (z. B. „3× verlangsamt in 4 s“)
+      this.target = null;         // Ziel: Spieler oder Verbündeter (Patch 0.3, Wahl in EnemySystem.targetFor)
+      this.targetGen = 0;         // Generation des Verbündeten beim Anvisieren (Pool-Wiederverwendung erkennen)
+      this.retargetTimer = Math.random() * 0.5; // versetzt, damit nicht alle Gegner im selben Tick wählen
 
       this.patternList = def.patterns || null;
       this.patternIndex = 0;

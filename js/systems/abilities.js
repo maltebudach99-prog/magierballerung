@@ -203,7 +203,7 @@
       const emp = this.empower && !REPEAT_EXCLUDED[def.type] ? this.empower : null;
       const manaCost = emp && emp.free ? 0 : stats.manaCost * p.getManaCostMultiplier();
       if (manaCost > p.mana) {
-        this.combat.showText(p.x, p.y - p.radius - 14, 'Kein Mana!', 'info');
+        this.combat.showText(p.x, p.y - p.radius - 14, G.t('msg.noMana'), 'info');
         return 'mana';
       }
       const ctx = this._castCtx;
@@ -212,7 +212,7 @@
       const result = this._execute(def, emp && emp.damageMult !== 1 ? this._scaled(stats, emp.damageMult) : stats, aim);
       if (result !== true) {
         // false = kein Ziel; Text = eigener Hinweis (z. B. "Keine Seelen in der Nähe")
-        if (this.onMessage) this.onMessage(typeof result === 'string' ? result : 'Kein Ziel in Reichweite');
+        if (this.onMessage) this.onMessage(typeof result === 'string' ? result : G.t('msg.noTarget'));
         return 'notarget';
       }
       if (emp) this.empower = null;
@@ -326,7 +326,7 @@
           // Alle Diener sprengen: je Diener eine Explosion und Heilung (z. B. Talent-Fähigkeit „Opfergabe“)
           if (!this.summons) return false;
           const pos = this.summons.sacrifice();
-          if (pos.length === 0) return 'Keine Diener zum Opfern';
+          if (pos.length === 0) return G.t('msg.noServantsToSacrifice');
           const dmg = this._damage(stats);
           const o = this._fillOpts(stats);
           for (let k = 0; k < pos.length; k += 2) {
@@ -346,7 +346,7 @@
           return this._castSummon(stats, aim);
         case 'command': {
           // Befehl an die Klassenbestie: auf das Ziel nahe dem Zielpunkt springen
-          if (!this.summons || !this.summons.beast()) return 'Deine Bestie ist nicht da.';
+          if (!this.summons || !this.summons.beast()) return G.t('msg.beastMissing');
           const target = this.combat.nearestTarget(aim.x, aim.y, 200, null) || this.combat.nearestTarget(p.x, p.y, stats.range, null);
           if (!target || Math.hypot(target.x - p.x, target.y - p.y) > stats.range + 200) return false;
           this.summons.commandBeast(target, this._damage(stats), stats.radius, this._fillOpts(stats));
@@ -410,7 +410,7 @@
       const s = this.summons;
       if (!s) return false;
       const p = this.player;
-      if (p._talent && p._talent('noServants') > 0) return 'Keine Diener (Einsamer Schatten)';
+      if (p._talent && p._talent('noServants') > 0) return G.t('msg.noServantsLonely');
       if (stats.mode === 'raise') {
         const n = s.raiseSouls(p.x, p.y, stats.radius, stats.maxMinions, stats.duration, stats.power);
         if (n === 0) return s.count('servant') >= Math.min(stats.maxMinions, G.summonData.servants.maxHard) ? 'Schon alle Diener erweckt' : 'Keine Seelen in der Nähe';
@@ -418,7 +418,7 @@
       } else {
         const pt = this._targetPoint(stats.range, aim);
         const n = s.conjure(stats.conjure, stats.count, pt.x, pt.y, stats.duration, stats.power);
-        if (n === 0) return 'Zu viele Verbündete gleichzeitig';
+        if (n === 0) return G.t('msg.tooManyAllies');
         this._spawnFx('ring', pt.x, pt.y, 60, 0.4, stats.ringColor || '#8f6bff');
       }
       this._sound('levelUp', 0.25);

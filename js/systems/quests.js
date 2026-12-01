@@ -4,6 +4,16 @@
   'use strict';
   const G = (window.G = window.G || {});
 
+  // Anzeige-Text eines Titels: Quest-/Prestige-Titel aus questData, Saison-Klassentitel der Meisterschaft
+  // („mastery_<klasse>“, beide Formen) aus js/data/mastery.js. Leer, wenn unbekannt.
+  G.titleName = function titleName(id) {
+    if (!id) return '';
+    if (G.questData && G.questData.titles[id]) return G.questData.titles[id];
+    const M = G.masteryData;
+    if (M && id.indexOf(M.titlePrefix) === 0 && G.masteryTitleText) return G.masteryTitleText(id.slice(M.titlePrefix.length));
+    return '';
+  };
+
   function pad2(n) {
     return String(n).padStart(2, '0');
   }
@@ -251,7 +261,7 @@
     }
 
     unlockedTitles() {
-      return Object.keys(this.titles).filter((id) => this.data.titles[id]);
+      return Object.keys(this.titles).filter((id) => G.titleName(id)); // inkl. Saison-Klassentitel
     }
 
     // ---------- Speichern ----------

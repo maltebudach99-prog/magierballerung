@@ -9,11 +9,18 @@
 //
 // Format im localStorage:
 //   { game: 'magierballerung', version: 1, savedAt: '2026-…', data: { player: {...}, ... } }
+//
+// Export (ab 0.3, Datei „.mbsave“ und kopierbarer Text – gleicher Inhalt, taugt später als Steam-Cloud-Datei):
+//   'MBSAVE2:' + Base64(JSON { game, format: 2, gameVersion, savedAt, summary, checksum, save })
+//   save = Spielstand wie oben, checksum = FNV-1a (32 Bit, hex) über JSON.stringify(save) – erkennt beschädigte
+//   oder von Hand veränderte Dateien. Ältere Exporte ('MAGIERBALLERUNG-SAVE:' + Base64, reines JSON) bleiben lesbar.
 (function () {
   'use strict';
   const G = (window.G = window.G || {});
 
-  const EXPORT_PREFIX = 'MAGIERBALLERUNG-SAVE:';
+  const EXPORT_PREFIX = 'MAGIERBALLERUNG-SAVE:'; // bis 0.2 (wird weiter gelesen)
+  const MBSAVE_PREFIX = 'MBSAVE2:';               // ab 0.3
+  const FILE_EXTENSION = '.mbsave';
 
   class SaveError extends Error {
     constructor(message) {
@@ -29,12 +36,12 @@
   // ---------- Reine Hilfsfunktionen (ohne Seiteneffekte, testbar) ----------
 
   function validateSave(save, gameId) {
-    if (!isPlainObject(save)) throw new SaveError('Der Spielstand ist kein gültiges Datenobjekt.');
-    if (save.game !== gameId) throw new SaveError('Dieser Spielstand gehört nicht zu diesem Spiel.');
+    if (!isPlainObject(save)) throw new SaveError(G.t('saveError.notObject'));
+    if (save.game !== gameId) throw new SaveError(G.t('saveError.wrongGame'));
     if (!Number.isInteger(save.version) || save.version < 1) {
-      throw new SaveError('Der Spielstand hat keine gültige Versionsnummer.');
+      throw new SaveError(G.t('saveError.noVersion'));
     }
-    if (!isPlainObject(save.data)) throw new SaveError('Im Spielstand fehlen die Spieldaten.');
+    if (!isPlainObject(save.data)) throw new SaveError(G.t('saveError.noData'));
   }
 
   // Bringt einen Spielstand Schritt für Schritt auf targetVersion. Das Original bleibt unverändert.
@@ -42,7 +49,7 @@
     const fromVersion = save.version;
     if (fromVersion > targetVersion) {
       throw new SaveError(
-        `Der Spielstand stammt aus einer neueren Spielversion (Format ${fromVersion}, unterstützt bis ${targetVersion}).`
+        G.t('saveError.newerVersion', { from: fromVersion, to: targetVersion })
       );
     }
     let current = JSON.parse(JSON.stringify(save));
@@ -50,11 +57,11 @@
     while (version < targetVersion) {
       const step = steps[version];
       if (typeof step !== 'function') {
-        throw new SaveError(`Keine Migration von Format ${version} auf ${version + 1} vorhanden.`);
+        throw new SaveError(G.t('saveError.noMigration', { from: version, to: version + 1 }));
       }
       const next = step(current);
       if (!isPlainObject(next) || !isPlainObject(next.data)) {
-        throw new SaveError(`Die Migration von Format ${version} auf ${version + 1} ist fehlgeschlagen.`);
+        throw new SaveError(G.t('saveError.migrationFailed', { from: version, to: version + 1 }));
       }
       version += 1;
       next.version = version;
@@ -63,29 +70,63 @@
     return { save: current, fromVersion, migrated: version !== fromVersion };
   }
 
-  // Liest Text aus Export-Code (mit Präfix) oder reinem JSON.
+  // Prüfsumme FNV-1a (32 Bit) als 8-stellige Hexzahl
+  function checksum(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, '0');
+  }
+
+  // Exporthülle (Format 2) um einen Spielstand
+  function buildEnvelope(save, gameVersion, summary) {
+    return { game: save.game, format: 2, gameVersion: gameVersion || null, savedAt: save.savedAt, summary: summary || null, checksum: checksum(JSON.stringify(save)), save };
+  }
+
+  // Hülle prüfen (Format, Prüfsumme) und den Spielstand darin zurückgeben
+  function openEnvelope(env) {
+    if (!isPlainObject(env) || env.format !== 2 || !isPlainObject(env.save)) throw new SaveError(G.t('saveError.unknownFormat'));
+    if (typeof env.checksum !== 'string' || env.checksum !== checksum(JSON.stringify(env.save))) throw new SaveError(G.t('saveError.checksum'));
+    return env.save;
+  }
+
+  // Liest Text aus Export-Code (Format 2 „MBSAVE2:“, alter Code „MAGIERBALLERUNG-SAVE:“) oder reinem JSON.
   function parseSaveText(text) {
     const trimmed = String(text == null ? '' : text).trim();
-    if (!trimmed) throw new SaveError('Es wurde kein Spielstand eingegeben.');
+    if (!trimmed) throw new SaveError(G.t('saveError.empty'));
 
     let json;
+    if (trimmed.startsWith(MBSAVE_PREFIX)) {
+      let env;
+      try {
+        env = JSON.parse(G.base64.decode(trimmed.slice(MBSAVE_PREFIX.length)));
+      } catch (err) {
+        throw new SaveError(G.t('saveError.corruptCode'));
+      }
+      return openEnvelope(env);
+    }
     if (trimmed.startsWith(EXPORT_PREFIX)) {
       try {
         json = G.base64.decode(trimmed.slice(EXPORT_PREFIX.length));
       } catch (err) {
-        throw new SaveError('Der Spielstand-Code ist beschädigt oder unvollständig.');
+        throw new SaveError(G.t('saveError.corruptCode'));
       }
     } else if (trimmed.startsWith('{')) {
       json = trimmed;
     } else {
-      throw new SaveError('Unbekanntes Format. Erwartet wird ein exportierter Spielstand.');
+      throw new SaveError(G.t('saveError.unknownFormat'));
     }
 
+    let parsed;
     try {
-      return JSON.parse(json);
+      parsed = JSON.parse(json);
     } catch (err) {
-      throw new SaveError('Der Spielstand konnte nicht gelesen werden (ungültige Daten).');
+      throw new SaveError(G.t('saveError.invalidData'));
     }
+    // Hülle als reines JSON (z. B. ausgepackte .mbsave-Datei)
+    return isPlainObject(parsed) && parsed.format === 2 && 'checksum' in parsed ? openEnvelope(parsed) : parsed;
   }
 
   function defaultStorage() {
@@ -113,6 +154,8 @@
       this.steps = options.migrations.steps;
       this.storage = options.storage !== undefined ? options.storage : defaultStorage();
 
+      this.gameVersion = options.gameVersion || null;
+      this.summarize = options.summarize || null; // (data) => { classId, level, wave, world, … } für Vorschau/Exporthülle
       this.systems = new Map();
       this.listeners = new Map();
       this.lastSavedAt = null;
@@ -157,7 +200,7 @@
 
     save(reason = 'manual') {
       if (!this.storage) {
-        this._emit('error', { action: 'save', message: 'Speichern nicht möglich: Der Browser erlaubt keinen lokalen Speicher.' });
+        this._emit('error', { action: 'save', message: G.t('saveError.noStorageSave') });
         return false;
       }
       try {
@@ -166,8 +209,8 @@
         this._emit('saved', { reason });
         return true;
       } catch (err) {
-        const detail = err && err.name === 'QuotaExceededError' ? 'Der Speicher ist voll.' : String(err && err.message);
-        this._emit('error', { action: 'save', message: `Speichern fehlgeschlagen: ${detail}` });
+        const detail = err && err.name === 'QuotaExceededError' ? G.t('saveError.quota') : String(err && err.message);
+        this._emit('error', { action: 'save', message: G.t('saveError.saveFailed', { detail }) });
         return false;
       }
     }
@@ -177,7 +220,7 @@
     load() {
       if (!this.storage) {
         this._resetSystems();
-        this._emit('error', { action: 'load', message: 'Lokaler Speicher nicht verfügbar. Fortschritt wird nicht gespeichert.' });
+        this._emit('error', { action: 'load', message: G.t('saveError.noStorageLoad') });
         return this._finishLoad('unavailable');
       }
 
@@ -192,7 +235,7 @@
         try {
           parsed = JSON.parse(raw);
         } catch (err) {
-          throw new SaveError('Der gespeicherte Spielstand ist beschädigt.');
+          throw new SaveError(G.t('saveError.corruptStored'));
         }
         const prepared = this._prepare(parsed);
         this._applyData(prepared.save.data);
@@ -208,7 +251,7 @@
         this._resetSystems();
         this._emit('error', {
           action: 'load',
-          message: `${err.message} Ein neuer Spielstand wurde gestartet, der alte liegt als Sicherung vor.`,
+          message: G.t('saveError.startedNew', { error: err.message }),
         });
         return this._finishLoad('corrupt');
       }
@@ -243,7 +286,7 @@
       if (failed.length > 0) {
         this._emit('error', {
           action: 'load',
-          message: `Einige Daten konnten nicht geladen werden und wurden zurückgesetzt: ${failed.join(', ')}.`,
+          message: G.t('saveError.partial', { keys: failed.join(', ') }),
         });
       }
     }
@@ -274,7 +317,7 @@
     // Tauscht aktuellen Stand und Sicherung (zweimal ausführen = rückgängig).
     restoreBackup() {
       const raw = this.storage && this.storage.getItem(this.backupKey);
-      if (!raw) throw new SaveError('Es ist keine Sicherung vorhanden.');
+      if (!raw) throw new SaveError(G.t('saveError.noBackup'));
       const prepared = this._prepare(parseSaveText(raw));
       this._backupCurrentState();
       this._applyData(prepared.save.data);
@@ -284,15 +327,37 @@
 
     // ----- Export / Import -----
 
+    // Export im Format 2 (Text und .mbsave-Datei identisch)
     exportString() {
-      return EXPORT_PREFIX + G.base64.encode(JSON.stringify(this.createSnapshot()));
+      const save = this.createSnapshot();
+      const summary = this.summarize ? this._safeSummary(save.data) : null;
+      return MBSAVE_PREFIX + G.base64.encode(JSON.stringify(buildEnvelope(save, this.gameVersion, summary)));
+    }
+
+    _safeSummary(data) {
+      try {
+        return this.summarize(data);
+      } catch (err) {
+        return null; // Vorschau ist nur Anzeige – ein ungewöhnlicher Stand darf den Export nie verhindern
+      }
+    }
+
+    // Import prüfen, ohne etwas zu ändern: wirft SaveError, sonst Vorschau für die Rückfrage
+    inspectImport(text) {
+      const prepared = this._prepare(parseSaveText(text));
+      return {
+        prepared,
+        fromVersion: prepared.fromVersion,
+        savedAt: prepared.save.savedAt || null,
+        summary: this.summarize ? this._safeSummary(prepared.save.data) : null,
+      };
     }
 
     exportFileName(date = new Date()) {
       const stamp =
         `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}` +
         `_${pad2(date.getHours())}-${pad2(date.getMinutes())}`;
-      return `${this.exportFilePrefix}_${stamp}.txt`;
+      return `${this.exportFilePrefix}_${stamp}${FILE_EXTENSION}`;
     }
 
     downloadExport() {
@@ -308,8 +373,13 @@
     }
 
     // Wirft SaveError bei ungültigem Text; der aktuelle Stand bleibt dann unverändert.
+    // Vor dem Überschreiben wird der aktuelle Stand als Sicherung abgelegt (inkl. Legendär/MIMO, auch vom Boden).
     importString(text) {
-      const prepared = this._prepare(parseSaveText(text));
+      return this.importInspected(this.inspectImport(text));
+    }
+
+    importInspected(info) {
+      const prepared = info.prepared;
       this._backupCurrentState();
       this._applyData(prepared.save.data);
       this.save('import');
@@ -348,5 +418,5 @@
 
   G.SaveError = SaveError;
   G.SaveManager = SaveManager;
-  G.SaveFormat = Object.freeze({ EXPORT_PREFIX, validateSave, migrateSave, parseSaveText });
+  G.SaveFormat = Object.freeze({ EXPORT_PREFIX, MBSAVE_PREFIX, FILE_EXTENSION, validateSave, migrateSave, parseSaveText, checksum, buildEnvelope });
 })();

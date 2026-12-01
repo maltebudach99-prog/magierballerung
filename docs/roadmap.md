@@ -2,7 +2,7 @@
 
 Ziel: Bis **Version 1.0** ein fertiges, kleines, hochwertiges Spiel auf **Steam** veröffentlichen, danach ggf. als **App** (Android/iOS).
 
-Stand: 30.11.2026 · Live-Version: 0.1 · in Arbeit: 0.2 (Branch `patch/0.2`, Etappenplan in `docs/patch-0.2-plan.md`)
+Stand: 01.12.2026 · Live-Version: 0.2 (Tag `v0.2`) · in Arbeit: 0.3 (Branch `patch/0.3`)
 
 > Dieser Fahrplan ist eine Richtschnur, kein Vertrag. Inhalte dürfen zwischen Patches verschoben werden. Qualität geht vor Menge: lieber eine Klasse später als eine halbe.
 
@@ -46,7 +46,7 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - Gemeinsame Verbündeten-Logik (`allyAI.js`, `summons.js`)
 - Balance: Spieler wird nicht mehr zu schnell zu stark
 
-### 0.2 – Talente (in Arbeit)
+### 0.2 – Talente ✔ veröffentlicht am 01.12.2026 (Tag `v0.2`)
 - ✔ Fähigkeiten steigen automatisch mit der Stufe, Punkte fließen in Talente (Etappe A)
 - ✔ Talentsystem: Punkte aus Stufe + Welt-Endbossen (max. 30), 2 Seiten pro Klasse, Speichern/Migration, Menü für Desktop/Handy (Etappe A)
 - ✔ Talent-Bausteine (Etappe B): Auslöser, Bedingungen, ~25 Wirkungen, Stapel, Ladeanzeigen, Auren, Fallen, Markierungen/Flüche, eingefroren, Aufladungen, Talent-Fähigkeiten, Verwandlung, Unsichtbarkeit; Schaden über Zeit skaliert mit dem Spielerschaden, Boss-Vorwarnungen nicht mehr abbrechbar
@@ -56,7 +56,7 @@ Beim Auswählen neuer Klassen darauf achten, dass sich jede deutlich anders spie
 - Details: `docs/talentkatalog-0.2.md`, `docs/patch-0.2-plan.md`
 - Verschoben nach 0.3 (Beschluss 30.11.2026): Klassen-Meisterschaft, Verbündete mit Leben, 3. Talentseite
 
-### 0.3 – Klassen-Meisterschaft & Grundlagen für Steam (keine neue Klasse)
+### 0.3 – Klassen-Meisterschaft & Grundlagen für Steam (keine neue Klasse) – in Arbeit
 - **Klassen-Meisterschaft** mit Noten, Marken, Saisons, Abzeichen und Titeln (aus 0.2 verschoben; 3. Talentseite als Belohnung)
 - **Verbündete mit Leben:** Gegner greifen Diener/Bestien an – danach kommen die ursprünglichen Bestien-/Diener-Talente aus dem Katalog zurück
 - **Mehrsprachigkeit (Grundlage):** alle Spieltexte in Sprachdateien auslagern, Deutsch bleibt Standard

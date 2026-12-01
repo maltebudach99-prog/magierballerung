@@ -44,7 +44,7 @@
 
     unlockText(w) {
       if (!w.unlock) return '';
-      return `Besiege den Boss von „${this.data.byId[w.unlock.world].name}“ (Welle ${w.unlock.bestWave} schaffen).`;
+      return G.t('worlds.unlockHint', { world: this.data.byId[w.unlock.world].name, wave: w.unlock.bestWave });
     }
 
     // Nach jeder geschafften Welle: neu freigeschaltete Welten melden
@@ -102,6 +102,11 @@
 
     difficulty() {
       return this.current().difficulty;
+    }
+
+    // Wellen-Versatz der aktuellen Welt (Leben/Schaden der Gegner, Patch 0.3)
+    waveOffset() {
+      return this.current().waveOffset || 0;
     }
 
     rewards() {

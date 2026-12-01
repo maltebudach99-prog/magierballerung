@@ -18,7 +18,10 @@
 //                dotDamage, burn|poison|bleed + Damage/Duration/Stacks, slowDuration, slowStrength,
 //                stunDuration, pickupHeal, pickupRadius, minionDamage/Speed/Duration, beastDamage/Speed/
 //                AttackSpeed/CritDamage/Scale, extraBeast, companionDamage, soulDuration, soulHeal,
-//                noServants, markDuration, bleedLeech
+//                noServants, markDuration, bleedLeech,
+//                Leben der Verbündeten (0.3): minionHp, beastHp (Anteil), beastArmor (Anteil), beastRespawn
+//                (Sekunden, negativ = schneller), beastShare (Anteil deines Schadens, den die Bestie abfängt),
+//                beastThorns (Anteil Rückschaden), beastSoulBond (1 = Schaden/Heilung geteilt, Bestie fällt nicht)
 //   allyDamageMods [{ if, mult }] – Schaden der Verbündeten (if.allyKind, Zielbedingungen)
 //   abilityMods  [{ target, add?, mult? }] – target: Fähigkeits-id, '@basic', '@melee', '@projectile',
 //                '@type:<typ>', '@element:<element>', '@all'. add wie Meilensteine (auch onImpact, trail,
@@ -81,7 +84,7 @@
         ],
         [
           { id: 'wa_headsman', name: 'Henker', icon: '☠️', text: 'Hinrichtung wirkt 10 % früher (bei 10 % mehr Restleben).', abilityMods: [{ target: 'execute', add: { executeThreshold: 0.1 } }] },
-          { id: 'wa_bladeStorm', name: 'Klingensturm', icon: '🌪️', text: 'Wirbelwind zieht Gegner leicht zu dir heran.', abilityMods: [{ target: 'whirlwind', add: { pull: 120 } }] },
+          { id: 'wa_bladeStorm', name: 'Klingenwirbel', icon: '🌪️', text: 'Wirbelwind zieht Gegner leicht zu dir heran.', abilityMods: [{ target: 'whirlwind', add: { pull: 120 } }] },
           { id: 'wa_chainStrike', name: 'Kettenhieb', icon: '⚔️', text: 'Doppelschlag schlägt einmal mehr zu.', abilityMods: [{ target: 'doubleStrike', add: { hits: 1 } }] },
         ],
         [
@@ -142,7 +145,7 @@
         [
           { id: 'wp_steadfast', name: 'Unerschütterlich', icon: '🗿', text: 'Du bist immun gegen Verlangsamung.', stats: { slowImmune: 1 } },
           {
-            id: 'wp_shieldBash', name: 'Schildstoß', icon: '💥',
+            id: 'wp_shieldBash', name: 'Schildschlag', icon: '💥',
             text: 'Schildwall stößt Gegner um dich zurück und betäubt sie 1 s.',
             effects: [{ on: 'cast', if: { ability: 'shieldWall' }, do: { type: 'nova', radius: 150, damage: 20, knockback: 500, effects: { stun: { duration: 1 } }, color: '#6fa8ff' } }],
           },
@@ -608,7 +611,7 @@
       tiers: [
         [
           P('na_bond', 'Dunkle Bindung', '🔗', '+{v} % Dienerschaden', 3, stat('minionDamage', 0.03)),
-          P('na_bones', 'Zähe Knochen', '🦴', '+{v} % Dienerdauer', 4, stat('minionDuration', 0.04)),
+          P('na_bones', 'Zähe Knochen', '🦴', '+{v} % Dienerleben', 4, stat('minionHp', 0.04)),
         ],
         [
           {
@@ -630,8 +633,8 @@
         [
           {
             id: 'na_captain', name: 'Schattenhauptmann', icon: '🎖️',
-            text: 'Dein erster erweckter Diener wird ein Hauptmann: deutlich größer, doppelter Schaden, doppelte Dauer.',
-            effects: [{ on: 'servantRaised', do: { type: 'allyBuff', tag: 'captain', power: 2, lifeMult: 2, scale: 1.6 } }],
+            text: 'Dein erster erweckter Diener wird ein Hauptmann: doppelte Größe und dreifaches Leben.',
+            effects: [{ on: 'servantRaised', do: { type: 'allyBuff', tag: 'captain', hpMult: 3, scale: 2 } }],
           },
           {
             id: 'na_soulBond', name: 'Seelenband', icon: '💞',
@@ -795,11 +798,11 @@
       tiers: [
         [
           P('bp_bond', 'Starke Bande', '🤝', '+{v} % Bestienschaden', 3, stat('beastDamage', 0.03)),
-          P('bp_fur', 'Dickes Fell', '🐻', '+{v} % Bestientempo', 3, stat('beastSpeed', 0.03)),
+          P('bp_fur', 'Dickes Fell', '🐻', '+{v} % Bestienleben', 4, stat('beastHp', 0.04)),
         ],
         [
           { id: 'bp_leader', name: 'Rudelführer', icon: '🐾', text: 'Rudelruf ruft einen Wolf mehr.', abilityMods: [{ target: 'packCall', add: { count: 1 } }] },
-          { id: 'bp_loyal', name: 'Treuer Gefährte', icon: '🛡️', text: '−12 % erlittener Schaden, solange deine Bestie höchstens 300 px entfernt ist.', conditional: [{ if: { beastNear: 300 }, stats: { damageTaken: -0.12 } }] },
+          { id: 'bp_loyal', name: 'Treuer Gefährte', icon: '🛡️', text: 'Deine Bestie fängt 20 % des Schadens ab, den du erleidest.', stats: { beastShare: 0.2 } },
           {
             id: 'bp_instinct', name: 'Schutzinstinkt', icon: '⚡',
             text: 'Fällst du unter 40 % Leben, eilt deine Bestie zu dir und betäubt Gegner um dich 1 s (20 s Abklingzeit).',
@@ -813,16 +816,15 @@
         [
           {
             id: 'bp_warBeast', name: 'Kriegsbestie', icon: '⚔️',
-            text: 'Deine Bestie verursacht 20 % mehr Schaden, und ihre Bisse verlangsamen 1 s um 30 %.',
-            stats: { beastDamage: 0.2 },
-            effects: [{ on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'status', effects: { slow: { factor: 0.7, duration: 1 } } } }],
+            text: 'Deine Bestie trägt Rüstungsteile: +30 % Rüstung.',
+            stats: { beastArmor: 0.3 },
           },
-          { id: 'bp_return', name: 'Wiederkehr', icon: '🔁', text: '„Fass!“: −2 s Abklingzeit und doppelter Aufprallradius.', abilityMods: [{ target: 'sicEm', add: { cooldown: -2 }, mult: { radius: 1 } }] },
+          { id: 'bp_return', name: 'Wiederkehr', icon: '🔁', text: 'Fällt deine Bestie, kehrt sie nach 3 statt 10 s zurück.', stats: { beastRespawn: -7 } },
           { id: 'bp_twin', name: 'Zwillingsbestie', icon: '🐺', text: 'Eine zweite, kleinere Bestie kämpft an deiner Seite. Dafür verursachen beide 30 % weniger Schaden.', stats: { extraBeast: 1, beastDamage: -0.3 } },
         ],
         [
           P('bp_bite', 'Brutale Bisse', '🦷', '+{v} % Krit-Schaden der Bestie', 4, stat('beastCritDamage', 0.04)),
-          P('bp_primal', 'Urkraft', '💪', '+{v} % Bestienschaden', 3, stat('beastDamage', 0.03)),
+          P('bp_primal', 'Urkraft', '💪', '+{v} % Bestienleben', 3, stat('beastHp', 0.03)),
         ],
         [
           {
@@ -832,11 +834,8 @@
           },
           {
             id: 'bp_soulBond', name: 'Seelenbund', icon: '💞',
-            text: 'Deine Bestie teilt ihre Kraft mit dir: 3 % ihres Schadens heilen dich, und jeder ihrer Kills heilt dich um 1 %.',
-            effects: [
-              { on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'heal', ofHit: 0.03 } },
-              { on: 'allyKill', if: { allyKind: 'beast' }, do: { type: 'heal', fraction: 0.01 } },
-            ],
+            text: 'Du und deine Bestie teilt Schaden und Heilung je zur Hälfte. Sie fällt nicht, solange du lebst.',
+            stats: { beastSoulBond: 1 },
           },
           {
             id: 'bp_packStorm', name: 'Rudelsturm', icon: '🌪️',
@@ -924,7 +923,7 @@
         ],
         [
           { id: 'bu_wildBlood', name: 'Wildes Blut', icon: '😤', text: 'Unter 50 % Leben greifen du und deine Bestie 15 % schneller an.', conditional: [{ if: { hpBelow: 0.5 }, stats: { attackSpeed: 0.15, beastAttackSpeed: 0.15 } }] },
-          { id: 'bu_thornFur', name: 'Dornenfell', icon: '🌵', text: 'Bisse deiner Bestie verursachen Blutung (8/s für 3 s).', effects: [{ on: 'allyHit', if: { allyKind: 'beast' }, do: { type: 'status', effects: { bleed: { dps: 8, duration: 3 } } } }] },
+          { id: 'bu_thornFur', name: 'Dornenfell', icon: '🌵', text: 'Deine Bestie wirft 20 % des erlittenen Schadens auf den Angreifer zurück.', stats: { beastThorns: 0.2 } },
           { id: 'bu_instinct', name: 'Instinkt', icon: '⚡', text: '„Fass!“: −20 % Abklingzeit.', abilityMods: [{ target: 'sicEm', mult: { cooldown: -0.2 } }] },
         ],
         [
@@ -936,7 +935,7 @@
           {
             id: 'bu_callWild', name: 'Ruf der Wildnis', icon: '🌲',
             text: 'Besiegte Gegner (keine Bosse) schließen sich dir mit 5 % Chance für 10 s als Verbündete an.',
-            effects: [{ on: 'enemyDeath', if: { notCategories: ['boss', 'miniboss'], chance: 0.05 }, do: { type: 'raiseFrom', duration: 10 } }],
+            effects: [{ on: 'enemyDeath', if: { notCategories: ['boss', 'miniboss'], chance: 0.05 }, do: { type: 'raiseFrom', duration: 10, look: 'wild' } }],
           },
           { id: 'bu_bloodMoon', name: 'Blutmond', icon: '🌕', text: 'Blutungen von dir und deinen Verbündeten stapeln sich bis 3-mal und heilen dich um 30 % ihres Schadens.', stats: { bleedStacks: 3, bleedLeech: 0.3 } },
         ],
@@ -968,7 +967,7 @@
   G.talentData = deepFreeze({
     points: { perLevels: 3, maxFromLevel: 24, max: 30, bossIds: ['forestSpirit', 'demonDragon', 'frostGiant', 'boneKing', 'crystalWarden', 'mimoGuardian'] },
     tiers,
-    pages: 2, // Talentseiten pro Klasse (weitere Seiten später z. B. über die Klassen-Meisterschaft)
+    pages: 3, // Talentseiten pro Klasse; die 3. Seite gibt es im Marken-Laden der Klassen-Meisterschaft (talents.pageLock)
     byClass,
     byId,
   });

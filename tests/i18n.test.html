@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Mehrsprachigkeit</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Mehrsprachigkeit (G.t)</h1>
+  <div id="summary">läuft …</div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/lang/de.js"></script>
+  <script src="../js/core/i18n.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    const results = [];
+    async function test(name, fn) {
+      try { const note = await fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    const de = G.langData.de;
+
+    await test('de.js: alle Werte sind nicht leere Texte bzw. { one, other }', () => {
+      const keys = Object.keys(de);
+      assert(keys.length > 50, 'zu wenige Schlüssel: ' + keys.length);
+      for (const k of keys) {
+        assert(/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/.test(k), `Schlüssel „${k}“ hat nicht die Form bereich.name`);
+        const v = de[k];
+        if (typeof v === 'object') {
+          assert(v && typeof v.one === 'string' && v.one && typeof v.other === 'string' && v.other, `Mehrzahl „${k}“ unvollständig`);
+        } else {
+          assert(typeof v === 'string' && v.trim().length > 0, `„${k}“ ist leer`);
+          assert(!v.includes('⟦'), `„${k}“ enthält ⟦`);
+        }
+      }
+      return `${keys.length} Schlüssel`;
+    });
+
+    await test('G.t: Text, Platzhalter, Mehrzahl, fehlender Platzhalter bleibt sichtbar', () => {
+      assert(G.t('msg.noMana') === 'Kein Mana!', 'einfacher Text');
+      assert(G.t('hud.hp', { hp: 42, max: 100 }) === 'Leben 42 / 100', 'Platzhalter: ' + G.t('hud.hp', { hp: 42, max: 100 }));
+      assert(G.t('hud.talentPoints', { count: 1 }) === '1 Talentpunkt frei – [K] Talente', 'Einzahl');
+      assert(G.t('hud.talentPoints', { count: 3 }) === '3 Talentpunkte frei – [K] Talente', 'Mehrzahl');
+      assert(G.t('hud.hp', { hp: 5 }) === 'Leben 5 / {max}', 'fehlender Platzhalter');
+      assert(G.t('wave.title', { wave: 0 }) === 'Welle 0', 'Wert 0');
+    });
+
+    await test('Texte wortgleich zu 0.2 (Beispiele mit ä/ö/ü/ß)', () => {
+      const lvl = G.t('banner.levelUpSub', { hp: 5, damage: 4 }) + G.t('banner.levelUpTalents', { count: 2 });
+      assert(lvl === '+5 % Leben, +4 % Schaden, +2 Talentpunkte', lvl);
+      assert(G.t('wave.remaining', { count: 7 }) === 'Gegner übrig: 7');
+      assert(G.t('defeat.text', { wave: 12, best: 15 }) === 'Du bist in Welle 12 gefallen. Höchste geschaffte Welle: 15.');
+      assert(G.t('hud.glueglue', { amount: 300 }) === '300 Glüglü');
+      assert(G.t('msg.tooManyAllies') === 'Zu viele Verbündete gleichzeitig');
+      assert(G.t('banner.prestigeTitleSub', { title: 'Held' }) === '„Held“');
+    });
+
+    await test('Fehlender Schlüssel: ⟦schlüssel⟧ und vermerkt', () => {
+      assert(G.t('gibt.esNicht') === '⟦gibt.esNicht⟧');
+      assert(G.i18n.missing.has('gibt.esNicht') && !G.i18n.has('gibt.esNicht'));
+      G.i18n.missing.delete('gibt.esNicht');
+    });
+
+    await test('Andere Sprache fällt auf Deutsch zurück, Deutsch bleibt Standard', () => {
+      assert(G.i18n.lang === 'de' && G.i18n.FALLBACK === 'de', 'Standard nicht Deutsch');
+      assert(!G.i18n.setLang('zz') && G.i18n.lang === 'de', 'unbekannte Sprache übernommen');
+      G.langData.xx = { 'msg.noMana': 'No mana!', 'hud.talentPoints': { one: '{count} point', other: '{count} points' } };
+      try {
+        assert(G.i18n.setLang('xx') && G.i18n.lang === 'xx');
+        assert(G.t('msg.noMana') === 'No mana!', 'übersetzter Text');
+        assert(G.t('hud.talentPoints', { count: 2 }) === '2 points', 'Mehrzahl in anderer Sprache');
+        assert(G.t('msg.dodged') === 'Ausgewichen!', 'kein Rückfall auf Deutsch');
+        assert(G.t('gibt.esNicht') === '⟦gibt.esNicht⟧', 'fehlt überall');
+      } finally {
+        G.i18n.setLang('de');
+        delete G.langData.xx;
+        G.i18n.missing.delete('gibt.esNicht');
+      }
+      assert(G.t('msg.noMana') === 'Kein Mana!');
+    });
+
+    await test('Jeder im Spiel verwendete Schlüssel existiert in de.js', async () => {
+      let html;
+      try {
+        html = await (await fetch('../index.html')).text();
+      } catch (e) {
+        return 'übersprungen – der Browser erlaubt per Doppelklick keinen Dateizugriff (headless mit --allow-file-access-from-files testen)';
+      }
+      // i18n.js selbst nicht (enthält nur Beispiele in Kommentaren)
+      const files = [...html.matchAll(/<script src="([^"]+\.js)"/g)].map((m) => m[1]).filter((f) => f !== 'js/core/i18n.js');
+      assert(files.length > 50, 'Skriptliste nicht gefunden');
+      const used = new Map();
+      const dynamic = [];
+      for (const f of files) {
+        const src = await (await fetch('../' + f)).text();
+        for (const m of src.matchAll(/G\.t\(\s*(['"])([^'"]+)\1/g)) {
+          if (!used.has(m[2])) used.set(m[2], f);
+        }
+        for (const m of src.matchAll(/G\.t\(\s*(?!['"])([^)\s]{0,30})/g)) dynamic.push(`${f}: G.t(${m[1]}`);
+      }
+      // Feste Texte in index.html (data-i18n, data-i18n-title, -aria, -placeholder)
+      for (const m of html.matchAll(/data-i18n(?:-title|-aria|-placeholder)?="([^"]+)"/g)) {
+        if (!used.has(m[1])) used.set(m[1], 'index.html');
+      }
+      assert(dynamic.length === 0, 'Schlüssel nicht als fester Text (nicht prüfbar): ' + dynamic.join(' | '));
+      const missing = [...used].filter(([k]) => de[k] === undefined).map(([k, f]) => `${k} (${f})`);
+      assert(missing.length === 0, 'fehlen in de.js: ' + missing.join(', '));
+      const unused = Object.keys(de).filter((k) => !used.has(k));
+      assert(unused.length === 0, 'in de.js, aber nirgends verwendet: ' + unused.join(', '));
+      return `${used.size} Schlüssel in ${new Set(used.values()).size} Dateien`;
+    });
+
+    await test('index.html: Texte wortgleich zu de.js, kein sichtbarer Text ohne Schlüssel', async () => {
+      let html;
+      try {
+        html = await (await fetch('../index.html')).text();
+      } catch (e) {
+        return 'übersprungen – kein Dateizugriff';
+      }
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const diffs = [];
+      for (const el of doc.querySelectorAll('[data-i18n]')) {
+        if (el.children.length) diffs.push(`${el.dataset.i18n}: Element enthält weitere Elemente`);
+        else if (el.textContent.trim() !== G.t(el.dataset.i18n)) diffs.push(`${el.dataset.i18n}: „${el.textContent.trim()}“`);
+      }
+      const attrs = [['i18nTitle', 'title'], ['i18nAria', 'aria-label'], ['i18nPlaceholder', 'placeholder']];
+      for (const [ds, attr] of attrs) {
+        const sel = '[data-' + ds.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']';
+        for (const el of doc.querySelectorAll(sel)) {
+          if (el.getAttribute(attr) !== G.t(el.dataset[ds])) diffs.push(`${el.dataset[ds]} (${attr}): „${el.getAttribute(attr)}“`);
+        }
+      }
+      assert(diffs.length === 0, 'HTML weicht von de.js ab: ' + diffs.join(' | '));
+      // Sichtbare Texte ohne Schlüssel finden (translate="no" = absichtlich nicht übersetzt, z. B. Tastennamen)
+      const words = /[A-Za-zÄÖÜäöüß]{2,}/;
+      const loose = [];
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const p = n.parentElement;
+        if (!words.test(n.textContent) || p.closest('script, [translate="no"]')) continue;
+        if (!p.closest('[data-i18n]')) loose.push(n.textContent.trim().slice(0, 40));
+      }
+      for (const el of doc.body.querySelectorAll('[title], [aria-label], [placeholder]')) {
+        if (el.closest('[translate="no"]')) continue;
+        for (const [ds, attr] of attrs) {
+          if (el.hasAttribute(attr) && words.test(el.getAttribute(attr)) && !el.dataset[ds]) loose.push(`${attr}="${el.getAttribute(attr)}"`);
+        }
+      }
+      assert(loose.length === 0, 'Ohne data-i18n: ' + loose.join(' | '));
+      return `${doc.querySelectorAll('[data-i18n],[data-i18n-title],[data-i18n-aria]').length} Elemente`;
+    });
+
+    await test('G.i18n.apply setzt Texte und Attribute aus de.js', () => {
+      const box = document.createElement('div');
+      box.innerHTML = '<p data-i18n="pause.title">alt</p><button data-i18n-title="inv.close" data-i18n-aria="hudButton.menu" title="x">✕</button>';
+      G.i18n.apply(box);
+      assert(box.querySelector('p').textContent === 'Pause', 'Text');
+      const b = box.querySelector('button');
+      assert(b.title === 'Schließen (I / Esc)' && b.getAttribute('aria-label') === 'Menü' && b.textContent === '✕', 'Attribute');
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  })();
+  </script>
+</body>
+</html>

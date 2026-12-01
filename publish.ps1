@@ -21,7 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = 'maltebudach99-prog/magierballerung'
 $liveBranch = 'main'
-$devBranch = 'patch/0.2'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
+$devBranch = 'patch/0.3'   # aktueller Arbeitsbranch (bei jedem neuen Patch anpassen)
 $gh = 'C:\Program Files\GitHub CLI\gh.exe'
 if (-not (Test-Path $gh)) { $gh = 'gh' }
 $root = $PSScriptRoot
@@ -29,7 +29,7 @@ $tmp = Join-Path $env:TEMP 'magierballerung-publish'
 New-Item -ItemType Directory -Force $tmp | Out-Null
 
 # Nicht hochladen: lokale Hilfsdateien
-$skipDirs = @('.claude', '.git', '.vscode', '.idea', 'node_modules')
+$skipDirs = @('.claude', '.git', '.vscode', '.idea', 'node_modules', 'Ausgaben') # Ausgaben/ = lokale Arbeitsnotizen, nie hochladen
 $skipFiles = @('Magierballerung', 'Thumbs.db', 'desktop.ini', '.DS_Store')
 
 function Invoke-Gh([string]$method, [string]$path, $body, [switch]$AllowFail) {

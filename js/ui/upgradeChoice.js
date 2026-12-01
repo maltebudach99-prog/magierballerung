@@ -56,7 +56,7 @@
         text.textContent = u.text;
         const stack = document.createElement('small');
         stack.className = 'muted';
-        stack.textContent = `Gewählt: ${this.upgrades.stackCount(id)} / ${u.maxStacks} · Taste ${i + 1}`;
+        stack.textContent = G.t('upgrade.stacks', { count: this.upgrades.stackCount(id), max: u.maxStacks, key: i + 1 });
         btn.append(icon, name, text, stack);
         btn.addEventListener('click', () => this.choose(id));
         this.cards.appendChild(btn);

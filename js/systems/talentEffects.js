@@ -12,7 +12,8 @@
 // do: status | nova | explode | projectile | zone | trail | trap | statusAll | spreadStatus | clearStatus | mark
 //     | heal | mana | shield (stack: aufladend) | buff | removeBuff | extendBuff | reduceCooldowns | empower
 //     | recast | conjure | meter | damage (ein Ziel) | block | revive | undying | invisible | invulnerable | text
-//     | allyBuff (einzelner Verbündeter: power, lifeMult, scale, tag) | raiseFrom | souls | beastCommand | beastRecall
+//     | allyBuff (einzelner Verbündeter: power, lifeMult, hpMult, scale, tag) | raiseFrom (look: 'shadow' | 'wild')
+//     | souls | beastCommand | beastRecall
 // allyDamageMods [{ if, mult }]: Schaden von Verbündeten (if.allyKind, Zielbedingungen)
 // every + offset: „jeder N-te“ mit Versatz (mehrere Effekte wechseln sich ab); if zusätzlich: hurtWithin, killWithin
 // Dazu: stacks (Stapel am Spieler), meters (Ladeanzeigen), auras (Dauer-Flächen), conditional (laufende Werte),
@@ -969,6 +970,7 @@
             s.tag = a.tag;
           }
           if (a.power) s.power *= a.power;
+          if (a.hpMult) s.hpMult *= a.hpMult; // Leben (Anteil bleibt gleich, Maximum wächst)
           if (a.lifeMult && s.life !== Infinity) {
             s.life *= a.lifeMult;
             s.maxLife *= a.lifeMult;
@@ -981,7 +983,7 @@
         }
         case 'raiseFrom':
           // besiegten Gegner sofort als Diener erwecken
-          if (this.summons && c.target && !c.target.alive) this.summons.raiseFrom(c.target, a.duration || 15, a.power || 1);
+          if (this.summons && c.target && !c.target.alive) this.summons.raiseFrom(c.target, a.duration || 15, a.power || 1, a.look);
           break;
         case 'souls':
           if (this.summons && c.target) this.summons.addSouls(c.target, a.count || 1);

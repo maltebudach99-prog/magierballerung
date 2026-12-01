@@ -12,7 +12,11 @@
     return String(Math.round(v * 100) / 100).replace('.', ',');
   }
 
-  const RARITY_NAMES = { epic: 'episches Item', legendary: 'legendäres Item', mimo: 'MIMO-Item' };
+  const RARITY_NAMES = {
+    epic: () => G.t('worlds.rewardEpic'),
+    legendary: () => G.t('worlds.rewardLegendary'),
+    mimo: () => G.t('worlds.rewardMimo'),
+  };
 
   class WorldMenu {
     // onSwitch(worldId): Welt wechseln (main.js räumt auf und startet die Welle neu)
@@ -70,9 +74,9 @@
     async _enter(id) {
       if (this.waves.state === 'active') {
         const ok = await G.confirmDialog({
-          title: 'Welt wechseln?',
-          text: 'Die laufende Welle wird abgebrochen. Der Fortschritt beider Welten bleibt erhalten.',
-          confirmLabel: 'Wechseln',
+          title: G.t('worlds.switchTitle'),
+          text: G.t('worlds.switchText'),
+          confirmLabel: G.t('worlds.switchConfirm'),
           danger: false,
         });
         if (!ok) return;
@@ -99,19 +103,19 @@
           `<div class="world-card ${unlocked ? '' : 'locked'} ${current ? 'current' : ''} world-${w.id}">` +
             `<div class="world-preview" style="${preview}"><span class="world-icon">${w.icon}</span>${unlocked ? '' : '<span class="world-lock">🔒</span>'}</div>` +
             `<div class="world-body">` +
-              `<h2>${esc(w.name)}${current ? ' <span class="world-here">Hier bist du</span>' : ''}</h2>` +
+              `<h2>${esc(w.name)}${current ? ` <span class="world-here">${G.t('worlds.here')}</span>` : ''}</h2>` +
               `<p class="muted">${esc(w.description)}</p>` +
               `<div class="world-facts">` +
-                `<div><span>Schwierigkeit</span><strong>Leben ×${n(w.difficulty.hp)} · Schaden ×${n(w.difficulty.damage)}</strong></div>` +
-                `<div><span>Belohnungen</span><strong>×${n(r.multiplier)} XP & Glüglü · +${r.itemLevelBonus} Item-Stufe${r.rarityBoost ? ` · +${Math.round(r.rarityBoost * 100)} % bessere Items` : ''}</strong></div>` +
-                `<div><span>Boss (Welle 10, 20 …)</span><strong>${esc(G.enemies[w.boss].name)}${bossDone ? ' ✔' : ''}</strong></div>` +
-                `<div><span>Erstsieg</span><strong class="${bossDone ? 'done' : ''}">+${first.glueglue.toLocaleString('de-DE')} Glüglü + ${RARITY_NAMES[first.item]}${bossDone ? ' (erhalten)' : ''}</strong></div>` +
-                `<div><span>Monster</span><strong class="world-monsters">${esc(monsters.slice(0, 7).join(', '))}${monsters.length > 7 ? ` und ${monsters.length - 7} weitere` : ''}</strong></div>` +
+                `<div><span>${G.t('worlds.difficulty')}</span><strong>${G.t('worlds.difficultyValue', { hp: n(w.difficulty.hp), damage: n(w.difficulty.damage) })}</strong></div>` +
+                `<div><span>${G.t('worlds.rewards')}</span><strong>${G.t('worlds.rewardsValue', { mult: n(r.multiplier), ilvl: r.itemLevelBonus })}${r.rarityBoost ? G.t('worlds.rewardsRarity', { percent: Math.round(r.rarityBoost * 100) }) : ''}</strong></div>` +
+                `<div><span>${G.t('worlds.boss')}</span><strong>${esc(G.enemies[w.boss].name)}${bossDone ? ' ✔' : ''}</strong></div>` +
+                `<div><span>${G.t('worlds.firstWin')}</span><strong class="${bossDone ? 'done' : ''}">${G.t('worlds.firstWinValue', { glueglue: first.glueglue.toLocaleString('de-DE'), item: RARITY_NAMES[first.item]() })}${bossDone ? G.t('worlds.received') : ''}</strong></div>` +
+                `<div><span>${G.t('worlds.monsters')}</span><strong class="world-monsters">${esc(monsters.slice(0, 7).join(', '))}${monsters.length > 7 ? G.t('worlds.moreMonsters', { count: monsters.length - 7 }) : ''}</strong></div>` +
               `</div>` +
               (unlocked
-                ? `<div class="world-progress">Beste Welle: <strong>${best}</strong> · Nächste Welle: <strong>${wave}</strong></div>`
+                ? `<div class="world-progress">${G.t('worlds.progress', { best: `<strong>${best}</strong>`, wave: `<strong>${wave}</strong>` })}</div>`
                 : `<div class="world-unlock">🔒 ${esc(ws.unlockText(w))}</div>`) +
-              `<button type="button" data-enter="${w.id}" ${!unlocked || current ? 'disabled' : ''}>${current ? 'Aktuelle Welt' : unlocked ? 'Betreten' : 'Gesperrt'}</button>` +
+              `<button type="button" data-enter="${w.id}" ${!unlocked || current ? 'disabled' : ''}>${current ? G.t('worlds.current') : unlocked ? G.t('worlds.enter') : G.t('worlds.locked')}</button>` +
             `</div>` +
           `</div>`
         );

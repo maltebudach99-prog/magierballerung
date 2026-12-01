@@ -14,6 +14,8 @@
   <ul id="results"></ul>
 
   <script src="../js/data/config.js"></script>
+  <script src="../js/data/lang/de.js"></script>
+  <script src="../js/core/i18n.js"></script>
   <script src="../js/data/classes.js"></script>
   <script src="../js/data/enemies.js"></script>
   <script src="../js/data/progression.js"></script>
@@ -65,7 +67,8 @@
       'manaCost', 'manaRegen', 'mana', 'manaShield', 'lifesteal', 'hpRegen', 'healingReceived', 'damageTaken', 'slowImmune',
       'abilityDamage', 'explosionDamage', 'trapDamage', 'dotDamage', 'slowDuration', 'slowStrength', 'stunDuration', 'poisonImmune', 'poisonSlow',
       'soulDuration', 'soulHeal', 'noServants', 'markDuration', 'extraBeast', 'beastAttackSpeed', 'beastCritDamage', 'beastScale', 'bleedLeech',
-      'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage']
+      'pickupHeal', 'pickupRadius', 'minionDamage', 'minionSpeed', 'minionDuration', 'beastDamage', 'beastSpeed', 'companionDamage',
+      'minionHp', 'beastHp', 'beastArmor', 'beastRespawn', 'beastShare', 'beastThorns', 'beastSoulBond']
       .concat(['burn', 'poison', 'bleed'].flatMap((k) => [k + 'Damage', k + 'Duration', k + 'Stacks']))
       .concat(ELEMENTS.map((e) => e + 'Damage'));
     const TRIGGERS = G.talentTriggers;
@@ -297,7 +300,15 @@
       near(p.getDamageMultiplier(), s0.dmg, 1e-9, 'Schaden nach Zurücksetzen');
     });
 
-    test('Fähigkeitsänderungen: Kettenhieb, Henker, Klingensturm, Lange Klinge (inkl. Normalangriff)', () => {
+    test('Namen „Klingensturm“ und „Schildstoß“ sind für spätere Klassen frei (Krieger: Klingenwirbel, Schildschlag)', () => {
+      const names = Object.values(TD.byId).map((e) => e.talent.name);
+      assert(!names.includes('Klingensturm') && !names.includes('Schildstoß'), 'alter Name noch vergeben');
+      assert(TD.byId.wa_bladeStorm.talent.name === 'Klingenwirbel' && TD.byId.wp_shieldBash.talent.name === 'Schildschlag', 'neue Namen');
+      const all = new Set();
+      for (const n of names) { assert(!all.has(n), 'doppelter Talentname ' + n); all.add(n); }
+    });
+
+    test('Fähigkeitsänderungen: Kettenhieb, Henker, Klingenwirbel, Lange Klinge (inkl. Normalangriff)', () => {
       const env = makeEnv('warrior', 90, true);
       const T = env.talents;
       const st = env.skillTree;
@@ -316,7 +327,7 @@
       near(st.getBasicAttack().range, range0 * (1 + 5 * per), 1e-9, 'Normalangriff-Reichweite');
       near(st.getAbilityStats('heavySlash').range, slash0 * (1 + 5 * per), 1e-9, 'Schwerthieb-Reichweite');
       assert(T.add('wa_headsman') && Math.abs(st.getAbilityStats('execute').executeThreshold - (exec0 + 0.1)) < 1e-9, 'Henker');
-      assert(T.switchTo('wa_bladeStorm') && st.getAbilityStats('whirlwind').pull > 0 && st.getAbilityStats('execute').executeThreshold === exec0, 'Klingensturm');
+      assert(T.switchTo('wa_bladeStorm') && st.getAbilityStats('whirlwind').pull > 0 && st.getAbilityStats('execute').executeThreshold === exec0, 'Klingenwirbel');
       assert(G.abilityData.byId.doubleStrike.params.hits === 2, 'Grunddaten verändert!');
     });
 

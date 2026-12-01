@@ -18,6 +18,7 @@
 
   <script src="fixtures/save-v0.0.js"></script>
   <script src="fixtures/save-v0.1.js"></script>
+  <script src="fixtures/save-v0.2.js"></script>
   <script>
   (async () => {
     'use strict';
@@ -133,6 +134,42 @@
       const expected = T.pointsFromLevel(g.progression.level) + 1; // Waldgeist besiegt = 1 Bonuspunkt
       assert(T.totalPoints() === expected && T.availablePoints() === expected, `Talentpunkte ${T.availablePoints()} / ${T.totalPoints()} statt ${expected}`);
       return `Schattenruf ${t.rank('shadowCall')}, Herrscherhand ${t.rank('rulersHand')}, ${expected} Talentpunkte`;
+    });
+
+    // ----- Spielstand aus Version 0.2 (Bestienzähmer mit Talenten auf zwei Seiten) -----
+    await test('Spielstand aus Version 0.2 lässt sich importieren (Fortschritt, Talente, Items, Meisterschaft leer)', () => {
+      assert(typeof window.SAVE_V0_2 === 'string' && window.SAVE_V0_2.length > 100, 'Prüfdatei fehlt');
+      const info = g.saveManager.inspectImport(window.SAVE_V0_2);
+      assert(info.fromVersion === 12 && info.summary && info.summary.classId === 'beastmaster', 'Vorschau ' + JSON.stringify(info.summary));
+      g.saveManager.importInspected(info);
+      assert(g.player.classId === 'beastmaster', 'Klasse ' + g.player.classId);
+      assert(g.progression.level >= 30 && g.progression.glueglue >= 12345 && g.waves.wave === 18,
+        `Fortschritt: Stufe ${g.progression.level}, Glüglü ${g.progression.glueglue}, Welle ${g.waves.wave}`);
+      assert(g.stats.playerName === 'Rudelheld', 'Name ' + g.stats.playerName);
+      const T = g.talents;
+      const pages = T.pages();
+      assert(pages.length >= 3 && T.activePageIndex() === 0, 'Seiten');
+      assert(pages[0].points.bp_fur === 5 && pages[0].points.bp_loyal === 1 && pages[0].points.bp_alpha === 5, 'Seite 1: ' + JSON.stringify(pages[0].points));
+      assert(pages[1].points.bp_bond === 3, 'Seite 2: ' + JSON.stringify(pages[1].points));
+      const leg = g.inventory.get(window.SAVE_V0_2_ITEMS.legendary);
+      const mimo = g.inventory.get(window.SAVE_V0_2_ITEMS.mimo);
+      assert(leg && leg.rarity === 'legendary' && mimo && mimo.rarity === 'mimo', 'Legendär/MIMO verloren');
+      assert(g.inventory.isEquipped(leg.id), 'legendäres Item nicht mehr angelegt');
+      assert(Object.keys(g.mastery.classes).length === 0 && !g.mastery.run && !g.mastery.thirdPage, 'Meisterschaft nicht leer');
+      assert(!T.isPageUnlocked(2), '3. Talentseite ohne Kauf offen');
+    });
+
+    await test('0.2-Stand als .mbsave exportieren und wieder importieren: gleicher Stand, Legendär/MIMO bleiben', () => {
+      const code = g.saveManager.exportString();
+      assert(code.startsWith(W.G.SaveFormat.MBSAVE_PREFIX), 'kein .mbsave-Format');
+      const level = g.progression.level;
+      g.progression.glueglue = 1;
+      g.saveManager.importString(code);
+      assert(g.progression.level === level && g.progression.glueglue >= 12345, 'Rundreise');
+      assert(g.inventory.get(window.SAVE_V0_2_ITEMS.mimo) && g.inventory.get(window.SAVE_V0_2_ITEMS.legendary), 'Legendär/MIMO verloren');
+      // Der Stand vor dem Import liegt als Sicherung bereit
+      assert(g.saveManager.hasBackup(), 'keine Sicherung');
+      assert(errors.length === 0, 'Fehler: ' + errors.join(' | '));
     });
 
     // Eigenen Spielstand wiederherstellen; das Test-Spiel darf danach nicht mehr speichern

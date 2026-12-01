@@ -119,9 +119,9 @@
     // null = darf ausgerüstet werden, sonst Begründung
     equipError(item, slot) {
       const s = this.data.slots[slot];
-      if (!s || s.accepts !== item.type) return 'Passt nicht in diesen Platz.';
+      if (!s || s.accepts !== item.type) return G.t('error.wrongSlot');
       const classId = this.classIdProvider();
-      if (item.classId && item.classId !== classId) return `Nur für ${G.classes[item.classId].name}.`;
+      if (item.classId && item.classId !== classId) return G.t('error.classOnly', { name: G.classes[item.classId].name });
       return null;
     }
 

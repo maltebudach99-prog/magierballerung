@@ -36,14 +36,19 @@
 
     // ---------- Formeln (rein, testbar) ----------
 
+    // Leben/Schaden rechnen mit dem Wellen-Versatz der Welt (waveOffset), Belohnungen mit der echten Welle.
+    // damageMult = Standardgegner (× normalDamageFactor), bossDamageMult = Bosse/Mini-Bosse (ohne diesen Faktor).
     scalingFor(wave) {
       const s = this.cfg.scaling;
       const w = wave - 1;
+      const e = w + (this.worlds ? this.worlds.waveOffset() : 0);
+      const enemyDamage = (1 + s.damagePerWave * e) * (G.balance ? G.balance.enemyDamage : 1);
       const scaling = {
-        hpMult: (1 + s.hpPerWave * w) * (G.balance ? G.balance.enemyHp : 1), // globaler Faktor: js/data/balance.js
-        damageMult: (1 + s.damagePerWave * w) * (G.balance ? G.balance.enemyDamage : 1),
+        hpMult: (1 + s.hpPerWave * e) * (G.balance ? G.balance.enemyHp : 1), // globaler Faktor: js/data/balance.js
+        damageMult: enemyDamage * (s.normalDamageFactor || 1),
+        bossDamageMult: enemyDamage,
         rewardMult: 1 + s.rewardPerWave * w,
-        bossHpMult: (1 + s.bossHpPerWave * w) * (G.balance ? G.balance.enemyHp : 1),
+        bossHpMult: (1 + s.bossHpPerWave * e) * (G.balance ? G.balance.enemyHp : 1),
         itemLevel: wave, // Gegenstandsstufe der Drops
         rarityBoost: 0,  // bessere Item-Seltenheit (Welt-Belohnung)
       };
@@ -53,6 +58,7 @@
         scaling.hpMult *= diff.hp;
         scaling.bossHpMult *= diff.hp;
         scaling.damageMult *= diff.damage;
+        scaling.bossDamageMult *= diff.damage;
         scaling.rewardMult *= rew.multiplier;
         scaling.itemLevel += rew.itemLevelBonus;
         scaling.rarityBoost = rew.rarityBoost;

@@ -47,6 +47,7 @@
       this.equipment = null;       // Inventar: totals() mit Werten und passiven Effekten der Ausrüstung
       this.companion = null;       // Begleiter: damageMult(), moveSpeedMult(), critChanceAdd(), armorAdd()
       this.prestige = null;        // Prestige-Boni: damageMult(), hpMult(), moveSpeedMult(), critChanceAdd(), cooldownMult()
+      this.mastery = null;         // Klassen-Meisterschaft: damageMult(), hpMult()
       this.talents = null;         // Talente: stat(name) – damage, attackSpeed, critChance, critDamage, armor, hp, …
       this.talentFx = null;        // Talent-Kampfwirkung: beforeDamaged(betrag) → true = abgewehrt
       this.onPassive = null;       // (text) => void, Hinweis bei ausgelösten passiven Effekten
@@ -106,6 +107,7 @@
       }
       if (this.companion) m *= this.companion.damageMult();
       if (this.prestige) m *= this.prestige.damageMult();
+      if (this.mastery) m *= this.mastery.damageMult(); // Klassen-Meisterschaft (höchstens +5 % Boni je Klasse)
       if (this.talents) m *= 1 + this.talents.stat('damage');
       if (G.balance) m *= G.balance.playerDamage; // globaler Balance-Faktor (js/data/balance.js)
       return m * this.buffs.damageMult;
@@ -241,7 +243,7 @@
     }
 
     _computeMaxHp() {
-      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
+      const mult = (this.bonusSource ? this.bonusSource.hpMultiplier() : 1) * (this.prestige ? this.prestige.hpMult() : 1) * (this.mastery ? this.mastery.hpMult() : 1) * (1 + this._talent('hp')) * (G.balance ? G.balance.playerHp : 1);
       const g = this._gear();
       return Math.round(this.classDef.stats.maxHp * mult) + (this.upgrades ? this.upgrades.hpFlat() : 0) + (g ? Math.round(g.hp) : 0);
     }
@@ -272,12 +274,12 @@
       const P = G.itemData ? G.itemData.passives : null;
       // Passive Effekte der Ausrüstung (MIMO)
       if (this.hasPassive('phase') && Math.random() < P.phase.dodge) {
-        if (this.onPassive) this.onPassive('Ausgewichen!', 'phase');
+        if (this.onPassive) this.onPassive(G.t('msg.dodged'), 'phase');
         return 0;
       }
       if (this.hasPassive('cosmicShield') && this.shieldCooldown <= 0) {
         this.shieldCooldown = P.cosmicShield.cooldown;
-        if (this.onPassive) this.onPassive('Abgewehrt!', 'cosmicShield');
+        if (this.onPassive) this.onPassive(G.t('msg.blocked'), 'cosmicShield');
         return 0;
       }
       if (this.talentFx && this.talentFx.beforeDamaged(amount)) return 0; // z. B. Talent „Parade“
@@ -295,6 +297,8 @@
         this.shield -= absorbed;
         dealt -= absorbed;
       }
+      // Talente „Treuer Gefährte“/„Seelenbund“: die Bestie fängt einen Teil ab (Patch 0.3)
+      if (this.allies && dealt > 0) dealt -= this.allies.absorbForPlayer(dealt, attacker || null);
       this.hp -= dealt;
       if (this.undyingTime > 0 && this.hp < 1) this.hp = 1;
       this.hurtFlash = 0.15;
@@ -314,7 +318,7 @@
         this.lastStandCooldown = p.cooldown;
         this.passiveInvuln = p.invuln;
         this.poisonTime = 0;
-        if (this.onPassive) this.onPassive('Letzter Widerstand!', 'lastStand');
+        if (this.onPassive) this.onPassive(G.t('msg.lastStand'), 'lastStand');
         return;
       }
       this._die();
@@ -332,11 +336,23 @@
       }
     }
 
+    // Geteilter Schaden (Talent „Seelenbund“: Treffer an der Bestie) – ohne Rüstung, Schild und Talent-Auslöser
+    takeSharedDamage(amount) {
+      if (this.dead || !this.classDef || this.buffs.invulnerable || this.passiveInvuln > 0 || amount <= 0) return 0;
+      this.hp -= amount;
+      if (this.undyingTime > 0 && this.hp < 1) this.hp = 1;
+      this.hurtFlash = 0.15;
+      if (this.hp <= 0) this._lethal();
+      return amount;
+    }
+
     heal(amount) {
       if (this.dead || !this.classDef) return 0;
       const before = this.hp;
       this.hp = Math.min(this.maxHp, this.hp + amount * (1 + this._talent('healingReceived')));
-      return this.hp - before;
+      const healed = this.hp - before;
+      if (this.allies && healed > 0) this.allies.onPlayerHealed(healed); // „Seelenbund“: Bestie heilt mit
+      return healed;
     }
 
     restoreMana(amount) {
@@ -495,7 +511,7 @@
         } else {
           this.attackCooldown = 0;
           if (this.noManaTimer <= 0) {
-            combat.showText(this.x, this.y - this.radius - 14, 'Kein Mana!', 'info');
+            combat.showText(this.x, this.y - this.radius - 14, G.t('msg.noMana'), 'info');
             this.noManaTimer = this.cfg.noManaHintInterval;
           }
         }

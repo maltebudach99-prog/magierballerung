@@ -15,13 +15,13 @@
 
   // Werte für die Balken; Maximum wird aus allen Klassen ermittelt.
   const STAT_ROWS = [
-    { label: 'Leben', value: (d) => d.stats.maxHp, format: (v) => String(v) },
-    { label: 'Rüstung', value: (d) => d.stats.armor, format: (v) => String(v) },
-    { label: 'Tempo', value: (d) => d.stats.speed, format: (v) => String(v) },
-    { label: 'Schaden/Sek.', value: dps, format: (v) => String(Math.round(v)) },
-    { label: 'Angriffe/Sek.', value: (d) => 1 / d.attack.cooldown, format: (v) => v.toFixed(1).replace('.', ',') },
-    { label: 'Krit-Chance', value: (d) => d.stats.critChance, format: (v) => `${Math.round(v * 100)} %` },
-    { label: 'Reichweite', value: range, format: (v) => String(v) },
+    { label: () => G.t('classSelect.statHp'), value: (d) => d.stats.maxHp, format: (v) => String(v) },
+    { label: () => G.t('classSelect.statArmor'), value: (d) => d.stats.armor, format: (v) => String(v) },
+    { label: () => G.t('classSelect.statSpeed'), value: (d) => d.stats.speed, format: (v) => String(v) },
+    { label: () => G.t('classSelect.statDps'), value: dps, format: (v) => String(Math.round(v)) },
+    { label: () => G.t('classSelect.statAttackSpeed'), value: (d) => 1 / d.attack.cooldown, format: (v) => v.toFixed(1).replace('.', ',') },
+    { label: () => G.t('classSelect.statCrit'), value: (d) => d.stats.critChance, format: (v) => `${Math.round(v * 100)} %` },
+    { label: () => G.t('classSelect.statRange'), value: range, format: (v) => String(v) },
   ];
 
   class ClassSelect {
@@ -69,7 +69,7 @@
         STAT_ROWS.forEach((row, i) => {
           const v = row.value(def);
           const label = document.createElement('span');
-          label.textContent = row.label;
+          label.textContent = row.label();
           const track = document.createElement('span');
           track.className = 'stat-track';
           const fill = document.createElement('span');
@@ -84,7 +84,7 @@
 
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = `${def.name} wählen`;
+        button.textContent = G.t('classSelect.choose', { name: def.name });
         button.addEventListener('click', () => this.onSelect(def.id));
 
         card.append(preview, title, desc, traits, stats, button);

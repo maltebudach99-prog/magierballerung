@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Tests – Verbündete mit Leben</title>
+  <style>
+    body { font: 14px monospace; background: #0d1117; color: #e6edf3; padding: 16px; }
+    .ok { color: #3fb950; } .fail { color: #f85149; } .note { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <h1>Tests: Verbündete mit Leben (Patch 0.3)</h1>
+  <div id="summary"></div>
+  <ul id="results"></ul>
+
+  <script src="../js/data/config.js"></script>
+  <script src="../js/data/lang/de.js"></script>
+  <script src="../js/core/i18n.js"></script>
+  <script src="../js/data/classes.js"></script>
+  <script src="../js/data/enemies.js"></script>
+  <script src="../js/data/progression.js"></script>
+  <script src="../js/data/abilities.js"></script>
+  <script src="../js/data/talents.js"></script>
+  <script src="../js/data/upgrades.js"></script>
+  <script src="../js/data/summons.js"></script>
+  <script src="../js/data/companions.js"></script>
+  <script src="../js/data/effects.js"></script>
+  <script src="../js/core/pool.js"></script>
+  <script src="../js/entities/classVisuals.js"></script>
+  <script src="../js/entities/player.js"></script>
+  <script src="../js/entities/projectile.js"></script>
+  <script src="../js/entities/enemy.js"></script>
+  <script src="../js/entities/enemyVisuals.js"></script>
+  <script src="../js/systems/damageNumbers.js"></script>
+  <script src="../js/systems/combat.js"></script>
+  <script src="../js/systems/progression.js"></script>
+  <script src="../js/systems/pickups.js"></script>
+  <script src="../js/systems/enemyAI.js"></script>
+  <script src="../js/systems/enemySystem.js"></script>
+  <script src="../js/systems/upgrades.js"></script>
+  <script src="../js/systems/allyAI.js"></script>
+  <script src="../js/systems/summons.js"></script>
+  <script src="../js/systems/skillTree.js"></script>
+  <script src="../js/systems/talents.js"></script>
+  <script src="../js/systems/abilities.js"></script>
+  <script src="../js/systems/talentEffects.js"></script>
+  <script>
+    'use strict';
+    const results = [];
+    function test(name, fn) {
+      try { const note = fn(); results.push({ name, ok: true, note }); }
+      catch (err) { results.push({ name, ok: false, msg: err.message + (err.stack ? ' @ ' + err.stack.split('\n')[1] : '') }); }
+    }
+    function assert(cond, msg) { if (!cond) throw new Error(msg || 'Bedingung nicht erfüllt'); }
+    function near(a, b, eps, msg) { assert(Math.abs(a - b) <= eps, `${msg || 'Wert'}: ${a} ≠ ${b}`); }
+
+    const cfg = G.config;
+    const DT = 1 / 60;
+    const W = cfg.world.width, H = cfg.world.height;
+    const TD = G.talentData;
+    const AD = G.abilityData;
+    const SD = G.summonData;
+    const A = SD.allies;
+    const S1 = { hpMult: 1, damageMult: 1, rewardMult: 1 };
+
+    // Kampfumgebung wie main.js (Gegner kennen die Verbündeten, Spieler gibt Schaden an die Bestie ab)
+    function makeEnv(classId, level = 90) {
+      const world = { width: W, height: H };
+      const progression = new G.Progression(G.progressionData);
+      progression.level = level;
+      for (const id of TD.points.bossIds) progression.bossKills[id] = 1;
+      const player = new G.Player(cfg.player, W, H);
+      const talents = new G.TalentSystem({ data: TD, progression, classProvider: () => player.classId });
+      const skillTree = new G.SkillTree({ data: AD, progression });
+      skillTree.mods = talents;
+      player.bonusSource = progression;
+      player.skillTree = skillTree;
+      player.talents = talents;
+      skillTree.setClass(classId);
+      player.setClass(classId);
+      player.setPosition(W / 2, H / 2);
+      const combat = new G.CombatSystem(cfg.combat, world);
+      combat.setPlayer(player);
+      const pickups = new G.PickupSystem({ data: G.pickupData, player, progression, showText() {} });
+      const sys = new G.EnemySystem({ world, player, progression, pickups, showText() {} });
+      sys.maxAlive = 100;
+      combat.addTargetGroup(sys.enemies);
+      const summons = new G.SummonSystem({ data: SD, player, combat, enemySystem: sys });
+      sys.allies = summons;
+      player.allies = summons;
+      const abilities = new G.AbilitySystem({ player, combat, enemySystem: sys, world, skillTree, data: AD });
+      abilities.summons = summons;
+      const fx = new G.TalentEffectSystem({ talents, player, combat, abilities, enemySystem: sys, summons });
+      combat.talentFx = fx;
+      player.talentFx = fx;
+      abilities.talentFx = fx;
+      summons.talentFx = fx;
+      talents.onChanged = () => { skillTree.sync(); player.refreshBonuses(false); };
+      skillTree.sync();
+      player.refreshBonuses(true);
+      return { world, progression, skillTree, talents, player, combat, sys, abilities, summons, fx };
+    }
+    const treeWith = (classId, talentId) => TD.byClass[classId].find((t) => t.tiers.some((l) => l.some((x) => x.id === talentId)));
+    // Baum füllen: geteilte Ebenen nach Variante (0 = erstes, 1 = zweites Talent), Wahl-Ebenen: Variante oder picks
+    function fill(env, tr, variant, picks) {
+      tr.tiers.forEach((list, i) => {
+        const tier = TD.tiers[i];
+        if (tier.kind === 'split') {
+          for (let k = 0; k < tier.points; k++) assert(env.talents.add(list[variant].id), `${tr.id} E${i + 1}: ${list[variant].id}`);
+        } else {
+          const id = (picks && picks[i]) || list[variant % list.length].id;
+          assert(env.talents.add(id), `${tr.id} E${i + 1}: ${id}`);
+        }
+      });
+      env.fx.update(0);
+    }
+    function enemy(env, x, y, id = 'zombie', hp = 1e6) {
+      const e = env.sys.spawnEnemy(id, x, y, S1);
+      for (let i = 0; i < e.cooldowns.length; i++) e.cooldowns[i] = 1e9;
+      e.maxHp = e.hp = hp;
+      e.speed = 0;
+      return e;
+    }
+    function beastOf(env) {
+      env.summons.update(DT);
+      const b = env.summons.beast();
+      assert(b, 'keine Bestie');
+      return b;
+    }
+    function servant(env, x, y, id = 'zombie') {
+      const e = enemy(env, x, y, id, 1);
+      e.alive = false;
+      return env.summons.raiseFrom(e, 60, 1);
+    }
+    const maxHpOf = (env, s) => env.summons.allyMaxHp(s);
+    const bossId = Object.keys(G.enemies).find((id) => G.enemies[id].category === 'boss');
+
+    // =================== Daten ===================
+
+    test('Daten: Leben-Anteile für alle Gestalten und Kategorien, Einstellungen vollständig', () => {
+      for (const [id, d] of Object.entries(SD.defs)) assert(d.hpShare > 0 && d.hpShare <= 1, id + ': hpShare');
+      for (const cat of Object.keys(SD.servants.byCategory)) assert(SD.servants.hpShare[cat] > 0, cat + ': hpShare');
+      for (const k of ['armorFactor', 'beastArmorFactor', 'beastRespawn', 'minRespawn', 'beastRegen', 'waveClearHeal', 'soulBondShare', 'maxShare', 'aggroRange', 'retarget', 'playerWeight', 'attackerWeight']) {
+        assert(typeof A[k] === 'number', 'allies.' + k);
+      }
+      near(SD.defs.beastWolf.hpShare, 0.6, 1e-9, 'Bestie 60 %');
+    });
+
+    // =================== Leben ===================
+
+    test('Bestie hat 60 % deines Lebens und wächst mit (Anteil bleibt)', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      near(maxHpOf(env, b), env.player.maxHp * 0.6, 1e-6, 'max. Leben');
+      env.summons.damageAlly(b, 50, null, true);
+      const frac = b.hpFrac;
+      env.player.maxHp *= 2;
+      near(b.hpFrac, frac, 1e-12, 'Anteil');
+      near(maxHpOf(env, b), env.player.maxHp * 0.6, 1e-6, 'wächst mit');
+    });
+
+    test('Rüstung der Verbündeten mindert Schaden (Bestie 75 %, Diener 50 % deiner Rüstung)', () => {
+      const env = makeEnv('beastmaster');
+      env.player.getArmor = () => 100;
+      const b = beastOf(env);
+      const k = env.player.cfg.armorConstant;
+      const dealt = env.summons.damageAlly(b, 100, null);
+      near(dealt, 100 * (1 - 75 / (75 + k)), 1e-6, 'Bestie');
+      const env2 = makeEnv('necromancer');
+      env2.player.getArmor = () => 100;
+      const s = servant(env2, env2.player.x + 60, env2.player.y);
+      near(env2.summons.damageAlly(s, 100, null), 100 * (1 - 50 / (50 + k)), 1e-6, 'Diener');
+    });
+
+    // =================== Zielwahl ===================
+
+    test('Zielwahl: nahe Bestie wird angegriffen, ferne nicht, Bosse nehmen immer dich', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      const p = env.player;
+      b.x = p.x + 400; b.y = p.y;
+      const e = enemy(env, p.x + 430, p.y);
+      assert(env.sys.targetFor(e, 1) === b, 'nahe Bestie nicht gewählt');
+      b.x = p.x - 600;
+      e.retargetTimer = 0;
+      assert(env.sys.targetFor(e, 1) === p, 'Bestie außerhalb der Reichweite gewählt');
+      const boss = enemy(env, b.x + 20, b.y, bossId);
+      assert(env.sys.targetFor(boss, 1) === p, 'Boss zielt auf die Bestie');
+    });
+
+    test('Zielwahl: unsichtbarer Spieler → normale Gegner nehmen Verbündete; Ziel weg → neue Wahl', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      const p = env.player;
+      b.x = p.x + 300; b.y = p.y;
+      const e = enemy(env, p.x + 80, p.y);
+      assert(env.sys.targetFor(e, 1) === p, 'Spieler (näher) nicht gewählt');
+      p.invisibleTime = 5;
+      e.retargetTimer = 0;
+      assert(env.sys.targetFor(e, 1) === b, 'Bestie nicht gewählt, obwohl du unsichtbar bist');
+      p.invisibleTime = 0;
+      env.summons.damageAlly(b, 1e9, null, true); // Bestie fällt
+      e.retargetTimer = 10; // Wahl wäre noch nicht fällig – das Ziel ist aber weg
+      assert(env.sys.targetFor(e, DT) === p, 'gefallene Bestie bleibt Ziel');
+    });
+
+    test('Gegner greift die Bestie im Nahkampf an, du bleibst unverletzt', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      const p = env.player;
+      b.x = p.x + 420; b.y = p.y;
+      const e = enemy(env, b.x + b.radius + 14, b.y);
+      e.cooldowns[0] = 0;
+      const hp0 = p.hp;
+      for (let i = 0; i < 120; i++) env.sys.update(DT);
+      assert(b.hpFrac < 1, 'Bestie nicht getroffen');
+      near(p.hp, hp0, 1e-9, 'Spielerleben');
+    });
+
+    test('Feindliche Geschosse und Bodenangriffe treffen Verbündete', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      const p = env.player;
+      b.x = p.x + 300; b.y = p.y + 300;
+      env.sys.spawnHostile(b.x - 100, b.y, 0, { kind: 'bolt', color: '#fff', speed: 600, radius: 6 }, 40, null);
+      for (let i = 0; i < 30; i++) env.sys.update(DT);
+      const afterBolt = b.hpFrac;
+      assert(afterBolt < 1, 'Geschoss trifft nicht');
+      env.sys.spawnGroundAoe(b.x, b.y, 60, 0.1, 40, null);
+      for (let i = 0; i < 20; i++) env.sys.update(DT);
+      assert(b.hpFrac < afterBolt, 'Bodenangriff trifft nicht');
+    });
+
+    // =================== Tod und Rückkehr ===================
+
+    test('Bestie fällt und kehrt nach 10 s mit vollem Leben zurück', () => {
+      const env = makeEnv('beastmaster');
+      const b = beastOf(env);
+      env.summons.damageAlly(b, 1e9, null, true);
+      assert(env.summons.count('beast') === 0, 'Bestie nicht gefallen');
+      near(env.summons.beastDown[0], A.beastRespawn, 1e-9, 'Rückkehrzeit');
+      for (let i = 0; i < Math.round((A.beastRespawn - 0.2) / DT); i++) env.summons.update(DT);
+      assert(env.summons.count('beast') === 0, 'zu früh zurück');
+      for (let i = 0; i < Math.round(0.4 / DT); i++) env.summons.update(DT);
+      const b2 = env.summons.beast();
+      assert(b2 && b2.hpFrac === 1, 'nicht zurück oder nicht voll');
+    });
+
+    test('Diener fallen endgültig; Wellenende heilt Verbündete', () => {
+      const env = makeEnv('necromancer');
+      const s = servant(env, env.player.x + 60, env.player.y);
+      const s2 = servant(env, env.player.x - 60, env.player.y);
+      assert(s && s2, 'keine Diener');
+      env.summons.damageAlly(s, 1e9, null, true);
+      for (let i = 0; i < 60; i++) env.summons.update(DT);
+      assert(env.summons.count('servant') === 1, 'Diener: ' + env.summons.count('servant'));
+      s2.hpFrac = 0.2;
+      env.summons.healAll(A.waveClearHeal);
+      near(s2.hpFrac, 0.2 + A.waveClearHeal, 1e-9, 'Heilung am Wellenende');
+    });
+
+    // =================== Talente ===================
+
+    test('Rudel: Dickes Fell + Urkraft (+35 % Leben), Treuer Gefährte, Wiederkehr 3 s', () => {
+      const env = makeEnv('beastmaster');
+      fill(env, treeWith('beastmaster', 'bp_fur'), 1, { 1: 'bp_loyal', 3: 'bp_return', 5: 'bp_ancient' });
+      const b = beastOf(env);
+      near(maxHpOf(env, b), env.player.maxHp * 0.6 * 1.35, 1e-6, 'Bestienleben');
+      const p = env.player;
+      const hp0 = p.hp;
+      const dealt = p.takeDamage(100, null, null);
+      assert(b.hpFrac < 1, 'Bestie fängt nichts ab');
+      const taken = hp0 - p.hp;
+      near((maxHpOf(env, b) * (1 - b.hpFrac)) / (taken + maxHpOf(env, b) * (1 - b.hpFrac)), 0.2, 1e-6, 'Anteil 20 %');
+      near(dealt, taken, 1e-6, 'zurückgegebener Schaden');
+      env.summons.damageAlly(b, 1e9, null, true);
+      near(env.summons.beastDown[0], 3, 1e-9, 'Wiederkehr');
+    });
+
+    test('Rudel: Kriegsbestie +30 % Rüstung mit sichtbaren Rüstungsteilen', () => {
+      const env = makeEnv('beastmaster');
+      env.player.getArmor = () => 100;
+      const b0 = beastOf(env);
+      const a0 = env.summons.allyArmor(b0);
+      fill(env, treeWith('beastmaster', 'bp_warBeast'), 0, { 3: 'bp_warBeast' });
+      near(env.summons.allyArmor(b0), a0 * 1.3, 1e-9, 'Rüstung');
+      // Zeichnen mit Rüstungsteilen läuft ohne Fehler
+      const c = document.createElement('canvas').getContext('2d');
+      env.summons.render(c, 1);
+      assert(env.summons._renderOpts.armor === true, 'Rüstungsteile nicht gezeichnet');
+    });
+
+    test('Rudel: Seelenbund – Bestie fällt nicht, Schaden und Heilung geteilt', () => {
+      const env = makeEnv('beastmaster');
+      fill(env, treeWith('beastmaster', 'bp_soulBond'), 0, { 5: 'bp_soulBond' });
+      const b = beastOf(env);
+      const p = env.player;
+      p.getArmor = () => 0;
+      const hp0 = p.hp;
+      // tödlich für die Bestie (Hälfte = 120 % ihres Lebens), du überlebst deine Hälfte (72 % deines Lebens)
+      env.summons.damageAlly(b, maxHpOf(env, b) * 2.4, null);
+      assert(!p.dead, 'Spieler gestorben');
+      assert(env.summons.beast() === b && b.hpFrac > 0, 'Bestie gefallen');
+      assert(p.hp < hp0, 'Spieler trägt keinen Teil');
+      p.hp = p.maxHp * 0.5;
+      const frac = b.hpFrac;
+      const healed = p.heal(p.maxHp * 0.1);
+      near(b.hpFrac, Math.min(1, frac + healed / p.maxHp), 1e-9, 'Bestie heilt mit');
+    });
+
+    test('Urinstinkt: Dornenfell wirft 20 % auf den Angreifer zurück', () => {
+      const env = makeEnv('beastmaster');
+      fill(env, treeWith('beastmaster', 'bu_thornFur'), 0, { 3: 'bu_thornFur' });
+      const b = beastOf(env);
+      const e = enemy(env, b.x + 30, b.y);
+      const dealt = env.summons.damageAlly(b, 200, e);
+      near(e.maxHp - e.hp, Math.round(dealt * 0.2), 1, 'Rückschaden');
+    });
+
+    test('Armee: Zähe Knochen (+20 % Dienerleben) und Schattenhauptmann (×3 Leben, doppelte Größe)', () => {
+      const env = makeEnv('necromancer');
+      const s0 = servant(env, env.player.x + 60, env.player.y);
+      const base = maxHpOf(env, s0);
+      const r0 = s0.radius;
+      env.summons.clear();
+      fill(env, treeWith('necromancer', 'na_bones'), 1, { 3: 'na_captain' });
+      const c = servant(env, env.player.x + 60, env.player.y);
+      const s = servant(env, env.player.x - 60, env.player.y);
+      assert(c.tag === 'captain' && s.tag !== 'captain', 'Hauptmann');
+      near(maxHpOf(env, s), base * 1.2, 1e-6, 'Dienerleben');
+      near(maxHpOf(env, c), base * 1.2 * 3, 1e-6, 'Hauptmann-Leben');
+      assert(c.radius === Math.round(r0 * 2), 'Größe ' + c.radius);
+    });
+
+    test('Aussehen: Schattendiener schwarz-violett, gezähmte Gegner („Ruf der Wildnis“) behalten ihre Farben', () => {
+      const env = makeEnv('beastmaster');
+      const ed = G.enemies.zombie;
+      const e1 = enemy(env, env.player.x + 60, env.player.y, 'zombie', 1); e1.alive = false;
+      const e2 = enemy(env, env.player.x - 60, env.player.y, 'zombie', 1); e2.alive = false;
+      const shadow = env.summons.raiseFrom(e1, 10, 1);
+      const wild = env.summons.raiseFrom(e2, 10, 1, 'wild');
+      assert(shadow.visual.body === SD.servants.palette.body && shadow.visual.glow === SD.servants.palette.glow, 'Schattendiener');
+      assert(wild.visual.body === ed.visual.body && wild.visual.glow === SD.servants.wildPalette.glow, 'gezähmter Gegner sieht wie ein Schattendiener aus');
+      assert(wild.def.name.includes(ed.name) && wild.def.name !== shadow.def.name, 'Name');
+      const callWild = TD.byId.bu_callWild.talent.effects[0].do;
+      assert(callWild.type === 'raiseFrom' && callWild.look === 'wild', 'Talent ohne look: wild');
+    });
+
+    // =================== Leistung ===================
+
+    test('Leistung: 55 Gegner und 13 Verbündete – Zielwahl ohne Ruckeln', () => {
+      const env = makeEnv('necromancer');
+      const p = env.player;
+      for (let k = 0; k < 12; k++) servant(env, p.x + Math.cos(k) * 80, p.y + Math.sin(k) * 80);
+      for (let k = 0; k < 55; k++) {
+        const e = enemy(env, p.x + Math.cos(k) * 350, p.y + Math.sin(k) * 350);
+        e.cooldowns[0] = 0;
+      }
+      p.takeDamage = () => 0; // Spieler bleibt am Leben
+      const t0 = performance.now();
+      const ticks = 300;
+      for (let i = 0; i < ticks; i++) { env.summons.update(DT); env.sys.update(DT); }
+      const ms = (performance.now() - t0) / ticks;
+      assert(ms < 4, `${ms.toFixed(2)} ms pro Tick`);
+      return `${ms.toFixed(2)} ms pro Tick (Gegner + Verbündete)`;
+    });
+
+    const passed = results.filter((r) => r.ok).length;
+    document.getElementById('summary').innerHTML =
+      `<p class="${passed === results.length ? 'ok' : 'fail'}" id="total">${passed} / ${results.length} Tests bestanden</p>`;
+    document.getElementById('results').innerHTML = results
+      .map((r) => `<li class="${r.ok ? 'ok' : 'fail'}">${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? (r.note ? ` <span class="note">(${r.note})</span>` : '') : ' – ' + r.msg}</li>`)
+      .join('');
+  </script>
+</body>
+</html>
