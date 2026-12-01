@@ -136,5 +136,5 @@ Neue Texte ab sofort nur noch über `G.t()`. Kein Sprachschalter sichtbar (erst 
 13. **Klassentitel:** Erzmagier / Erzmagierin · Kriegsherr / Kriegsherrin · Meisterschütze / Meisterschützin ·
     Seelenfürst / Seelenfürstin · Rudelkönig / Rudelkönigin (Datendatei, über `G.t()`, beide Formen; Auswahl später)
 
-**Annahme zu 8 (bitte bei C bestätigen):** „gesammelte Marken“ = Gesamtzähler aller je verdienten Marken (setzt zum
+**Zu 8 (bestätigt 01.12.2026):** „gesammelte Marken“ = Gesamtzähler aller je verdienten Marken (setzt zum
 Saisonende nicht zurück), damit erreichte Stufen nach Saisonende nicht blockiert werden.
