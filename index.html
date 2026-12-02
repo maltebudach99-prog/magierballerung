@@ -2,410 +2,97 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Magierballerung – Fantasy-Survival im Browser</title>
-  <meta name="description" content="Wähle Magier, Krieger oder Waldläufer, überlebe Monsterwellen in sechs Welten, sammle legendäre und MIMO-Ausrüstung. Kostenlos im Browser – auch auf dem Handy.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIMO ist umgezogen – mimofantasy.de</title>
+  <meta name="description" content="MIMO (früher Magierballerung) ist jetzt unter mimofantasy.de zu finden. Nimm deinen Spielstand mit einem Klick mit.">
   <meta name="theme-color" content="#0d1117">
-  <!-- Linkvorschau (WhatsApp, Discord, Telegram …): Bild und Adresse müssen vollständige URLs sein -->
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Magierballerung">
-  <meta property="og:title" content="Magierballerung – Fantasy-Survival im Browser">
-  <meta property="og:description" content="Überlebe Monsterwellen, besiege Bosse und finde MIMO-Ausrüstung. Kostenlos spielen – direkt im Browser.">
-  <meta property="og:url" content="https://maltebudach99-prog.github.io/magierballerung/">
-  <meta property="og:image" content="https://maltebudach99-prog.github.io/magierballerung/assets/preview.jpg">
-  <meta property="og:image:type" content="image/jpeg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Drei Helden in prächtiger Ausrüstung – Magierballerung">
-  <meta property="og:locale" content="de_DE">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Magierballerung – Fantasy-Survival im Browser">
-  <meta name="twitter:description" content="Überlebe Monsterwellen, besiege Bosse und finde MIMO-Ausrüstung. Kostenlos spielen – direkt im Browser.">
-  <meta name="twitter:image" content="https://maltebudach99-prog.github.io/magierballerung/assets/preview.jpg">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-  <link rel="manifest" href="manifest.webmanifest">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Magierballerung">
-  <link rel="stylesheet" href="css/style.css">
+  <meta property="og:title" content="MIMO ist umgezogen">
+  <meta property="og:description" content="Das Spiel heißt jetzt MIMO und ist unter mimofantasy.de zu finden.">
+  <meta property="og:url" content="https://mimofantasy.de/">
+  <meta property="og:image" content="https://mimofantasy.de/assets/preview.jpg">
+  <link rel="canonical" href="https://mimofantasy.de/">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0d1117; color: #e6edf3; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 520px; padding: 28px; text-align: center; }
+    h1 { font-size: 40px; margin: 0 0 4px; background: linear-gradient(90deg, #d8b4ff, #7fe3ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .sub { color: #ffd23f; font-weight: 600; margin: 0 0 18px; }
+    .box { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 18px; margin: 16px 0; }
+    button, a.button { display: inline-block; margin: 6px; padding: 12px 20px; border-radius: 10px; border: 1px solid #30363d; background: #21262d; color: #e6edf3; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .primary { background: #6f42c1; border-color: #8957e5; }
+    .muted { color: #8b949e; font-size: 14px; }
+    .error { color: #ff7b72; }
+    .hidden { display: none; }
+  </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <main>
+    <h1>MIMO ist umgezogen</h1>
+    <p class="sub">Magierballerung heißt jetzt MIMO – neue Adresse: <strong>mimofantasy.de</strong></p>
 
-  <div class="hud-buttons">
-    <button id="patchnotes-button" class="hud-button" type="button" title="Patchnotes (N)" aria-label="Patchnotes" data-i18n-title="hudButton.patchnotesTitle" data-i18n-aria="hudButton.patchnotes">📰<span class="hud-key" translate="no">N</span></button>
-    <button id="prestige-button" class="hud-button" type="button" title="Prestige (P)" aria-label="Prestige" data-i18n-title="hudButton.prestigeTitle" data-i18n-aria="hudButton.prestige">🔱<span class="hud-key" translate="no">P</span></button>
-    <button id="crafting-button" class="hud-button" type="button" title="Crafting (H)" aria-label="Crafting" data-i18n-title="hudButton.craftingTitle" data-i18n-aria="hudButton.crafting">⚒️<span class="hud-key" translate="no">H</span></button>
-    <button id="worlds-button" class="hud-button" type="button" title="Weltkarte (M)" aria-label="Weltkarte" data-i18n-title="hudButton.worldsTitle" data-i18n-aria="hudButton.worlds">🗺️<span class="hud-key" translate="no">M</span></button>
-    <button id="companions-button" class="hud-button" type="button" title="Begleiter (C)" aria-label="Begleiter" data-i18n-title="hudButton.companionsTitle" data-i18n-aria="hudButton.companions">🐾<span class="hud-key" translate="no">C</span></button>
-    <button id="journal-button" class="hud-button" type="button" title="Quests & Erfolge (J)" aria-label="Quests und Erfolge" data-i18n-title="hudButton.journalTitle" data-i18n-aria="hudButton.journal">📜<span class="hud-key" translate="no">J</span></button>
-    <button id="shop-button" class="hud-button" type="button" title="Glüglü-Shop (B)" aria-label="Glüglü-Shop" data-i18n-title="hudButton.shopTitle" data-i18n-aria="hudButton.shop">🛒<span class="hud-key" translate="no">B</span></button>
-    <button id="inventory-button" class="hud-button" type="button" title="Inventar (I)" aria-label="Inventar" data-i18n-title="hudButton.inventoryTitle" data-i18n-aria="hudButton.inventory">🎒<span class="hud-key" translate="no">I</span></button>
-    <button id="skills-button" class="hud-button" type="button" title="Fähigkeiten und Talente (K)" aria-label="Fähigkeiten und Talente" data-i18n-title="hudButton.skillsTitle" data-i18n-aria="hudButton.skills">✦<span class="hud-key" translate="no">K</span></button>
-    <button id="menu-button" class="hud-button" type="button" title="Menü öffnen (Esc)" aria-label="Menü" data-i18n-title="hudButton.menuTitle" data-i18n-aria="hudButton.menu">☰<span class="hud-key" translate="no">Esc</span></button>
-  </div>
-  <div id="toast-container" aria-live="polite"></div>
-  <!-- Touch: Fähigkeits-Buttons (nur auf Touch-Geräten sichtbar, js/ui/touchControls.js) -->
-  <div id="touch-abilities" class="touch-abilities hidden"></div>
-
-  <div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
-    <div class="panel">
-      <h1 id="menu-title" data-i18n="pause.title">Pause</h1>
-      <p id="menu-info" class="muted"></p>
-
-      <div class="menu-view" data-view="main">
-        <button type="button" data-action="resume" data-i18n="pause.resume">Weiterspielen</button>
-        <button type="button" data-action="save" data-i18n="pause.save">Jetzt speichern</button>
-        <button type="button" data-action="end-run" id="btn-end-run" class="hidden" data-i18n="pause.endRun">Lauf beenden</button>
-        <button type="button" data-action="show-settings" data-i18n="pause.settings">Einstellungen</button>
-        <button type="button" data-action="show-export" data-i18n="pause.export">Spielstand exportieren</button>
-        <button type="button" data-action="show-import" data-i18n="pause.import">Spielstand importieren</button>
-        <button type="button" data-action="restore-backup" id="btn-restore" class="hidden" data-i18n="pause.restore">Sicherung wiederherstellen</button>
-        <button type="button" data-action="reset" class="danger" data-i18n="pause.reset">Spielstand zurücksetzen</button>
-      </div>
-
-      <div class="menu-view hidden" data-view="settings">
-        <h2 data-i18n="pause.settings">Einstellungen</h2>
-        <div class="settings-list">
-          <label class="setting-row"><span data-i18n="settings.masterVolume">Gesamtlautstärke</span><input type="range" min="0" max="100" step="5" data-setting="masterVolume"><output data-for="masterVolume"></output></label>
-          <label class="setting-row"><span data-i18n="settings.sfxVolume">Effekte &amp; Kampf</span><input type="range" min="0" max="100" step="5" data-setting="sfxVolume"><output data-for="sfxVolume"></output></label>
-          <label class="setting-row"><span data-i18n="settings.uiVolume">Menüs</span><input type="range" min="0" max="100" step="5" data-setting="uiVolume"><output data-for="uiVolume"></output></label>
-          <div class="setting-row"><span data-i18n="settings.quality">Effektqualität</span>
-            <div class="chips" data-setting="quality">
-              <button type="button" class="chip" data-value="low" data-i18n="settings.qualityLow">Niedrig</button>
-              <button type="button" class="chip" data-value="medium" data-i18n="settings.qualityMedium">Mittel</button>
-              <button type="button" class="chip" data-value="high" data-i18n="settings.qualityHigh">Hoch</button>
-            </div>
-          </div>
-          <label class="setting-row setting-check"><span data-i18n="settings.damageNumbers">Schadenszahlen anzeigen</span><input type="checkbox" data-setting="damageNumbers"></label>
-          <label class="setting-row setting-check"><span data-i18n="settings.screenShake">Bildschirmwackeln</span><input type="checkbox" data-setting="screenShake"></label>
-        </div>
-        <p class="muted small" data-i18n="settings.note">Einstellungen werden sofort gespeichert und bleiben auch beim Zurücksetzen des Spielstands erhalten.</p>
-        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
-      </div>
-
-      <div class="menu-view hidden" data-view="export">
-        <h2 data-i18n="pause.export">Spielstand exportieren</h2>
-        <p class="muted" data-i18n="export.hint">Kopiere den Code oder lade ihn als Datei herunter.</p>
-        <textarea id="export-text" rows="6" readonly spellcheck="false"></textarea>
-        <div class="row">
-          <button type="button" data-action="copy-export" data-i18n="export.copy">Kopieren</button>
-          <button type="button" data-action="download-export" data-i18n="export.download">Als Datei herunterladen</button>
-        </div>
-        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
-      </div>
-
-      <div class="menu-view hidden" data-view="import">
-        <h2 data-i18n="pause.import">Spielstand importieren</h2>
-        <p class="muted" data-i18n="import.hint">Füge einen Spielstand-Code ein oder wähle eine Spielstand-Datei.</p>
-        <textarea id="import-text" rows="6" spellcheck="false" placeholder="MBSAVE2:…" translate="no"></textarea>
-        <div class="row">
-          <label class="button"><span data-i18n="import.chooseFile">Datei wählen</span><input type="file" id="import-file" accept=".mbsave,.txt,.json,text/plain,application/json" hidden></label>
-          <button type="button" data-action="do-import" data-i18n="import.button">Importieren</button>
-        </div>
-        <p id="import-error" class="error" role="alert"></p>
-        <button type="button" data-action="back" data-i18n="common.back">Zurück</button>
-      </div>
-
-      <p class="muted small" data-i18n="pause.controls">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste · Fähigkeiten: 1–4 / Q E R F · Fähigkeiten und Talente: K · Inventar: I · Shop: B · Quests: J · Welten: M · Begleiter: C · Crafting: H · Prestige: P · Patchnotes: N · Einstellungen: O · Menü: Esc · Debug: F3 · Handy: links ziehen = bewegen, rechts halten = angreifen, runde Buttons = Fähigkeiten</p>
+    <div id="with-save" class="box hidden">
+      <p>Auf diesem Gerät liegt dein Spielstand<span id="save-info"></span>.</p>
+      <button type="button" id="take" class="primary">Spielstand mitnehmen</button>
+      <button type="button" id="download">Als Datei herunterladen</button>
+      <p class="muted">„Spielstand mitnehmen“ öffnet mimofantasy.de und übergibt deinen Stand direkt im Browser – er wird an keinen Server gesendet. Klappt das nicht, lade die Datei herunter und importiere sie auf mimofantasy.de im Menü (Esc) unter „Spielstand importieren“. Dein Stand hier bleibt unverändert erhalten.</p>
+      <p id="error" class="error" role="alert"></p>
     </div>
-  </div>
 
-  <div id="class-select" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="class-select-title">
-    <div class="class-select-inner">
-      <h1 id="class-select-title" data-i18n="classSelect.title">Wähle deine Klasse</h1>
-      <div id="class-cards"></div>
-      <p class="muted small" data-i18n="classSelect.controls">Bewegen: WASD / Pfeiltasten · Zielen: Maus · Angreifen: linke Maustaste (gedrückt halten für Dauerangriff) · Handy: links ziehen = bewegen, rechts tippen und halten = zielen und angreifen</p>
+    <div id="without-save" class="box hidden">
+      <p>Auf diesem Gerät wurde kein Spielstand gefunden.</p>
+      <a class="button primary" href="https://mimofantasy.de/">Zu MIMO auf mimofantasy.de</a>
     </div>
-  </div>
 
-  <div id="upgrade-choice" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
-    <div class="upgrade-inner">
-      <h1 id="upgrade-title" data-i18n="upgrade.title">Wähle eine Verbesserung</h1>
-      <div id="upgrade-cards"></div>
-    </div>
-  </div>
+    <p class="muted">Bitte speichere dir die neue Adresse: <a href="https://mimofantasy.de/" style="color:#7fe3ff">https://mimofantasy.de/</a></p>
+    <p class="muted"><a href="https://mimofantasy.de/impressum.html" style="color:#8b949e">Impressum</a> · <a href="https://mimofantasy.de/datenschutz.html" style="color:#8b949e">Datenschutz</a> · <a href="https://mimofantasy.de/kontakt.html" style="color:#8b949e">Kontakt</a></p>
+  </main>
+  <script src="umzug.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const U = window.MimoUmzug;
+    const $ = (id) => document.getElementById(id);
+    let raw = null;
+    try { raw = window.localStorage.getItem(U.STORAGE_KEY); } catch (err) { raw = null; }
+    let info = null;
+    if (raw) { try { info = U.summary(raw); } catch (err) { info = null; } }
+    if (!info) { $('without-save').classList.remove('hidden'); return; }
+    $('with-save').classList.remove('hidden');
+    const parts = [];
+    if (info.name) parts.push(info.name);
+    if (info.level) parts.push('Stufe ' + info.level);
+    if (info.wave) parts.push('Welle ' + info.wave);
+    if (parts.length) $('save-info').textContent = ' (' + parts.join(', ') + ')';
 
-  <div id="skill-tree" class="overlay hidden" role="dialog" aria-modal="true">
-    <div class="panel skill-panel">
-      <div id="skill-content"></div>
-      <p class="muted small" data-i18n="skills.footer">Fähigkeiten wirken mit 1–4 oder Q/E/R/F · Reiter wechseln: T · Schließen: K oder Esc</p>
-    </div>
-  </div>
+    $('take').addEventListener('click', async () => {
+      $('error').textContent = '';
+      try {
+        const url = await U.transferUrl(raw);
+        if (url.length > U.MAX_URL_LENGTH) {
+          $('error').textContent = 'Dein Spielstand ist zu groß für die direkte Übergabe. Bitte lade ihn als Datei herunter und importiere ihn auf mimofantasy.de.';
+          return;
+        }
+        window.location.href = url;
+      } catch (err) {
+        $('error').textContent = 'Die Übergabe hat nicht geklappt. Bitte lade den Spielstand als Datei herunter.';
+      }
+    });
 
-  <div id="inventory" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="inv-title">
-    <div class="inv-panel">
-      <aside class="inv-left">
-        <div class="inv-head">
-          <h1 id="inv-title" data-i18n="inv.title">Inventar</h1>
-        </div>
-        <h2 data-i18n="inv.equipment">Ausrüstung</h2>
-        <div id="inv-equip" class="inv-equip"></div>
-        <h2 data-i18n="inv.totals">Werte durch Ausrüstung</h2>
-        <div id="inv-totals" class="inv-totals"></div>
-        <p class="muted small" data-i18n="inv.unequipHint">Rechtsklick auf einen Platz: ablegen</p>
-      </aside>
-      <section class="inv-right">
-        <div class="inv-toolbar">
-          <div id="inv-rarity-filter" class="chips">
-            <button type="button" class="chip active" data-rarity="all" data-i18n="inv.filterAll">Alle</button>
-            <button type="button" class="chip r-chip-normal" data-rarity="normal" data-i18n="rarity.normal">Normal</button>
-            <button type="button" class="chip r-chip-epic" data-rarity="epic" data-i18n="rarity.epic">Episch</button>
-            <button type="button" class="chip r-chip-legendary" data-rarity="legendary" data-i18n="rarity.legendary">Legendär</button>
-            <button type="button" class="chip r-chip-mimo" data-rarity="mimo" data-i18n="rarity.mimo">MIMO</button>
-          </div>
-          <select id="inv-type-filter" aria-label="Typ" data-i18n-aria="inv.typeLabel">
-            <option value="all" data-i18n="inv.typeAll">Alle Typen</option>
-            <option value="weapon" data-i18n="inv.typeWeapon">Waffen</option>
-            <option value="helmet" data-i18n="inv.typeHelmet">Helme</option>
-            <option value="armor" data-i18n="inv.typeArmor">Rüstungen</option>
-            <option value="boots" data-i18n="inv.typeBoots">Schuhe</option>
-            <option value="amulet" data-i18n="inv.typeAmulet">Amulette</option>
-            <option value="ring" data-i18n="inv.typeRing">Ringe</option>
-          </select>
-          <select id="inv-sort" aria-label="Sortierung" data-i18n-aria="inv.sortLabel">
-            <option value="score" data-i18n="inv.sortScore">Stärke</option>
-            <option value="rarity" data-i18n="inv.sortRarity">Seltenheit</option>
-            <option value="type" data-i18n="inv.sortType">Typ</option>
-            <option value="new" data-i18n="inv.sortNew">Neueste</option>
-          </select>
-          <label class="inv-check"><input type="checkbox" id="inv-dup-only"> <span data-i18n="inv.duplicatesOnly">Nur Doppelte</span></label>
-          <span id="inv-count" class="inv-count"></span>
-          <button type="button" id="inv-cleanup" class="inv-cleanup-btn" data-i18n="inv.cleanup">🧹 Aufräumen</button>
-          <button type="button" id="inv-close" class="inv-close" title="Schließen (I / Esc)" data-i18n-title="inv.close">✕</button>
-        </div>
-        <div id="inv-cleanup-bar" class="inv-cleanup-bar hidden">
-          <span id="inv-cleanup-info"></span>
-          <button type="button" id="inv-cleanup-sell" class="danger" data-i18n="inv.cleanupSell">Markierte verkaufen</button>
-          <button type="button" id="inv-cleanup-cancel" data-i18n="common.cancel">Abbrechen</button>
-        </div>
-        <div id="inv-grid" class="inv-grid"></div>
-        <div id="inv-detail" class="inv-detail"></div>
-      </section>
-    </div>
-    <div id="inv-tooltip" class="inv-tooltip hidden"></div>
-  </div>
-
-  <div id="shop" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
-    <div class="shop-panel">
-      <header class="shop-head">
-        <div class="shop-title-box">
-          <h1 id="shop-title" data-i18n="shop.title">Glüglü-Shop</h1>
-          <p class="muted" data-i18n="shop.subtitle">Kisten öffnen – alle Chancen offen in Prozent.</p>
-        </div>
-        <div class="shop-wallet"><span class="coin"></span><span id="shop-gold"></span></div>
-        <div class="shop-luck">
-          <div class="luck-label"><span data-i18n="shop.luck">🍀 Glücksbonus</span> <strong id="shop-luck-value"></strong></div>
-          <div class="luck-bar"><div id="shop-luck-fill" class="luck-fill"></div></div>
-          <div class="luck-help" data-i18n="shop.luckHelp">+5 % nach jeder Kiste ohne Episch oder besser (max. +100 %). Erhöht Episch, Legendär (×1,5) und MIMO (×2). Wird nach einem epischen oder besseren Fund zurückgesetzt.</div>
-        </div>
-        <button type="button" id="shop-close" class="inv-close" title="Schließen (B / Esc)" data-i18n-title="shop.close">✕</button>
-      </header>
-      <div id="shop-chests" class="shop-chests"></div>
-    </div>
-    <div id="shop-stage" class="shop-stage hidden">
-      <div class="stage-stars"></div>
-      <div class="stage-rays"></div>
-      <div class="stage-glow"></div>
-      <div id="stage-chest-wrap" class="stage-chest-wrap"></div>
-      <div id="stage-particles" class="stage-particles"></div>
-      <div id="stage-result" class="stage-result hidden"></div>
-      <div class="stage-hint" data-i18n="shop.skipHint">Klicken zum Überspringen</div>
-    </div>
-  </div>
-
-  <div id="journal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="journal-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="journal-title" data-i18n="journal.title">Quests &amp; Erfolge</h1>
-        <nav id="journal-tabs" class="journal-tabs">
-          <button type="button" data-tab="quests" data-i18n="journal.tabQuests">📜 Quests</button>
-          <button type="button" data-tab="challenges" data-i18n="journal.tabChallenges">🎯 Herausforderungen</button>
-          <button type="button" data-tab="secrets" data-i18n="journal.tabSecrets">🏆 Erfolge</button>
-          <button type="button" data-tab="profile" data-i18n="journal.tabProfile">🎖️ Profil &amp; Titel</button>
-          <button type="button" data-tab="stats" data-i18n="journal.tabStats">📊 Statistik</button>
-          <button type="button" data-tab="leaderboard" data-i18n="journal.tabLeaderboard">🥇 Rangliste</button>
-        </nav>
-        <button type="button" id="journal-close" class="inv-close" title="Schließen (J / Esc)" data-i18n-title="journal.close">✕</button>
-      </header>
-      <div id="journal-content" class="journal-content"></div>
-    </div>
-  </div>
-
-  <div id="worlds" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="worlds-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="worlds-title" data-i18n="worlds.title">🗺️ Weltkarte</h1>
-        <p class="muted" style="flex:1;margin:0" data-i18n="worlds.subtitle">Jede Welt hat eigene Monster, einen eigenen Boss und eigenen Fortschritt. Besiege den Boss einer Welt, um die nächste freizuschalten.</p>
-        <button type="button" id="worlds-close" class="inv-close" title="Schließen (M / Esc)" data-i18n-title="worlds.close">✕</button>
-      </header>
-      <div id="worlds-grid" class="worlds-grid journal-content"></div>
-    </div>
-  </div>
-
-  <div id="companions" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="companions-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="companions-title" data-i18n="companions.title">🐾 Begleiter</h1>
-        <p class="muted" style="flex:1;margin:0" data-i18n="companions.subtitle">Ein Begleiter ist aktiv und folgt dir. Freischaltung über den Shop, Bosse oder Erfolge.</p>
-        <div class="shop-wallet small-wallet"><span class="coin"></span><span id="companions-gold"></span></div>
-        <button type="button" id="companions-close" class="inv-close" title="Schließen (C / Esc)" data-i18n-title="companions.close">✕</button>
-      </header>
-      <div id="companions-grid" class="companions-grid journal-content"></div>
-    </div>
-  </div>
-
-  <div id="crafting" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="crafting-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="crafting-title" data-i18n="crafting.title">⚒️ Crafting</h1>
-        <nav id="crafting-tabs" class="journal-tabs">
-          <button type="button" data-tab="recipes" data-i18n="crafting.tabRecipes">📜 Rezepte</button>
-          <button type="button" data-tab="upgrade" data-i18n="crafting.tabUpgrade">⬆️ Verbessern</button>
-          <button type="button" data-tab="materials" data-i18n="crafting.tabMaterials">🧺 Materialien</button>
-        </nav>
-        <div class="shop-wallet small-wallet"><span class="coin"></span><span id="crafting-gold"></span></div>
-        <button type="button" id="crafting-close" class="inv-close" title="Schließen (H / Esc)" data-i18n-title="crafting.close">✕</button>
-      </header>
-      <div id="crafting-content" class="journal-content"></div>
-    </div>
-  </div>
-
-  <div id="prestige" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="prestige-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="prestige-title" data-i18n="prestige.title">🔱 Prestige</h1>
-        <p class="muted" style="flex:1;margin:0" data-i18n="prestige.subtitle">Ab Stufe 100: neu beginnen, stärker werden. Prestige-Punkte bringen dauerhafte Boni.</p>
-        <button type="button" id="prestige-close" class="inv-close" title="Schließen (P / Esc)" data-i18n-title="prestige.close">✕</button>
-      </header>
-      <div id="prestige-content" class="journal-content"></div>
-    </div>
-  </div>
-
-  <div id="patchnotes" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="patchnotes-title">
-    <div class="journal-panel">
-      <header class="journal-head">
-        <h1 id="patchnotes-title" data-i18n="patchnotes.title">📰 Patchnotes</h1>
-        <p id="patchnotes-subtitle" class="muted" style="flex:1;margin:0"></p>
-        <button type="button" id="patchnotes-close" class="inv-close" title="Schließen (N / Esc)" data-i18n-title="patchnotes.close">✕</button>
-      </header>
-      <div id="patchnotes-content" class="journal-content"></div>
-    </div>
-  </div>
-
-  <div id="defeat" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="defeat-title">
-    <div class="panel panel-small defeat-panel">
-      <h1 id="defeat-title" data-i18n="defeat.title">Du bist gefallen!</h1>
-      <p id="defeat-wave"></p>
-      <p class="muted" data-i18n="defeat.hint">XP, Stufe und Glüglü bleiben erhalten. Die Welle beginnt von vorn.</p>
-      <button type="button" id="defeat-retry" data-i18n="defeat.retry">Welle neu starten</button>
-    </div>
-  </div>
-
-  <div id="confirm" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
-    <div class="panel panel-small">
-      <h2 id="confirm-title"></h2>
-      <p id="confirm-text"></p>
-      <label id="confirm-check-row" class="confirm-check hidden"><input type="checkbox" id="confirm-check"> <span id="confirm-check-label"></span></label>
-      <div class="row">
-        <button type="button" id="confirm-cancel" data-i18n="common.cancel">Abbrechen</button>
-        <button type="button" id="confirm-ok" class="danger"></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Reihenfolge wichtig: Daten → Hilfsmittel → Kern → Systeme → UI → Start -->
-  <script src="js/data/config.js"></script>
-  <script src="js/data/lang/de.js"></script>
-  <script src="js/core/i18n.js"></script>
-  <script src="js/data/balance.js"></script>
-  <script src="js/data/classes.js"></script>
-  <script src="js/data/trainingGround.js"></script>
-  <script src="js/data/enemies.js"></script>
-  <script src="js/data/waves.js"></script>
-  <script src="js/data/progression.js"></script>
-  <script src="js/data/abilities.js"></script>
-  <script src="js/data/talents.js"></script>
-  <script src="js/data/upgrades.js"></script>
-  <script src="js/data/items.js"></script>
-  <script src="js/data/chests.js"></script>
-  <script src="js/data/quests.js"></script>
-  <script src="js/data/worlds.js"></script>
-  <script src="js/data/companions.js"></script>
-  <script src="js/data/summons.js"></script>
-  <script src="js/data/crafting.js"></script>
-  <script src="js/data/prestige.js"></script>
-  <script src="js/data/effects.js"></script>
-  <script src="js/data/patchnotes.js"></script>
-  <script src="js/data/mastery.js"></script>
-  <script src="js/utils/base64.js"></script>
-  <script src="js/save/migrations.js"></script>
-  <script src="js/save/saveManager.js"></script>
-  <script src="js/core/gameLoop.js"></script>
-  <script src="js/core/camera.js"></script>
-  <script src="js/core/input.js"></script>
-  <script src="js/core/pool.js"></script>
-  <script src="js/core/events.js"></script>
-  <script src="js/world/world.js"></script>
-  <script src="js/entities/classVisuals.js"></script>
-  <script src="js/entities/player.js"></script>
-  <script src="js/entities/projectile.js"></script>
-  <script src="js/entities/trainingDummy.js"></script>
-  <script src="js/entities/enemy.js"></script>
-  <script src="js/entities/enemyVisuals.js"></script>
-  <script src="js/entities/itemVisuals.js"></script>
-  <script src="js/entities/equipmentLook.js"></script>
-  <script src="js/systems/settings.js"></script>
-  <script src="js/systems/audio.js"></script>
-  <script src="js/systems/particles.js"></script>
-  <script src="js/systems/patchNotes.js"></script>
-  <script src="js/systems/playStats.js"></script>
-  <script src="js/systems/damageNumbers.js"></script>
-  <script src="js/systems/combat.js"></script>
-  <script src="js/systems/progression.js"></script>
-  <script src="js/systems/itemGenerator.js"></script>
-  <script src="js/systems/inventory.js"></script>
-  <script src="js/systems/shop.js"></script>
-  <script src="js/systems/stats.js"></script>
-  <script src="js/systems/quests.js"></script>
-  <script src="js/systems/leaderboard.js"></script>
-  <script src="js/systems/worlds.js"></script>
-  <script src="js/systems/weather.js"></script>
-  <script src="js/systems/allyAI.js"></script>
-  <script src="js/systems/companions.js"></script>
-  <script src="js/systems/summons.js"></script>
-  <script src="js/systems/crafting.js"></script>
-  <script src="js/systems/prestige.js"></script>
-  <script src="js/systems/mastery.js"></script>
-  <script src="js/systems/pickups.js"></script>
-  <script src="js/systems/enemyAI.js"></script>
-  <script src="js/systems/enemySystem.js"></script>
-  <script src="js/systems/waves.js"></script>
-  <script src="js/systems/upgrades.js"></script>
-  <script src="js/systems/skillTree.js"></script>
-  <script src="js/systems/talents.js"></script>
-  <script src="js/systems/abilities.js"></script>
-  <script src="js/systems/talentEffects.js"></script>
-  <script src="js/ui/toast.js"></script>
-  <script src="js/ui/confirmDialog.js"></script>
-  <script src="js/ui/hud.js"></script>
-  <script src="js/ui/waveHud.js"></script>
-  <script src="js/ui/levelUpFx.js"></script>
-  <script src="js/ui/upgradeChoice.js"></script>
-  <script src="js/ui/skillTreeMenu.js"></script>
-  <script src="js/ui/inventoryMenu.js"></script>
-  <script src="js/ui/shopMenu.js"></script>
-  <script src="js/ui/journalMenu.js"></script>
-  <script src="js/ui/worldMenu.js"></script>
-  <script src="js/ui/companionMenu.js"></script>
-  <script src="js/ui/craftingMenu.js"></script>
-  <script src="js/ui/prestigeMenu.js"></script>
-  <script src="js/ui/patchNotesMenu.js"></script>
-  <script src="js/ui/classSelect.js"></script>
-  <script src="js/ui/saveMenu.js"></script>
-  <script src="js/ui/touchControls.js"></script>
-  <script src="js/main.js"></script>
+    $('download').addEventListener('click', () => {
+      try {
+        const blob = new Blob([U.fileText(raw)], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'mimo-spielstand_umzug.mbsave';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        $('error').textContent = 'Die Datei konnte nicht erstellt werden.';
+      }
+    });
+  })();
+  </script>
 </body>
 </html>
